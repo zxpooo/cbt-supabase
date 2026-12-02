@@ -185,7 +185,7 @@ SELECT v.nama, v.kelas,
        'sha256$cbtinitmhs2026$' || encode(extensions.digest('cbtinitmhs2026:mhs123', 'sha256'), 'hex'),
        ''
 FROM (VALUES
-  ('Ahmad Fauzi', 'Kelas A'),
+  ('Nisa Putri', 'Kelas A'),
   ('Siti Rahmawati', 'Kelas A'),
   ('Budi Santoso', 'Kelas B')
 ) AS v(nama, kelas)
