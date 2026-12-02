@@ -91,7 +91,7 @@
         </button>
         <button type="button" id="tab-role-admin" onclick="switchLoginRole('admin')"
           class="py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition flex items-center justify-center gap-2">
-          <i class="fa-solid fa-chalkboard-user"></i> Guru / Admin
+          <i class="fa-solid fa-chalkboard-user"></i> Admin
         </button>
       </div>
 
@@ -110,7 +110,7 @@
                 <i class="fa-solid fa-user"></i>
               </span>
               <input type="text" id="input-student-name" required autocomplete="username"
-                placeholder="Contoh: Ahmad Fauzi"
+                placeholder="Contoh: Nisa Putri"
                 class="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition" />
             </div>
           </div>
@@ -140,15 +140,15 @@
 
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600 space-y-1">
             <p class="font-semibold text-slate-700"><i class="fa-solid fa-circle-info text-blue-600 mr-1"></i> Akun Demo Bawaan:</p>
-            <p>Nama: <code class="bg-white px-1.5 py-0.5 rounded border">Ahmad Fauzi</code> | Password: <code class="bg-white px-1.5 py-0.5 rounded border">mhs123</code></p>
+            <p>Nama: <code class="bg-white px-1.5 py-0.5 rounded border">Nisa Putri</code> | Password: <code class="bg-white px-1.5 py-0.5 rounded border">mhs123</code></p>
           </div>
         </form>
 
-        <!-- Form Login Guru/Admin -->
+        <!-- Form Login Admin -->
         <form id="form-login-admin" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
           <div>
             <label for="input-admin-pass" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-              Password Administrator / Guru
+              Password Administrator
             </label>
             <div class="relative">
               <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
@@ -514,7 +514,7 @@
   </section>
 
   <!-- ===================================================================== -->
-  <!-- VIEW 4: DASHBOARD GURU / ADMIN                                        -->
+  <!-- VIEW 4: DASHBOARD ADMIN                                        -->
   <!-- ===================================================================== -->
   <section id="view-admin" class="hidden flex-1 flex flex-col min-h-screen">
     <!-- Top Navbar Admin -->
@@ -1979,7 +1979,7 @@
     }
 
     // =========================================================================
-    // DASHBOARD GURU / ADMIN
+    // DASHBOARD ADMIN
     // =========================================================================
     async function handleAdminLogin(e) {
       e.preventDefault();
