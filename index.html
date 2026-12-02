@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sistem Ujian Berbasis Komputer (CBT)</title>
-  <!-- Google Font Nunito (Padanan Anatomi Bulat untuk duolingo-sans) -->
+  <!-- Google Font Inter (Substitusi Resmi untuk NotionInter) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Font Awesome CDN -->
@@ -15,173 +15,213 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     /* =====================================================================
-       DESIGN TOKENS: DUOLINGO DESIGN SYSTEM (duolingo-DESIGN.md)
+       DESIGN TOKENS: NOTION DESIGN SYSTEM (DESIGN-notion.md)
        ===================================================================== */
     :root {
-      --duo-primary: #a5ed6e;
-      --duo-primary-dark: #88d64c;
-      --duo-on-primary: #111111;
-      --duo-bg: #ddf4ff;
-      --duo-surface: #ffffff;
-      --duo-text: #3c3c3c;
-      --duo-text-muted: #777777;
-      --duo-accent: #1cb0f6;
-      --duo-accent-dark: #1493d1;
-      --duo-border: #bae6fd;
-      --duo-radius-card: 12px;
-      --duo-radius-badge: 2px;
-      --duo-shadow: 0px 0px 5px rgba(60, 60, 60, 0.14);
-      --duo-transition: all 300ms ease;
+      --notion-primary: #0075de;
+      --notion-primary-active: #005bab;
+      --notion-secondary: #213183;
+      --notion-on-primary: #ffffff;
+      --notion-canvas: #ffffff;
+      --notion-canvas-soft: #f6f5f4;
+      --notion-surface: #ffffff;
+      --notion-ink: #000000;
+      --notion-ink-secondary: #31302e;
+      --notion-ink-muted: #615d59;
+      --notion-ink-faint: #a39e98;
+      --notion-hairline: #e6e6e6;
+      /* Decorative Sticker Palette */
+      --notion-sky: #62aef0;
+      --notion-purple: #d6b6f6;
+      --notion-purple-deep: #391c57;
+      --notion-pink: #ff64c8;
+      --notion-orange: #dd5b00;
+      --notion-orange-deep: #793400;
+      --notion-teal: #2a9d99;
+      --notion-green: #1aae39;
+      --notion-brown: #523410;
+      /* Shadows */
+      --notion-shadow-soft: 0 0.175px 1.041px rgba(0, 0, 0, 0.01),
+                            0 0.8px 2.925px rgba(0, 0, 0, 0.02),
+                            0 2.025px 7.847px rgba(0, 0, 0, 0.027),
+                            0 4px 18px rgba(0, 0, 0, 0.04);
+      --notion-shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.03),
+                                0 12px 28px rgba(0, 0, 0, 0.04),
+                                0 23px 52px rgba(0, 0, 0, 0.05);
     }
 
     body {
-      font-family: 'Nunito', 'duolingo-sans', sans-serif;
-      background-color: var(--duo-bg);
-      color: var(--duo-text);
-      font-size: 13px;
-      font-weight: 700;
-      line-height: 1.35;
-    }
-
-    /* Hierarki Tipografi Duolingo */
-    .duo-display {
-      font-size: 16px;
-      font-weight: 800;
+      font-family: 'Inter', -apple-system, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+      font-feature-settings: "lnum" 1, "locl" 1;
+      background-color: var(--notion-canvas-soft);
+      color: var(--notion-ink);
+      font-size: 15px;
+      font-weight: 400;
       line-height: 1.5;
-      letter-spacing: 0.8px;
+      letter-spacing: 0;
     }
 
-    .duo-heading {
-      font-size: 14px;
+    /* Hierarki Tipografi Notion (Tracking Negatif Ketat pada Judul) */
+    .notion-heading-2 {
+      font-size: 26px;
       font-weight: 700;
-      line-height: 1.5;
-      letter-spacing: 0.8px;
+      line-height: 1.23;
+      letter-spacing: -0.625px;
     }
 
-    /* Kartu & Kontainer Modular (Radius 12px + Diffuse Shadow 5px) */
-    .duo-card {
-      background-color: var(--duo-surface);
-      border-radius: var(--duo-radius-card);
-      box-shadow: var(--duo-shadow);
-      border: 2px solid #cbeafe;
-      transition: var(--duo-transition);
-    }
-
-    /* Tombol Taktil Duolingo (Minimal Touch Target 44x44px, Radius 12px, 300ms ease) */
-    .duo-btn-primary {
-      background-color: var(--duo-primary);
-      color: var(--duo-on-primary);
-      border-radius: var(--duo-radius-card);
-      border: 2px solid var(--duo-primary-dark);
-      border-bottom-width: 4px;
-      min-height: 44px;
-      min-width: 44px;
-      padding: 10px 20px;
-      font-weight: 800;
-      letter-spacing: 0.6px;
-      transition: var(--duo-transition);
-    }
-    .duo-btn-primary:hover:not(:disabled) {
-      filter: brightness(1.03);
-      transform: translateY(-1px);
-    }
-    .duo-btn-primary:active:not(:disabled) {
-      transform: translateY(2px);
-      border-bottom-width: 2px;
-    }
-
-    .duo-btn-accent {
-      background-color: var(--duo-accent);
-      color: #ffffff;
-      border-radius: var(--duo-radius-card);
-      border: 2px solid var(--duo-accent-dark);
-      border-bottom-width: 4px;
-      min-height: 44px;
-      min-width: 44px;
-      padding: 10px 20px;
-      font-weight: 800;
-      letter-spacing: 0.6px;
-      transition: var(--duo-transition);
-    }
-    .duo-btn-accent:hover:not(:disabled) {
-      filter: brightness(1.04);
-      transform: translateY(-1px);
-    }
-    .duo-btn-accent:active:not(:disabled) {
-      transform: translateY(2px);
-      border-bottom-width: 2px;
-    }
-
-    .duo-btn-secondary {
-      background-color: #ffffff;
-      color: var(--duo-text);
-      border-radius: var(--duo-radius-card);
-      border: 2px solid #cbd5e1;
-      border-bottom-width: 4px;
-      min-height: 44px;
-      min-width: 44px;
-      padding: 10px 20px;
+    .notion-heading-3 {
+      font-size: 22px;
       font-weight: 700;
-      transition: var(--duo-transition);
-    }
-    .duo-btn-secondary:hover:not(:disabled) {
-      background-color: #f0f9ff;
-      border-color: var(--duo-accent);
+      line-height: 1.27;
+      letter-spacing: -0.25px;
     }
 
-    /* Input Formulir (Radius 12px, Tinggi >= 44px) */
-    .duo-input {
-      background-color: #ffffff;
-      color: var(--duo-text);
-      border: 2px solid #bae6fd;
-      border-radius: var(--duo-radius-card);
-      min-height: 44px;
-      font-size: 13px;
-      font-weight: 700;
-      transition: var(--duo-transition);
-    }
-    .duo-input::placeholder {
-      color: var(--duo-text-muted);
+    .notion-title {
+      font-size: 18px;
       font-weight: 600;
-    }
-    .duo-input:focus {
-      border-color: var(--duo-accent);
-      outline: 2px solid var(--duo-accent);
-      outline-offset: 2px;
+      line-height: 1.4;
+      letter-spacing: -0.125px;
     }
 
-    /* Indikator Fokus Keyboard WCAG (2px solid #1cb0f6, offset 2px) */
+    .notion-eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.33;
+      letter-spacing: 0.125px;
+    }
+
+    /* Kartu & Kontainer (Hairline + Barely-There Layered Shadow) */
+    .notion-card {
+      background-color: var(--notion-surface);
+      border: 1px solid var(--notion-hairline);
+      border-radius: 12px;
+      box-shadow: var(--notion-shadow-soft);
+    }
+
+    .notion-modal {
+      background-color: var(--notion-surface);
+      border: 1px solid var(--notion-hairline);
+      border-radius: 16px;
+      box-shadow: var(--notion-shadow-elevated);
+    }
+
+    /* Tombol Utama Pil Penuh (button-primary: rounded 9999px, #0075de) */
+    .notion-btn-primary {
+      background-color: var(--notion-primary);
+      color: var(--notion-on-primary);
+      border-radius: 9999px;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 24px;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.5;
+      transition: background-color 150ms ease, transform 120ms ease;
+    }
+    .notion-btn-primary:hover:not(:disabled) {
+      background-color: var(--notion-primary-active);
+    }
+    .notion-btn-primary:active:not(:disabled) {
+      background-color: var(--notion-primary-active);
+      transform: scale(0.96);
+    }
+
+    /* Tombol Sekunder Pil Penuh (button-secondary: rounded 9999px, #ffffff) */
+    .notion-btn-secondary {
+      background-color: var(--notion-surface);
+      color: var(--notion-ink);
+      border: 1px solid var(--notion-hairline);
+      border-radius: 9999px;
+      box-shadow: var(--notion-shadow-soft);
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 24px;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.5;
+      transition: background-color 150ms ease, transform 120ms ease;
+    }
+    .notion-btn-secondary:hover:not(:disabled) {
+      background-color: var(--notion-canvas-soft);
+    }
+    .notion-btn-secondary:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    /* Tombol Utilitas & Navigasi (button-utility: tighter 8px radius, 1px hairline) */
+    .notion-btn-utility {
+      background-color: var(--notion-surface);
+      color: var(--notion-ink);
+      border: 1px solid var(--notion-hairline);
+      border-radius: 8px;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.4;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+    .notion-btn-utility:hover:not(:disabled) {
+      background-color: var(--notion-canvas-soft);
+      border-color: #d4d1cd;
+    }
+
+    /* Kolom Input Formulir (text-input: ketat 4px radius, 1px border) */
+    .notion-input {
+      background-color: var(--notion-surface);
+      color: var(--notion-ink);
+      border: 1px solid #dddddd;
+      border-radius: 4px;
+      min-height: 44px;
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 1.33;
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .notion-input::placeholder {
+      color: var(--notion-ink-faint);
+    }
+    .notion-input:focus {
+      border-color: var(--notion-primary);
+      box-shadow: var(--notion-shadow-soft);
+      outline: 2px solid rgba(0, 117, 222, 0.25);
+      outline-offset: 1px;
+    }
+
+    /* Focus Indicator Aksesibel WCAG */
     button:focus-visible,
     a:focus-visible,
     select:focus-visible,
     input:focus-visible,
     textarea:focus-visible {
-      outline: 2px solid var(--duo-accent);
+      outline: 2px solid var(--notion-primary);
       outline-offset: 2px;
     }
 
-    /* Badge Kecil Sudut 2px sesuai Token Design */
-    .duo-badge {
-      border-radius: var(--duo-radius-badge);
-      font-weight: 800;
-      letter-spacing: 0.5px;
+    /* Badge Pill Kecil */
+    .notion-pill {
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.33;
+      letter-spacing: 0.125px;
     }
 
-    /* Scrollbar halus untuk panel stimulus & soal */
+    /* Scrollbar Minimalis */
     .custom-scroll::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
     .custom-scroll::-webkit-scrollbar-track {
-      background: #e0f2fe;
-      border-radius: 4px;
+      background: #f6f5f4;
     }
     .custom-scroll::-webkit-scrollbar-thumb {
-      background: #7dd3fc;
+      background: #d6d3ce;
       border-radius: 4px;
     }
     .custom-scroll::-webkit-scrollbar-thumb:hover {
-      background: #1cb0f6;
+      background: #a39e98;
     }
 
     /* Cegah seleksi teks pada area soal saat ujian aktif */
@@ -196,168 +236,181 @@
     .stimulus-content table {
       width: 100%;
       border-collapse: collapse;
-      margin: 10px 0;
-      font-size: 13px;
+      margin: 12px 0;
+      font-size: 14px;
     }
     .stimulus-content th,
     .stimulus-content td {
-      border: 2px solid #bae6fd;
-      padding: 8px 10px;
+      border: 1px solid var(--notion-hairline);
+      padding: 8px 12px;
       text-align: left;
     }
     .stimulus-content th {
-      background-color: #ddf4ff;
-      color: #3c3c3c;
-      font-weight: 800;
+      background-color: var(--notion-canvas-soft);
+      color: var(--notion-ink);
+      font-weight: 600;
     }
   </style>
 </head>
-<body class="bg-[#ddf4ff] text-[#3c3c3c] min-h-screen flex flex-col antialiased">
+<body class="bg-[#f6f5f4] text-[#000000] min-h-screen flex flex-col antialiased">
 
   <!-- ===================================================================== -->
-  <!-- TOAST NOTIFICATION GLOBAL                                             -->
+  <!-- TOAST NOTIFICATION GLOBAL (ex-toast)                                  -->
   <!-- ===================================================================== -->
-  <div id="toast-container" class="fixed top-[20px] right-[20px] z-50 flex flex-col gap-[10px] max-w-sm w-full pointer-events-none"></div>
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
 
   <!-- ===================================================================== -->
   <!-- LOADING OVERLAY GLOBAL                                                -->
   <!-- ===================================================================== -->
-  <div id="global-loader" class="hidden fixed inset-0 bg-[#3c3c3c]/50 backdrop-blur-xs z-50 flex items-center justify-center p-[20px]">
-    <div class="duo-card p-[20px] max-w-xs w-full text-center">
-      <div class="w-12 h-12 border-4 border-[#1cb0f6] border-t-[#a5ed6e] rounded-full animate-spin mx-auto mb-[10px]"></div>
-      <p id="global-loader-text" class="duo-heading text-[#3c3c3c]">Memproses permintaan...</p>
+  <div id="global-loader" class="hidden fixed inset-0 bg-black/30 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="notion-modal p-6 max-w-xs w-full text-center">
+      <div class="w-10 h-10 border-[3px] border-[#e6e6e6] border-t-[#0075de] rounded-full animate-spin mx-auto mb-3"></div>
+      <p id="global-loader-text" class="text-[15px] font-medium text-[#31302e]">Memproses permintaan...</p>
     </div>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- VIEW 1: HALAMAN LOGIN MULTI-ROLE & MULTI-MATA KULIAH (TEMA DUOLINGO)  -->
+  <!-- VIEW 1: HALAMAN LOGIN MULTI-ROLE & MULTI-MATA KULIAH (TEMA NOTION)    -->
   <!-- ===================================================================== -->
-  <main id="view-login" class="flex-1 flex items-center justify-center p-[20px]">
-    <div class="w-full max-w-md duo-card overflow-hidden">
-      <!-- Banner Atas Cerah & Ramah -->
-      <div class="bg-[#1cb0f6] text-white p-[20px] text-center border-b-4 border-[#1493d1]">
-        <div class="w-14 h-14 bg-[#a5ed6e] text-[#111111] rounded-[12px] border-2 border-[#88d64c] border-b-4 flex items-center justify-center mx-auto mb-[10px] shadow-xs">
-          <i class="fa-solid fa-laptop-code text-2xl"></i>
+  <main id="view-login" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-md notion-card overflow-hidden">
+      <!-- Single Dark Indigo Hero Band (#213183) dengan Aksen Sticker Palette -->
+      <div class="bg-[#213183] text-white p-6 sm:p-8 text-center relative overflow-hidden">
+        <!-- Decorative Sticker Dots -->
+        <span class="w-2.5 h-2.5 rounded-full bg-[#62aef0] absolute top-5 left-6 opacity-80"></span>
+        <span class="w-2 h-2 rounded-full bg-[#ff64c8] absolute top-9 right-8 opacity-85"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-[#1aae39] absolute bottom-5 left-10 opacity-80"></span>
+        <span class="w-2 h-2 rounded-full bg-[#d6b6f6] absolute bottom-6 right-12 opacity-85"></span>
+
+        <div class="w-12 h-12 bg-white/10 border border-white/20 rounded-xl flex items-center justify-center mx-auto mb-3 text-white">
+          <i class="fa-solid fa-file-pen text-xl"></i>
         </div>
-        <h1 class="duo-display text-white">Sistem Ujian Berbasis Komputer</h1>
-        <p class="text-[13px] font-bold text-[#ddf4ff] mt-1">Computer-Based Test (CBT) Multi-Mata Kuliah</p>
+        <h1 class="notion-heading-3 text-white">Sistem Ujian Berbasis Komputer</h1>
+        <p class="text-[14px] text-white/80 mt-1">Ruang Evaluasi Digital Multi-Mata Kuliah</p>
       </div>
 
       <!-- Tab Pemilih Peran (Minimal Touch Target 44px) -->
-      <div class="grid grid-cols-2 border-b-2 border-[#bae6fd] bg-[#f0f9ff]">
+      <div class="grid grid-cols-2 border-b border-[#e6e6e6] bg-[#f6f5f4]">
         <button type="button" id="tab-role-student" onclick="switchLoginRole('student')"
-          class="min-h-[44px] py-[10px] px-[10px] duo-heading border-b-4 border-[#1cb0f6] text-[#1cb0f6] bg-white transition-all duration-300 flex items-center justify-center gap-2">
-          <i class="fa-solid fa-user-graduate"></i> Mahasiswa
+          class="min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2">
+          <i class="fa-solid fa-user-graduate text-xs"></i> Mahasiswa
         </button>
         <button type="button" id="tab-role-admin" onclick="switchLoginRole('admin')"
-          class="min-h-[44px] py-[10px] px-[10px] duo-heading border-b-4 border-transparent text-[#777777] hover:text-[#3c3c3c] transition-all duration-300 flex items-center justify-center gap-2">
-          <i class="fa-solid fa-chalkboard-user"></i> Admin
+          class="min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2">
+          <i class="fa-solid fa-chalkboard-user text-xs"></i> Administrator
         </button>
       </div>
 
-      <div class="p-[20px]">
+      <div class="p-6">
         <!-- Alert Error / Info Login -->
-        <div id="login-alert" class="hidden mb-[20px] p-[12px] rounded-[12px] text-[13px] font-bold border-2"></div>
+        <div id="login-alert" class="hidden mb-4 p-3 rounded-[8px] text-[14px] border"></div>
 
         <!-- Form Login Mahasiswa -->
-        <form id="form-login-student" onsubmit="handleStudentLogin(event)" class="space-y-[20px]">
+        <form id="form-login-student" onsubmit="handleStudentLogin(event)" class="space-y-4">
           <div>
-            <label for="input-student-name" class="block duo-heading uppercase text-[#3c3c3c] mb-[8px]">
+            <label for="input-student-name" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
               Nama Lengkap Mahasiswa
             </label>
             <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#1cb0f6]">
-                <i class="fa-solid fa-user"></i>
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                <i class="fa-solid fa-user text-xs"></i>
               </span>
               <input type="text" id="input-student-name" required autocomplete="username"
                 placeholder="Contoh: Nisa Putri"
-                class="duo-input w-full pl-10 pr-4 py-[10px]" />
+                class="notion-input w-full pl-9 pr-3 py-2" />
             </div>
           </div>
 
           <div>
-            <label for="input-student-pass" class="block duo-heading uppercase text-[#3c3c3c] mb-[8px]">
+            <label for="input-student-pass" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
               Password Peserta
             </label>
             <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#1cb0f6]">
-                <i class="fa-solid fa-lock"></i>
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                <i class="fa-solid fa-lock text-xs"></i>
               </span>
               <input type="password" id="input-student-pass" required autocomplete="current-password"
                 placeholder="Masukkan password Anda"
-                class="duo-input w-full pl-10 pr-12 py-[10px]" />
+                class="notion-input w-full pl-9 pr-11 py-2" />
               <button type="button" onclick="togglePasswordVisibility('input-student-pass', this)"
                 aria-label="Tampilkan atau sembunyikan password"
-                class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#777777] hover:text-[#3c3c3c] transition-all duration-300">
-                <i class="fa-solid fa-eye"></i>
+                class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
+                <i class="fa-solid fa-eye text-xs"></i>
               </button>
             </div>
           </div>
 
           <div>
-            <label for="input-student-exam-code" class="block duo-heading uppercase text-[#3c3c3c] mb-[8px]">
+            <label for="input-student-exam-code" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
               Kode Ujian / Mata Kuliah
             </label>
             <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#1cb0f6]">
-                <i class="fa-solid fa-key"></i>
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                <i class="fa-solid fa-key text-xs"></i>
               </span>
               <input type="text" id="input-student-exam-code" required
                 placeholder="Contoh: MK-01 atau MK-02"
-                class="duo-input w-full pl-10 pr-4 py-[10px] uppercase tracking-wider" />
+                class="notion-input w-full pl-9 pr-3 py-2 uppercase tracking-wider" />
             </div>
             <!-- Pilihan Cepat Mata Kuliah Aktif -->
-            <div id="public-exams-chips" class="hidden mt-[10px] flex flex-wrap gap-[8px]"></div>
+            <div id="public-exams-chips" class="hidden mt-2.5 flex flex-wrap gap-2"></div>
           </div>
 
-          <button type="submit"
-            class="duo-btn-primary w-full text-[14px] uppercase flex items-center justify-center gap-2">
-            <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Ruang Ujian
-          </button>
+          <div class="pt-1">
+            <button type="submit"
+              class="notion-btn-primary w-full flex items-center justify-center gap-2">
+              <span>Masuk ke Ruang Ujian</span>
+              <i class="fa-solid fa-arrow-right text-xs"></i>
+            </button>
+          </div>
 
-          <div class="bg-[#ddf4ff] border-2 border-[#bae6fd] rounded-[12px] p-[12px] text-[13px] text-[#3c3c3c] space-y-1">
-            <p class="font-extrabold text-[#3c3c3c] flex items-center gap-1.5">
-              <i class="fa-solid fa-circle-info text-[#1cb0f6]"></i> Akun Demo Bawaan:
+          <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3 text-[13px] text-[#31302e] space-y-1">
+            <p class="font-semibold text-[#000000] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#2a9d99] inline-block"></span>
+              <span>Akun Uji Coba Bawaan:</span>
             </p>
-            <p class="leading-relaxed">
-              Nama: <code class="duo-badge bg-white px-1.5 py-0.5 border border-[#bae6fd] text-[#3c3c3c]">Nisa Putri</code> •
-              Pass: <code class="duo-badge bg-white px-1.5 py-0.5 border border-[#bae6fd] text-[#3c3c3c]">mhs123</code> •
-              Kode: <code class="duo-badge bg-[#a5ed6e] text-[#111111] px-1.5 py-0.5">MK-01</code> /
-              <code class="duo-badge bg-[#a5ed6e] text-[#111111] px-1.5 py-0.5">MK-02</code>
+            <p class="leading-relaxed text-[#615d59]">
+              Nama: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#000000]">Nisa Putri</code> •
+              Pass: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#000000]">mhs123</code> •
+              Kode: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#0075de] font-semibold">MK-01</code> /
+              <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#0075de] font-semibold">MK-02</code>
             </p>
           </div>
         </form>
 
         <!-- Form Login Admin -->
-        <form id="form-login-admin" onsubmit="handleAdminLogin(event)" class="hidden space-y-[20px]">
+        <form id="form-login-admin" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
           <div>
-            <label for="input-admin-pass" class="block duo-heading uppercase text-[#3c3c3c] mb-[8px]">
+            <label for="input-admin-pass" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
               Password Administrator
             </label>
             <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#1cb0f6]">
-                <i class="fa-solid fa-shield-halved"></i>
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                <i class="fa-solid fa-shield-halved text-xs"></i>
               </span>
               <input type="password" id="input-admin-pass" required autocomplete="current-password"
                 placeholder="Masukkan password admin"
-                class="duo-input w-full pl-10 pr-12 py-[10px]" />
+                class="notion-input w-full pl-9 pr-11 py-2" />
               <button type="button" onclick="togglePasswordVisibility('input-admin-pass', this)"
                 aria-label="Tampilkan atau sembunyikan password admin"
-                class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#777777] hover:text-[#3c3c3c] transition-all duration-300">
-                <i class="fa-solid fa-eye"></i>
+                class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
+                <i class="fa-solid fa-eye text-xs"></i>
               </button>
             </div>
           </div>
 
-          <button type="submit"
-            class="duo-btn-accent w-full text-[14px] uppercase flex items-center justify-center gap-2">
-            <i class="fa-solid fa-gauge-high"></i> Masuk Dashboard Admin
-          </button>
+          <div class="pt-1">
+            <button type="submit"
+              class="notion-btn-primary w-full flex items-center justify-center gap-2">
+              <span>Masuk Dashboard Admin</span>
+              <i class="fa-solid fa-arrow-right text-xs"></i>
+            </button>
+          </div>
 
-          <div class="bg-[#ddf4ff] border-2 border-[#bae6fd] rounded-[12px] p-[12px] text-[13px] text-[#3c3c3c] flex items-center justify-between gap-2">
+          <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3 text-[13px] text-[#615d59] flex items-center justify-between gap-2">
             <span>Belum inisialisasi database?</span>
             <button type="button" onclick="triggerInitialSetup()"
-              class="min-h-[44px] px-2 text-[#111111] bg-[#a5ed6e] hover:brightness-105 rounded-[12px] border border-[#88d64c] font-extrabold underline transition-all duration-300">
+              class="min-h-[44px] px-2 text-[#0075de] hover:text-[#005bab] font-medium underline">
               Jalankan Setup Database
             </button>
           </div>
@@ -367,183 +420,195 @@
   </main>
 
 <!-- ===================================================================== -->
-  <!-- VIEW 2: ANTARMUKA UJIAN MAHASISWA (TIGA PANEL RESPONSIF - DUOLINGO)   -->
+  <!-- VIEW 2: ANTARMUKA UJIAN MAHASISWA (TIGA PANEL RESPONSIF - TEMA NOTION)-->
   <!-- ===================================================================== -->
-  <section id="view-exam" class="hidden flex-1 flex flex-col min-h-screen exam-protected bg-[#ddf4ff] text-[#3c3c3c]">
-    <!-- Header Ujian Tetap di Atas -->
-    <header class="bg-white border-b-2 border-[#bae6fd] shadow-[0_0_5px_rgba(60,60,60,0.1)] sticky top-0 z-30">
-      <div class="max-w-7xl mx-auto px-[10px] sm:px-[20px] py-[10px] flex flex-wrap items-center justify-between gap-[10px]">
+  <section id="view-exam" class="hidden flex-1 flex flex-col min-h-screen exam-protected bg-[#f6f5f4] text-[#000000]">
+    <!-- Header Ujian Tetap di Atas (nav-bar: #ffffff + hairline #e6e6e6) -->
+    <header class="bg-white border-b border-[#e6e6e6] sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <!-- Info Ujian & Institusi -->
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-[8px] flex-wrap">
-            <span id="exam-header-code" class="duo-badge text-[12px] font-mono bg-[#1cb0f6] text-white px-2 py-0.5">MK-01</span>
-            <span id="exam-header-title" class="duo-display text-[#3c3c3c] truncate">[JENIS_UJIAN]</span>
-            <span class="hidden sm:inline text-[#bae6fd]">|</span>
-            <span id="exam-header-univ" class="duo-badge text-[12px] text-[#3c3c3c] bg-[#ddf4ff] border border-[#bae6fd] px-2 py-0.5 truncate">[NAMA_UNIVERSITAS]</span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="exam-header-code" class="notion-pill bg-[#f6f5f4] text-[#0075de] border border-[#e6e6e6] px-2.5 py-0.5 font-mono">MK-01</span>
+            <span id="exam-header-title" class="notion-title text-[#000000] truncate">[JENIS_UJIAN]</span>
+            <span class="hidden sm:inline text-[#e6e6e6]">|</span>
+            <span id="exam-header-univ" class="text-[13px] text-[#615d59] truncate">[NAMA_UNIVERSITAS]</span>
           </div>
-          <div class="flex items-center gap-[8px] text-[13px] font-bold text-[#3c3c3c] mt-1 flex-wrap">
-            <span><i class="fa-solid fa-book-open text-[#1cb0f6] mr-1"></i><strong id="exam-header-mapel">[NAMA_MAPEL]</strong></span>
-            <span class="text-[#777777]">•</span>
-            <span><i class="fa-solid fa-user text-[#1cb0f6] mr-1"></i><span id="exam-header-student">-</span></span>
-            <span class="text-[#777777]">•</span>
-            <span class="duo-badge bg-[#a5ed6e] text-[#111111] px-2 py-0.5 text-[12px]" id="exam-header-class">-</span>
+          <div class="flex items-center gap-2 text-[14px] text-[#31302e] mt-1 flex-wrap">
+            <span><i class="fa-regular fa-file-lines text-[#615d59] mr-1"></i><strong id="exam-header-mapel" class="font-semibold text-[#000000]">[NAMA_MAPEL]</strong></span>
+            <span class="text-[#a39e98]">•</span>
+            <span><i class="fa-regular fa-user text-[#615d59] mr-1"></i><span id="exam-header-student">-</span></span>
+            <span class="text-[#a39e98]">•</span>
+            <span class="notion-pill bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6] px-2.5 py-0.5" id="exam-header-class">-</span>
           </div>
         </div>
 
-        <!-- Status Pelanggaran, Sync, & Timer Hitung Mundur -->
-        <div class="flex items-center gap-[10px]">
-          <div id="exam-sync-indicator" class="hidden md:flex items-center gap-1.5 text-[12px] font-extrabold text-[#111111] bg-[#a5ed6e] border-2 border-[#88d64c] px-[10px] py-1.5 rounded-[12px] transition-all duration-300">
-            <i class="fa-solid fa-cloud-arrow-up"></i>
+        <!-- Status Sync, Pelanggaran, & Timer Hitung Mundur -->
+        <div class="flex items-center gap-2.5">
+          <div id="exam-sync-indicator" class="hidden md:flex items-center gap-2 text-[13px] font-medium text-[#31302e] bg-[#f6f5f4] border border-[#e6e6e6] px-3 py-1.5 rounded-full">
+            <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span>
             <span>Tersimpan</span>
           </div>
 
           <div title="Jumlah pelanggaran perpindahan tab/jendela"
-            class="flex items-center gap-1.5 text-[12px] font-extrabold px-[10px] py-1.5 rounded-[12px] bg-amber-100 text-[#3c3c3c] border-2 border-amber-400">
-            <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
-            <span class="hidden sm:inline">Pelanggaran:</span>
-            <span id="exam-violation-count">0</span>
+            class="flex items-center gap-1.5 text-[13px] font-medium px-3 py-1.5 rounded-full bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">
+            <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
+            <span class="hidden sm:inline text-[#615d59]">Pelanggaran:</span>
+            <span id="exam-violation-count" class="font-semibold text-[#000000]">0</span>
           </div>
 
           <!-- Timer Hitung Mundur -->
           <div id="exam-timer-box"
-            class="flex items-center gap-2 bg-red-600 text-white px-[14px] py-2 rounded-[12px] border-2 border-red-800 border-b-4 font-mono font-extrabold text-[14px] sm:text-[15px] tracking-wider transition-all duration-300">
-            <i class="fa-regular fa-clock"></i>
+            class="flex items-center gap-2 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] px-3.5 py-1.5 rounded-[8px] font-mono font-semibold text-[15px] tracking-tight transition-colors">
+            <i class="fa-regular fa-clock text-[#615d59] text-xs"></i>
             <span id="exam-timer-display">00:00:00</span>
           </div>
         </div>
       </div>
 
       <!-- Bar Kontrol Mobile/Tablet (Minimal Touch Target 44px) -->
-      <div class="lg:hidden bg-[#f0f9ff] border-t-2 border-[#bae6fd] px-[10px] py-[10px] flex items-center justify-between gap-[10px]">
+      <div class="lg:hidden bg-[#f6f5f4] border-t border-[#e6e6e6] px-4 py-2 flex items-center justify-between gap-2.5">
         <button type="button" onclick="toggleMobilePanel('stimulus')"
-          class="duo-btn-secondary flex-1 py-2 px-3 text-[13px] flex items-center justify-center gap-1.5">
-          <i class="fa-solid fa-file-lines text-[#1cb0f6]"></i>
+          class="notion-btn-utility flex-1 flex items-center justify-center gap-1.5">
+          <i class="fa-regular fa-file-lines text-[#615d59]"></i>
           <span>Stimulus / Bacaan</span>
         </button>
         <button type="button" onclick="toggleMobilePanel('nav')"
-          class="duo-btn-secondary flex-1 py-2 px-3 text-[13px] flex items-center justify-center gap-1.5">
-          <i class="fa-solid fa-table-cells text-[#1cb0f6]"></i>
+          class="notion-btn-utility flex-1 flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-grip text-[#615d59]"></i>
           <span>Nomor Soal (<span id="mobile-nav-progress">0/0</span>)</span>
         </button>
       </div>
     </header>
 
-    <!-- Kontainer Tiga Panel Utama (Grid 10px/20px) -->
-    <div class="flex-1 max-w-7xl w-full mx-auto p-[10px] sm:p-[20px] grid grid-cols-1 lg:grid-cols-12 gap-[20px] items-start">
+    <!-- Kontainer Tiga Panel Utama -->
+    <div class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
       <!-- PANEL 1: STIMULUS (Kiri di Desktop, Drawer/Modal di Ponsel) -->
       <aside id="panel-stimulus"
-        class="hidden lg:flex lg:col-span-4 flex-col duo-card lg:sticky lg:top-24 lg:max-h-[calc(100vh-7.5rem)] overflow-hidden">
-        <div class="px-[20px] py-[12px] bg-[#f0f9ff] border-b-2 border-[#bae6fd] flex items-center justify-between">
-          <h2 class="duo-heading uppercase text-[#3c3c3c] flex items-center gap-2">
-            <i class="fa-solid fa-book-open-reader text-[#1cb0f6]"></i> Panel Stimulus &amp; Informasi
+        class="hidden lg:flex lg:col-span-4 flex-col notion-card lg:sticky lg:top-24 lg:max-h-[calc(100vh-7.5rem)] overflow-hidden">
+        <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex items-center justify-between">
+          <h2 class="notion-eyebrow uppercase text-[#615d59] flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#62aef0]"></span>
+            <span>Stimulus &amp; Informasi</span>
           </h2>
           <button type="button" onclick="closeMobilePanels()" aria-label="Tutup panel stimulus"
-            class="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#3c3c3c] hover:text-[#1cb0f6] rounded-[12px]">
-            <i class="fa-solid fa-xmark text-lg"></i>
+            class="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+            <i class="fa-solid fa-xmark text-base"></i>
           </button>
         </div>
 
-        <div id="stimulus-body" class="p-[20px] overflow-y-auto custom-scroll space-y-[10px] text-[13px] font-bold leading-relaxed text-[#3c3c3c] flex-1">
+        <div id="stimulus-body" class="p-6 overflow-y-auto custom-scroll space-y-3 text-[15px] font-normal leading-relaxed text-[#31302e] flex-1">
           <!-- Konten stimulus diisi dinamis oleh JS -->
         </div>
       </aside>
 
       <!-- PANEL 2: SOAL & PILIHAN JAWABAN (Tengah di Desktop, Utama di Ponsel) -->
-      <section class="lg:col-span-5 duo-card flex flex-col overflow-hidden">
+      <section class="lg:col-span-5 notion-card flex flex-col overflow-hidden">
         <!-- Header Nomor & Jenis Soal -->
-        <div class="px-[20px] py-[12px] bg-[#f0f9ff] border-b-2 border-[#bae6fd] flex items-center justify-between flex-wrap gap-[10px]">
-          <div class="flex items-center gap-[10px]">
-            <span class="bg-[#1cb0f6] text-white text-[13px] font-extrabold px-3 py-1 rounded-[12px] border-b-2 border-[#1493d1]">
+        <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="text-[14px] font-semibold text-[#000000]">
               Soal No. <span id="question-number-display">1</span>
             </span>
-            <span id="question-type-badge" class="duo-badge text-[12px] px-2.5 py-1 bg-[#ddf4ff] text-[#3c3c3c] border border-[#bae6fd]">
+            <span id="question-type-badge" class="notion-pill bg-white text-[#31302e] border border-[#e6e6e6] px-2.5 py-0.5">
               Pilihan Ganda
             </span>
           </div>
-          <span class="duo-badge text-[12px] text-[#3c3c3c] bg-white border-2 border-[#bae6fd] px-2.5 py-1">
-            Bobot: <strong id="question-weight-display">0</strong>
+          <span class="text-[13px] text-[#615d59]">
+            Bobot: <strong id="question-weight-display" class="font-semibold text-[#000000]">0</strong>
           </span>
         </div>
 
-        <!-- Isi Pertanyaan, Gambar Soal, & Opsi A-D -->
-        <div class="p-[20px] space-y-[20px] flex-1">
-          <div id="question-text-display" class="text-[14px] sm:text-[15px] font-extrabold text-[#3c3c3c] leading-relaxed whitespace-pre-line"></div>
+        <!-- Isi Pertanyaan, Gambar Soal, & Opsi A-D (Body weight 400 untuk keterbacaan dokumen) -->
+        <div class="p-6 space-y-5 flex-1">
+          <div id="question-text-display" class="text-[16px] font-normal text-[#000000] leading-relaxed whitespace-pre-line"></div>
 
           <div id="question-image-container" class="hidden"></div>
 
-          <div id="question-instruction-hint" class="text-[13px] font-bold text-[#777777] bg-[#f8fafc] px-[12px] py-[8px] rounded-[12px] border border-[#bae6fd]"></div>
+          <div id="question-instruction-hint" class="text-[13px] text-[#615d59] bg-[#f6f5f4] px-3.5 py-2.5 rounded-[8px] border border-[#e6e6e6]"></div>
 
           <!-- Daftar Pilihan Jawaban A-D -->
-          <div id="options-container" class="space-y-[10px]"></div>
+          <div id="options-container" class="space-y-2.5"></div>
         </div>
 
-        <!-- Footer Tombol Navigasi Soal (Touch Target >= 44x44px) -->
-        <div class="px-[10px] sm:px-[20px] py-[12px] bg-[#f0f9ff] border-t-2 border-[#bae6fd] flex flex-wrap items-center justify-between gap-[10px]">
+        <!-- Footer Tombol Navigasi Soal (button-utility 8px radius, min-h 44px) -->
+        <div class="px-4 sm:px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex flex-wrap items-center justify-between gap-2.5">
           <button type="button" id="btn-prev-question" onclick="navigateQuestion(-1)"
-            class="duo-btn-secondary px-[14px] py-[10px] disabled:opacity-40 disabled:cursor-not-allowed text-[13px] flex items-center gap-1.5">
-            <i class="fa-solid fa-chevron-left"></i> Sebelumnya
+            class="notion-btn-utility disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5">
+            <i class="fa-solid fa-chevron-left text-xs"></i> Sebelumnya
           </button>
 
           <button type="button" id="btn-toggle-doubtful" onclick="toggleCurrentDoubtful()"
-            class="min-h-[44px] min-w-[44px] px-[14px] py-[10px] rounded-[12px] border-2 border-amber-400 border-b-4 bg-amber-100 hover:bg-amber-200 text-[13px] font-extrabold text-[#3c3c3c] transition-all duration-300 flex items-center gap-1.5">
-            <i class="fa-solid fa-flag text-amber-600"></i> <span id="btn-doubtful-label">Ragu-Ragu</span>
+            class="notion-btn-utility flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
+            <span id="btn-doubtful-label">Ragu-Ragu</span>
           </button>
 
           <button type="button" id="btn-next-question" onclick="navigateQuestion(1)"
-            class="duo-btn-accent px-[14px] py-[10px] text-[13px] flex items-center gap-1.5">
-            Selanjutnya <i class="fa-solid fa-chevron-right"></i>
+            class="notion-btn-utility flex items-center gap-1.5">
+            Selanjutnya <i class="fa-solid fa-chevron-right text-xs"></i>
           </button>
         </div>
       </section>
 
       <!-- PANEL 3: NAVIGASI NOMOR SOAL & KIRIM (Kanan di Desktop, Drawer di Ponsel) -->
       <aside id="panel-nav"
-        class="hidden lg:flex lg:col-span-3 flex-col duo-card lg:sticky lg:top-24 overflow-hidden">
-        <div class="px-[20px] py-[12px] bg-[#f0f9ff] border-b-2 border-[#bae6fd] flex items-center justify-between">
-          <h2 class="duo-heading uppercase text-[#3c3c3c] flex items-center gap-2">
-            <i class="fa-solid fa-grip text-[#1cb0f6]"></i> Navigasi Soal
+        class="hidden lg:flex lg:col-span-3 flex-col notion-card lg:sticky lg:top-24 overflow-hidden">
+        <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex items-center justify-between">
+          <h2 class="notion-eyebrow uppercase text-[#615d59] flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#2a9d99]"></span>
+            <span>Navigasi Soal</span>
           </h2>
           <button type="button" onclick="closeMobilePanels()" aria-label="Tutup panel navigasi"
-            class="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#3c3c3c] hover:text-[#1cb0f6] rounded-[12px]">
-            <i class="fa-solid fa-xmark text-lg"></i>
+            class="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+            <i class="fa-solid fa-xmark text-base"></i>
           </button>
         </div>
 
-        <div class="p-[20px] space-y-[20px]">
+        <div class="p-6 space-y-5">
           <!-- Grid Nomor Soal -->
-          <div id="question-nav-grid" class="grid grid-cols-5 gap-[10px] max-h-64 overflow-y-auto custom-scroll p-1"></div>
+          <div id="question-nav-grid" class="grid grid-cols-5 gap-2 max-h-64 overflow-y-auto custom-scroll p-0.5"></div>
 
-          <!-- Legenda Status Warna & Simbol (Aksesibel Non-Warna) -->
-          <div class="border-t-2 border-[#bae6fd] pt-[12px] space-y-[8px] text-[13px] font-bold text-[#3c3c3c]">
-            <div class="flex items-center gap-2">
-              <span class="w-5 h-5 rounded-[6px] bg-[#a5ed6e] border-2 border-[#88d64c] inline-flex items-center justify-center text-[10px] text-[#111111]">✓</span>
-              <span>Sudah Dijawab (<strong id="legend-answered">0</strong>)</span>
+          <!-- Legenda Status (Monochrome + Titik Sticker Palette) -->
+          <div class="border-t border-[#e6e6e6] pt-4 space-y-2 text-[13px] text-[#31302e]">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#1aae39] inline-block"></span>
+                <span>Sudah Dijawab</span>
+              </span>
+              <strong id="legend-answered" class="font-semibold text-[#000000]">0</strong>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="w-5 h-5 rounded-[6px] bg-amber-300 border-2 border-amber-500 inline-flex items-center justify-center text-[10px] text-[#3c3c3c]">!</span>
-              <span>Ragu-Ragu (<strong id="legend-doubtful">0</strong>)</span>
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#dd5b00] inline-block"></span>
+                <span>Ragu-Ragu</span>
+              </span>
+              <strong id="legend-doubtful" class="font-semibold text-[#000000]">0</strong>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="w-5 h-5 rounded-[6px] bg-[#f1f5f9] border-2 border-slate-300 inline-block"></span>
-              <span>Belum Dijawab (<strong id="legend-unanswered">0</strong>)</span>
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#e6e6e6] inline-block"></span>
+                <span>Belum Dijawab</span>
+              </span>
+              <strong id="legend-unanswered" class="font-semibold text-[#000000]">0</strong>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="w-5 h-5 rounded-[6px] bg-white border-2 border-[#1cb0f6] ring-2 ring-[#1cb0f6] inline-block"></span>
+            <div class="flex items-center gap-2 pt-1 text-[#615d59]">
+              <span class="w-3.5 h-3.5 rounded-[4px] border-2 border-[#0075de] inline-block"></span>
               <span>Soal Sedang Aktif</span>
             </div>
           </div>
 
-          <!-- Tombol Selesai & Kirim (Primary Lime Green #a5ed6e + #111111) -->
+          <!-- Tombol Selesai & Kirim (Single Primary Pill CTA #0075de) -->
           <button type="button" onclick="openSubmitConfirmationModal()"
-            class="duo-btn-primary w-full text-[14px] uppercase flex items-center justify-center gap-2">
-            <i class="fa-solid fa-paper-plane"></i> Selesai &amp; Kirim Ujian
+            class="notion-btn-primary w-full flex items-center justify-center gap-2">
+            <span>Selesai &amp; Kirim Ujian</span>
+            <i class="fa-solid fa-paper-plane text-xs"></i>
           </button>
 
-          <!-- Catatan Kejujuran Akademik & Batasan Teknis Browser -->
-          <p class="text-[12px] leading-snug text-[#3c3c3c] bg-[#ddf4ff] p-[10px] rounded-[12px] border-2 border-[#bae6fd]">
-            <i class="fa-solid fa-shield-cat text-[#1cb0f6] mr-1"></i>
-            Sistem mencatat perpindahan tab/jendela secara otomatis. Pembatasan browser membantu menjaga ketertiban ujian, namun integritas tetap memerlukan pengawasan akademik.
+          <!-- Catatan Kejujuran Akademik -->
+          <p class="text-[12px] leading-relaxed text-[#615d59] bg-[#f6f5f4] p-3 rounded-[8px] border border-[#e6e6e6]">
+            Sistem mencatat perpindahan tab/jendela secara otomatis. Pembatasan browser membantu ketertiban teknis, namun integritas akademik tetap memerlukan pengawasan ujian.
           </p>
         </div>
       </aside>
@@ -551,466 +616,490 @@
 
     <!-- Backdrop Mobile Drawer -->
     <div id="mobile-drawer-backdrop" onclick="closeMobilePanels()"
-      class="hidden lg:hidden fixed inset-0 bg-[#3c3c3c]/50 z-30"></div>
+      class="hidden lg:hidden fixed inset-0 bg-black/30 z-30"></div>
   </section>
 
   <!-- ===================================================================== -->
-  <!-- MODAL PERINGATAN PELANGGARAN TAB / JENDELA                            -->
+  <!-- MODAL PERINGATAN PELANGGARAN TAB / JENDELA (ex-modal-card)            -->
   <!-- ===================================================================== -->
-  <div id="modal-violation" class="hidden fixed inset-0 bg-[#3c3c3c]/75 z-50 flex items-center justify-center p-[20px]">
-    <div class="duo-card max-w-md w-full p-[20px] border-4 border-red-500 text-center space-y-[20px]">
-      <div class="w-14 h-14 rounded-[12px] bg-red-100 border-2 border-red-400 text-red-600 flex items-center justify-center mx-auto text-2xl">
+  <div id="modal-violation" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="notion-modal max-w-md w-full p-6 text-center space-y-4">
+      <div class="w-12 h-12 rounded-full bg-[#dd5b00]/10 text-[#dd5b00] flex items-center justify-center mx-auto text-xl">
         <i class="fa-solid fa-triangle-exclamation"></i>
       </div>
-      <h3 class="duo-display text-[#3c3c3c]">Peringatan Aktivitas Ujian!</h3>
-      <p id="modal-violation-message" class="text-[13px] font-bold text-[#3c3c3c] leading-relaxed">
+      <h3 class="notion-heading-3 text-[#000000]">Peringatan Aktivitas Ujian</h3>
+      <p id="modal-violation-message" class="text-[15px] text-[#31302e] leading-relaxed">
         Anda terdeteksi meninggalkan halaman atau berpindah tab/jendela ujian. Aktivitas ini telah dicatat ke server.
       </p>
-      <div class="bg-red-50 border-2 border-red-300 rounded-[12px] py-[10px] px-[20px] text-[14px] font-extrabold text-red-800">
+      <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] py-2.5 px-4 text-[14px] font-semibold text-[#793400]">
         Total Pelanggaran Tercatat: <span id="modal-violation-total">1</span> kali
       </div>
-      <button type="button" onclick="closeViolationModal()"
-        class="min-h-[44px] w-full py-[10px] px-[20px] bg-red-600 hover:bg-red-700 text-white font-extrabold text-[14px] rounded-[12px] border-2 border-red-800 border-b-4 transition-all duration-300">
-        Saya Mengerti &amp; Lanjutkan Ujian
-      </button>
+      <div class="pt-1">
+        <button type="button" onclick="closeViolationModal()"
+          class="notion-btn-primary w-full">
+          Saya Mengerti &amp; Lanjutkan Ujian
+        </button>
+      </div>
     </div>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL KONFIRMASI SELESAI & KIRIM UJIAN                                -->
+  <!-- MODAL KONFIRMASI SELESAI & KIRIM UJIAN (ex-modal-card)                -->
   <!-- ===================================================================== -->
-  <div id="modal-confirm-submit" class="hidden fixed inset-0 bg-[#3c3c3c]/70 z-50 flex items-center justify-center p-[20px]">
-    <div class="duo-card max-w-md w-full p-[20px] space-y-[20px]">
-      <div class="flex items-center gap-[12px]">
-        <div class="w-12 h-12 rounded-[12px] bg-[#a5ed6e] border-2 border-[#88d64c] text-[#111111] flex items-center justify-center text-xl">
+  <div id="modal-confirm-submit" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="notion-modal max-w-md w-full p-6 space-y-5">
+      <div class="flex items-start gap-3.5">
+        <div class="w-10 h-10 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[#0075de] flex items-center justify-center shrink-0 mt-0.5">
           <i class="fa-solid fa-clipboard-check"></i>
         </div>
         <div>
-          <h3 class="duo-display text-[#3c3c3c]">Konfirmasi Pengumpulan Ujian</h3>
-          <p class="text-[13px] font-bold text-[#777777]">Pastikan seluruh jawaban telah diperiksa sebelum dikirim.</p>
+          <h3 class="notion-title text-[#000000]">Konfirmasi Pengumpulan Ujian</h3>
+          <p class="text-[14px] text-[#615d59] mt-0.5">Pastikan seluruh jawaban telah diperiksa sebelum dikirim.</p>
         </div>
       </div>
 
-      <div class="grid grid-cols-3 gap-[10px] text-center">
-        <div class="bg-[#a5ed6e]/35 border-2 border-[#88d64c] rounded-[12px] p-[10px]">
-          <div id="confirm-answered-count" class="text-xl font-black text-[#111111]">0</div>
-          <div class="text-[12px] font-extrabold text-[#3c3c3c]">Dijawab</div>
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
+          <div id="confirm-answered-count" class="text-xl font-bold text-[#000000]">0</div>
+          <div class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5 mt-0.5">
+            <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Dijawab
+          </div>
         </div>
-        <div class="bg-amber-100 border-2 border-amber-400 rounded-[12px] p-[10px]">
-          <div id="confirm-doubtful-count" class="text-xl font-black text-amber-800">0</div>
-          <div class="text-[12px] font-extrabold text-[#3c3c3c]">Ragu-Ragu</div>
+        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
+          <div id="confirm-doubtful-count" class="text-xl font-bold text-[#000000]">0</div>
+          <div class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5 mt-0.5">
+            <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Ragu-Ragu
+          </div>
         </div>
-        <div class="bg-[#ddf4ff] border-2 border-[#bae6fd] rounded-[12px] p-[10px]">
-          <div id="confirm-unanswered-count" class="text-xl font-black text-[#3c3c3c]">0</div>
-          <div class="text-[12px] font-extrabold text-[#3c3c3c]">Belum Dijawab</div>
+        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
+          <div id="confirm-unanswered-count" class="text-xl font-bold text-[#000000]">0</div>
+          <div class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5 mt-0.5">
+            <span class="w-2 h-2 rounded-full bg-[#a39e98]"></span> Kosong
+          </div>
         </div>
       </div>
 
-      <div id="confirm-unanswered-warning" class="hidden text-[13px] font-bold text-[#3c3c3c] bg-amber-100 border-2 border-amber-400 rounded-[12px] p-[12px]">
-        <i class="fa-solid fa-circle-exclamation text-amber-700 mr-1"></i>
+      <div id="confirm-unanswered-warning" class="hidden text-[14px] text-[#793400] bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
+        <i class="fa-solid fa-circle-exclamation text-[#dd5b00] mr-1"></i>
         Masih terdapat soal yang belum dijawab. Setelah dikumpulkan, jawaban tidak dapat diubah kembali.
       </div>
 
-      <div class="flex items-center justify-end gap-[10px] pt-[10px]">
+      <div class="flex items-center justify-end gap-2.5 pt-1">
         <button type="button" onclick="closeSubmitConfirmationModal()"
-          class="duo-btn-secondary px-[16px] py-[10px] text-[13px]">
+          class="notion-btn-secondary">
           Kembali Periksa
         </button>
         <button type="button" onclick="executeExamSubmission(false)"
-          class="duo-btn-primary px-[16px] py-[10px] text-[13px]">
-          Ya, Kumpulkan Sekarang
+          class="notion-btn-primary">
+          Ya, Kumpulkan
         </button>
       </div>
     </div>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- VIEW 3: HALAMAN HASIL UJIAN MAHASISWA (TEMA DUOLINGO)                 -->
+  <!-- VIEW 3: HALAMAN HASIL UJIAN MAHASISWA (TEMA NOTION)                   -->
   <!-- ===================================================================== -->
-  <section id="view-result" class="hidden flex-1 py-[30px] px-[20px] bg-[#ddf4ff] text-[#3c3c3c]">
-    <div class="max-w-3xl mx-auto space-y-[20px]">
-      <!-- Kartu Ringkasan Skor -->
-      <div class="duo-card overflow-hidden">
-        <div class="bg-[#1cb0f6] text-white p-[20px] text-center border-b-4 border-[#1493d1]">
-          <div class="w-14 h-14 bg-[#a5ed6e] text-[#111111] rounded-[12px] border-2 border-[#88d64c] border-b-4 flex items-center justify-center mx-auto mb-[10px] text-2xl">
-            <i class="fa-solid fa-award"></i>
+  <section id="view-result" class="hidden flex-1 py-8 px-4 sm:px-6 bg-[#f6f5f4] text-[#000000]">
+    <div class="max-w-3xl mx-auto space-y-6">
+      <!-- Kartu Ringkasan Skor dengan Single Deep Indigo Header Band (#213183) -->
+      <div class="notion-card overflow-hidden">
+        <div class="bg-[#213183] text-white p-6 sm:p-8 text-center relative overflow-hidden">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#62aef0] absolute top-6 left-8 opacity-80"></span>
+          <span class="w-2 h-2 rounded-full bg-[#1aae39] absolute bottom-6 right-10 opacity-85"></span>
+
+          <div class="w-12 h-12 bg-white/10 border border-white/20 rounded-xl flex items-center justify-center mx-auto mb-3 text-white text-xl">
+            <i class="fa-solid fa-check"></i>
           </div>
-          <h2 class="duo-display text-white">Ujian Telah Selesai Dikumpulkan</h2>
-          <p id="result-exam-subtitle" class="text-[13px] font-bold text-[#ddf4ff] mt-1">-</p>
+          <h2 class="notion-heading-3 text-white">Ujian Telah Selesai Dikumpulkan</h2>
+          <p id="result-exam-subtitle" class="text-[14px] text-white/80 mt-1">-</p>
         </div>
 
-        <div class="p-[20px] space-y-[20px]">
+        <div class="p-6 space-y-6">
           <!-- Identitas Peserta -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-[10px] bg-[#ddf4ff] p-[14px] rounded-[12px] border-2 border-[#bae6fd] text-[13px]">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#f6f5f4] p-4 rounded-[8px] border border-[#e6e6e6] text-[14px]">
             <div>
-              <span class="text-[12px] text-[#777777] block">Nama Mahasiswa</span>
-              <strong id="result-student-name" class="text-[#3c3c3c] text-[14px]">-</strong>
+              <span class="text-[12px] text-[#615d59] block">Nama Mahasiswa</span>
+              <strong id="result-student-name" class="font-semibold text-[#000000]">-</strong>
             </div>
             <div>
-              <span class="text-[12px] text-[#777777] block">Kelas</span>
-              <strong id="result-student-class" class="text-[#3c3c3c] text-[14px]">-</strong>
+              <span class="text-[12px] text-[#615d59] block">Kelas</span>
+              <strong id="result-student-class" class="font-semibold text-[#000000]">-</strong>
             </div>
             <div>
-              <span class="text-[12px] text-[#777777] block">Waktu Pengumpulan</span>
-              <strong id="result-timestamp" class="text-[#3c3c3c] text-[14px]">-</strong>
+              <span class="text-[12px] text-[#615d59] block">Waktu Pengumpulan</span>
+              <strong id="result-timestamp" class="font-semibold text-[#000000]">-</strong>
             </div>
           </div>
 
           <!-- Statistik Nilai -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-[10px] text-center">
-            <div class="bg-[#1cb0f6]/15 border-2 border-[#1cb0f6] rounded-[12px] p-[14px]">
-              <span class="text-[12px] font-extrabold text-[#3c3c3c] block">Nilai Akhir</span>
-              <span id="result-final-score" class="text-3xl font-black text-[#1cb0f6] mt-1 block">0</span>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div class="bg-white border border-[#e6e6e6] rounded-[12px] p-4">
+              <span class="text-[12px] text-[#615d59] block">Nilai Akhir</span>
+              <span id="result-final-score" class="text-3xl font-bold text-[#0075de] mt-1 block tracking-tight">0</span>
             </div>
-            <div class="bg-[#a5ed6e]/40 border-2 border-[#88d64c] rounded-[12px] p-[14px]">
-              <span class="text-[12px] font-extrabold text-[#111111] block">Total Benar</span>
-              <span id="result-correct-count" class="text-2xl font-black text-[#111111] mt-1 block">0</span>
+            <div class="bg-white border border-[#e6e6e6] rounded-[12px] p-4">
+              <span class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Total Benar
+              </span>
+              <span id="result-correct-count" class="text-2xl font-bold text-[#000000] mt-1 block">0</span>
             </div>
-            <div class="bg-rose-100 border-2 border-rose-300 rounded-[12px] p-[14px]">
-              <span class="text-[12px] font-extrabold text-rose-900 block">Total Salah</span>
-              <span id="result-wrong-count" class="text-2xl font-black text-rose-800 mt-1 block">0</span>
+            <div class="bg-white border border-[#e6e6e6] rounded-[12px] p-4">
+              <span class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Total Salah
+              </span>
+              <span id="result-wrong-count" class="text-2xl font-bold text-[#000000] mt-1 block">0</span>
             </div>
-            <div class="bg-amber-100 border-2 border-amber-300 rounded-[12px] p-[14px]">
-              <span class="text-[12px] font-extrabold text-amber-900 block">Pelanggaran Tab</span>
-              <span id="result-violation-count" class="text-2xl font-black text-amber-800 mt-1 block">0</span>
+            <div class="bg-white border border-[#e6e6e6] rounded-[12px] p-4">
+              <span class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Pelanggaran Tab
+              </span>
+              <span id="result-violation-count" class="text-2xl font-bold text-[#000000] mt-1 block">0</span>
             </div>
           </div>
 
           <!-- Info Kebijakan Pembahasan -->
-          <div id="result-review-locked-notice" class="hidden bg-[#f8fafc] border-2 border-[#bae6fd] rounded-[12px] p-[14px] text-[13px] font-bold text-[#3c3c3c] flex items-center gap-3">
-            <i class="fa-solid fa-lock text-[#1cb0f6] text-base"></i>
+          <div id="result-review-locked-notice" class="hidden bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-4 text-[14px] text-[#615d59] flex items-center gap-3">
+            <i class="fa-solid fa-lock text-[#615d59]"></i>
             <span>Kunci jawaban dan pembahasan tidak ditampilkan sesuai pengaturan administrator ujian.</span>
           </div>
 
-          <div class="flex justify-center pt-[10px]">
+          <div class="flex justify-center pt-2">
             <button type="button" onclick="resetToLogin()"
-              class="duo-btn-accent px-[20px] py-[12px] text-[14px] flex items-center gap-2">
-              <i class="fa-solid fa-arrow-left"></i> Selesai &amp; Kembali ke Halaman Login
+              class="notion-btn-primary flex items-center gap-2">
+              <i class="fa-solid fa-arrow-left text-xs"></i>
+              <span>Selesai &amp; Kembali ke Halaman Login</span>
             </button>
           </div>
         </div>
       </div>
 
       <!-- Kontainer Kunci & Pembahasan (Muncul Hanya Jika Diizinkan Admin) -->
-      <div id="result-review-section" class="hidden space-y-[10px]">
-        <h3 class="duo-display text-[#3c3c3c] flex items-center gap-2">
-          <i class="fa-solid fa-book-open text-[#1cb0f6]"></i> Kunci Jawaban &amp; Pembahasan
+      <div id="result-review-section" class="hidden space-y-4">
+        <h3 class="notion-title text-[#000000] flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+          <span>Kunci Jawaban &amp; Pembahasan</span>
         </h3>
-        <div id="result-review-list" class="space-y-[10px]"></div>
+        <div id="result-review-list" class="space-y-4"></div>
       </div>
     </div>
   </section>
 
 <!-- ===================================================================== -->
-  <!-- VIEW 4: DASHBOARD ADMIN (MULTI-MATA KULIAH - TEMA DUOLINGO)           -->
+  <!-- VIEW 4: DASHBOARD ADMIN (MULTI-MATA KULIAH - TEMA NOTION)             -->
   <!-- ===================================================================== -->
-  <section id="view-admin" class="hidden flex-1 flex flex-col min-h-screen bg-[#ddf4ff] text-[#3c3c3c]">
-    <!-- Top Navbar Admin -->
-    <header class="bg-[#1cb0f6] text-white border-b-4 border-[#1493d1] sticky top-0 z-30">
-      <div class="max-w-7xl mx-auto px-[10px] sm:px-[20px] py-[12px] flex flex-wrap items-center justify-between gap-[10px]">
-        <div class="flex items-center gap-[12px]">
-          <div class="w-11 h-11 rounded-[12px] bg-[#a5ed6e] text-[#111111] border-2 border-[#88d64c] border-b-4 flex items-center justify-center font-extrabold text-lg">
-            <i class="fa-solid fa-user-shield"></i>
+  <section id="view-admin" class="hidden flex-1 flex flex-col min-h-screen bg-[#f6f5f4] text-[#000000]">
+    <!-- Top Navbar Admin (nav-bar: #ffffff + hairline #e6e6e6) -->
+    <header class="bg-white border-b border-[#e6e6e6] sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[#0075de] flex items-center justify-center text-base">
+            <i class="fa-solid fa-layer-group"></i>
           </div>
           <div>
-            <h1 class="duo-display text-white">Dashboard Administrator CBT</h1>
-            <p id="admin-header-subtitle" class="text-[13px] font-bold text-[#ddf4ff]">Manajemen Multi-Mata Kuliah, Bank Soal, &amp; Analisis Butir</p>
+            <h1 class="notion-title text-[#000000]">Dashboard Administrator CBT</h1>
+            <p id="admin-header-subtitle" class="text-[13px] text-[#615d59]">Manajemen Multi-Mata Kuliah, Bank Soal, &amp; Analisis Butir</p>
           </div>
         </div>
 
-        <div class="flex items-center gap-[10px]">
+        <div class="flex items-center gap-2.5">
           <button type="button" onclick="refreshAdminData()"
-            class="duo-btn-secondary px-[14px] py-[8px] text-[13px] flex items-center gap-1.5">
-            <i class="fa-solid fa-rotate text-[#1cb0f6]"></i> Segarkan Data
+            class="notion-btn-utility flex items-center gap-1.5">
+            <i class="fa-solid fa-rotate text-[#615d59] text-xs"></i> Segarkan Data
           </button>
           <button type="button" onclick="handleAdminLogout()"
-            class="min-h-[44px] min-w-[44px] px-[14px] py-[8px] bg-rose-600 hover:bg-rose-700 text-white rounded-[12px] border-2 border-rose-800 border-b-4 text-[13px] font-extrabold flex items-center gap-1.5 transition-all duration-300">
-            <i class="fa-solid fa-right-from-bracket"></i> Keluar
+            class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+            <i class="fa-solid fa-right-from-bracket text-[#dd5b00] text-xs"></i> Keluar
           </button>
         </div>
       </div>
 
       <!-- Bilah Pemilih Paket Ujian / Mata Kuliah Aktif -->
-      <div class="bg-[#ddf4ff] text-[#3c3c3c] border-t-2 border-[#bae6fd]">
-        <div class="max-w-7xl mx-auto px-[10px] sm:px-[20px] py-[10px] flex flex-wrap items-center justify-between gap-[10px]">
-          <div class="flex flex-wrap items-center gap-[10px] flex-1 min-w-[240px]">
-            <label for="admin-exam-selector" class="duo-heading uppercase text-[#3c3c3c] whitespace-nowrap">
-              <i class="fa-solid fa-layer-group text-[#1cb0f6] mr-1"></i> Mata Kuliah Aktif:
+      <div class="bg-[#f6f5f4] border-t border-[#e6e6e6]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+            <label for="admin-exam-selector" class="notion-eyebrow uppercase text-[#615d59] whitespace-nowrap flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#0075de]"></span>
+              <span>Mata Kuliah Aktif:</span>
             </label>
             <select id="admin-exam-selector" onchange="handleAdminExamSwitch(this.value)"
-              class="duo-input flex-1 max-w-md px-[12px] py-[8px] text-[13px] font-extrabold bg-white text-[#3c3c3c]">
+              class="notion-input flex-1 max-w-md px-3 py-1.5 text-[14px] font-medium bg-white text-[#000000]">
             </select>
-            <span id="admin-exam-status-badge" class="duo-badge px-2.5 py-1 text-[12px] bg-[#a5ed6e] text-[#111111] border border-[#88d64c]">
-              AKTIF
+            <span id="admin-exam-status-badge" class="notion-pill px-2.5 py-1 bg-white text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF
             </span>
           </div>
 
-          <div class="flex items-center gap-[10px]">
+          <div class="flex items-center gap-2">
             <button type="button" onclick="openNewExamModal()"
-              class="duo-btn-primary px-[14px] py-[8px] text-[13px] flex items-center gap-1.5">
-              <i class="fa-solid fa-plus"></i> Tambah Mata Kuliah
+              class="notion-btn-primary py-2 px-4 text-[14px] flex items-center gap-1.5">
+              <i class="fa-solid fa-plus text-xs"></i> Tambah Mata Kuliah
             </button>
             <button type="button" onclick="handleDeleteCurrentExam()"
-              class="min-h-[44px] min-w-[44px] px-[14px] py-[8px] bg-white hover:bg-rose-50 text-rose-700 rounded-[12px] border-2 border-rose-300 border-b-4 text-[13px] font-extrabold flex items-center gap-1.5 transition-all duration-300">
-              <i class="fa-solid fa-trash-can"></i> Hapus Mata Kuliah
+              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+              <i class="fa-regular fa-trash-can text-[#dd5b00] text-xs"></i> Hapus Mata Kuliah
             </button>
           </div>
         </div>
       </div>
 
       <!-- Navigasi Tab Dashboard Admin (Minimal Touch Target 44px) -->
-      <div class="bg-[#f0f9ff] border-t-2 border-[#bae6fd]">
-        <div class="max-w-7xl mx-auto px-[10px] sm:px-[20px] flex overflow-x-auto gap-[6px]">
+      <div class="bg-white border-t border-[#e6e6e6]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto gap-1">
           <button type="button" id="admin-tab-btn-questions" onclick="switchAdminTab('questions')"
-            class="admin-tab-btn min-h-[44px] px-[16px] py-[10px] duo-heading border-b-4 border-[#1cb0f6] text-[#1cb0f6] bg-white whitespace-nowrap flex items-center gap-2 transition-all duration-300">
-            <i class="fa-solid fa-pen-to-square"></i> Pengelolaan Soal &amp; Live Preview
+            class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] whitespace-nowrap flex items-center gap-2 transition-colors">
+            <i class="fa-regular fa-pen-to-square text-xs"></i> Pengelolaan Soal &amp; Live Preview
           </button>
           <button type="button" id="admin-tab-btn-results" onclick="switchAdminTab('results')"
-            class="admin-tab-btn min-h-[44px] px-[16px] py-[10px] duo-heading border-b-4 border-transparent text-[#777777] hover:text-[#3c3c3c] whitespace-nowrap flex items-center gap-2 transition-all duration-300">
-            <i class="fa-solid fa-table-list"></i> Rekap Hasil Ujian
+            class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
+            <i class="fa-solid fa-table-list text-xs"></i> Rekap Hasil Ujian
           </button>
           <button type="button" id="admin-tab-btn-analysis" onclick="switchAdminTab('analysis')"
-            class="admin-tab-btn min-h-[44px] px-[16px] py-[10px] duo-heading border-b-4 border-transparent text-[#777777] hover:text-[#3c3c3c] whitespace-nowrap flex items-center gap-2 transition-all duration-300">
-            <i class="fa-solid fa-chart-line"></i> Analisis Butir Soal
+            class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
+            <i class="fa-solid fa-chart-simple text-xs"></i> Analisis Butir Soal
           </button>
           <button type="button" id="admin-tab-btn-settings" onclick="switchAdminTab('settings')"
-            class="admin-tab-btn min-h-[44px] px-[16px] py-[10px] duo-heading border-b-4 border-transparent text-[#777777] hover:text-[#3c3c3c] whitespace-nowrap flex items-center gap-2 transition-all duration-300">
-            <i class="fa-solid fa-sliders"></i> Pengaturan &amp; Akun
+            class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
+            <i class="fa-solid fa-sliders text-xs"></i> Pengaturan &amp; Akun
           </button>
         </div>
       </div>
     </header>
 
     <!-- Konten Utama Dashboard Admin -->
-    <div class="flex-1 max-w-7xl w-full mx-auto p-[10px] sm:p-[20px]">
+    <div class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
 
       <!-- ================================================================= -->
       <!-- TAB A: PENGELOLAAN SOAL & LIVE PREVIEW                            -->
       <!-- ================================================================= -->
-      <div id="admin-panel-questions" class="space-y-[20px]">
+      <div id="admin-panel-questions" class="space-y-6">
         <!-- Grid Form Tambah/Edit + Live Preview -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-[20px] items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Kolom Kiri: Form Tambah/Edit Soal (7 Kolom) -->
-          <div class="lg:col-span-7 duo-card p-[20px] space-y-[20px]">
-            <div class="flex items-center justify-between border-b-2 border-[#bae6fd] pb-[12px]">
-              <h2 id="question-form-title" class="duo-display text-[#3c3c3c] flex items-center gap-2">
-                <i class="fa-solid fa-circle-plus text-[#1cb0f6]"></i> Tambah Soal Baru
+          <div class="lg:col-span-7 notion-card p-6 space-y-5">
+            <div class="flex items-center justify-between border-b border-[#e6e6e6] pb-3.5">
+              <h2 id="question-form-title" class="notion-title text-[#000000] flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+                <span>Tambah Soal Baru</span>
               </h2>
               <button type="button" onclick="resetQuestionForm()"
-                class="duo-btn-secondary px-[12px] py-[8px] text-[13px]">
+                class="notion-btn-utility">
                 Reset Form
               </button>
             </div>
 
-            <form id="form-admin-question" onsubmit="handleSaveQuestion(event)" class="space-y-[16px]">
+            <form id="form-admin-question" onsubmit="handleSaveQuestion(event)" class="space-y-4">
               <input type="hidden" id="q-id-soal" value="" />
 
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-[10px]">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Nomor Soal *</label>
+                  <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nomor Soal *</label>
                   <input type="number" id="q-nomor" min="1" required oninput="updateLivePreview()"
-                    class="duo-input w-full px-[12px] py-[10px]" />
+                    class="notion-input w-full px-3 py-2" />
                 </div>
 
                 <div>
-                  <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Jenis Soal *</label>
+                  <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jenis Soal *</label>
                   <select id="q-jenis" onchange="onQuestionTypeChange(); updateLivePreview();"
-                    class="duo-input w-full px-[12px] py-[10px]">
+                    class="notion-input w-full px-3 py-2">
                     <option value="Pilihan Ganda">Pilihan Ganda</option>
                     <option value="Pilihan Ganda Kompleks">Pilihan Ganda Kompleks</option>
                   </select>
                 </div>
 
                 <div>
-                  <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Bobot Skor *</label>
+                  <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Bobot Skor *</label>
                   <input type="number" id="q-bobot" min="0.1" step="0.1" value="10" required oninput="updateLivePreview()"
-                    class="duo-input w-full px-[12px] py-[10px]" />
+                    class="notion-input w-full px-3 py-2" />
                 </div>
               </div>
 
               <!-- Stimulus Teks / Tabel HTML -->
               <div>
-                <div class="flex items-center justify-between mb-[6px]">
-                  <label class="block duo-heading text-[#3c3c3c]">Teks Stimulus / Bacaan / Tabel (Opsional)</label>
+                <div class="flex items-center justify-between mb-1.5">
+                  <label class="block notion-eyebrow uppercase text-[#31302e]">Teks Stimulus / Bacaan / Tabel (Opsional)</label>
                   <button type="button" onclick="insertSampleTableToStimulus()"
-                    class="min-h-[36px] px-2 text-[12px] text-[#3c3c3c] bg-[#ddf4ff] hover:bg-[#bae6fd] rounded-[12px] border border-[#1cb0f6] underline font-extrabold transition-all duration-300">
+                    class="min-h-[36px] px-2 text-[13px] text-[#0075de] hover:text-[#005bab] font-medium underline">
                     + Sisipkan Template Tabel
                   </button>
                 </div>
                 <textarea id="q-stimulus-text" rows="3" oninput="updateLivePreview()"
                   placeholder="Masukkan wacana, kasus klinis, data pengamatan, atau tag HTML <table>..."
-                  class="duo-input w-full px-[12px] py-[10px]"></textarea>
+                  class="notion-input w-full px-3 py-2"></textarea>
               </div>
 
               <!-- URL Gambar Stimulus -->
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">URL Gambar Stimulus (Opsional, https://...)</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">URL Gambar Stimulus (Opsional, https://...)</label>
                 <input type="url" id="q-stimulus-img" oninput="updateLivePreview()"
                   placeholder="https://contoh.com/diagram-stimulus.png"
-                  class="duo-input w-full px-[12px] py-[10px]" />
+                  class="notion-input w-full px-3 py-2" />
               </div>
 
               <!-- Teks Pertanyaan -->
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Teks Pertanyaan *</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Teks Pertanyaan *</label>
                 <textarea id="q-teks-soal" rows="3" required oninput="updateLivePreview()"
                   placeholder="Tuliskan pokok pertanyaan dengan jelas..."
-                  class="duo-input w-full px-[12px] py-[10px]"></textarea>
+                  class="notion-input w-full px-3 py-2"></textarea>
               </div>
 
               <!-- URL Gambar Soal -->
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">URL Gambar Soal (Opsional, https://...)</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">URL Gambar Soal (Opsional, https://...)</label>
                 <input type="url" id="q-soal-img" oninput="updateLivePreview()"
                   placeholder="https://contoh.com/gambar-soal.jpg"
-                  class="duo-input w-full px-[12px] py-[10px]" />
+                  class="notion-input w-full px-3 py-2" />
               </div>
 
               <!-- Pilihan Jawaban A - D -->
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-[10px]">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Pilihan A *</label>
+                  <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan A *</label>
                   <input type="text" id="q-opt-a" required oninput="updateLivePreview()"
-                    class="duo-input w-full px-[12px] py-[10px]" />
+                    class="notion-input w-full px-3 py-2" />
                 </div>
                 <div>
-                  <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Pilihan B *</label>
+                  <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan B *</label>
                   <input type="text" id="q-opt-b" required oninput="updateLivePreview()"
-                    class="duo-input w-full px-[12px] py-[10px]" />
+                    class="notion-input w-full px-3 py-2" />
                 </div>
                 <div>
-                  <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Pilihan C *</label>
+                  <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan C *</label>
                   <input type="text" id="q-opt-c" required oninput="updateLivePreview()"
-                    class="duo-input w-full px-[12px] py-[10px]" />
+                    class="notion-input w-full px-3 py-2" />
                 </div>
                 <div>
-                  <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Pilihan D *</label>
+                  <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan D *</label>
                   <input type="text" id="q-opt-d" required oninput="updateLivePreview()"
-                    class="duo-input w-full px-[12px] py-[10px]" />
+                    class="notion-input w-full px-3 py-2" />
                 </div>
               </div>
 
               <!-- Kunci Jawaban Dinamis -->
-              <div class="bg-[#ddf4ff] border-2 border-[#bae6fd] rounded-[12px] p-[14px]">
-                <label class="block duo-heading text-[#3c3c3c] mb-[8px]">
-                  Kunci Jawaban * <span id="kunci-helper-text" class="font-bold text-[#777777]">(Pilih 1 jawaban benar)</span>
+              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-4">
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-2">
+                  Kunci Jawaban * <span id="kunci-helper-text" class="font-normal normal-case text-[#615d59]">(Pilih 1 jawaban benar)</span>
                 </label>
-                <div id="kunci-selector-group" class="flex flex-wrap gap-[12px]">
-                  <label class="min-h-[44px] px-3 py-2 bg-white rounded-[12px] border-2 border-[#bae6fd] inline-flex items-center gap-2 text-[13px] font-extrabold cursor-pointer">
-                    <input type="radio" name="kunci_opt" value="A" onchange="updateLivePreview()" class="w-4 h-4 accent-[#1cb0f6]" /> Opsi A
+                <div id="kunci-selector-group" class="flex flex-wrap gap-2.5">
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                    <input type="radio" name="kunci_opt" value="A" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi A
                   </label>
-                  <label class="min-h-[44px] px-3 py-2 bg-white rounded-[12px] border-2 border-[#bae6fd] inline-flex items-center gap-2 text-[13px] font-extrabold cursor-pointer">
-                    <input type="radio" name="kunci_opt" value="B" onchange="updateLivePreview()" class="w-4 h-4 accent-[#1cb0f6]" /> Opsi B
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                    <input type="radio" name="kunci_opt" value="B" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi B
                   </label>
-                  <label class="min-h-[44px] px-3 py-2 bg-white rounded-[12px] border-2 border-[#bae6fd] inline-flex items-center gap-2 text-[13px] font-extrabold cursor-pointer">
-                    <input type="radio" name="kunci_opt" value="C" onchange="updateLivePreview()" class="w-4 h-4 accent-[#1cb0f6]" /> Opsi C
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                    <input type="radio" name="kunci_opt" value="C" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi C
                   </label>
-                  <label class="min-h-[44px] px-3 py-2 bg-white rounded-[12px] border-2 border-[#bae6fd] inline-flex items-center gap-2 text-[13px] font-extrabold cursor-pointer">
-                    <input type="radio" name="kunci_opt" value="D" onchange="updateLivePreview()" class="w-4 h-4 accent-[#1cb0f6]" /> Opsi D
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                    <input type="radio" name="kunci_opt" value="D" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi D
                   </label>
                 </div>
               </div>
 
               <!-- Pembahasan -->
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Pembahasan / Rasional Jawaban</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pembahasan / Rasional Jawaban</label>
                 <textarea id="q-pembahasan" rows="2" oninput="updateLivePreview()"
                   placeholder="Jelaskan alasan mengapa kunci jawaban benar..."
-                  class="duo-input w-full px-[12px] py-[10px]"></textarea>
+                  class="notion-input w-full px-3 py-2"></textarea>
               </div>
 
-              <div class="flex items-center justify-end gap-[10px] pt-[10px]">
+              <div class="flex items-center justify-end gap-2 pt-2">
                 <button type="submit"
-                  class="duo-btn-primary text-[14px] flex items-center gap-2">
-                  <i class="fa-solid fa-floppy-disk"></i> Simpan Soal ke Mata Kuliah Ini
+                  class="notion-btn-primary flex items-center gap-2">
+                  <i class="fa-regular fa-floppy-disk text-xs"></i>
+                  <span>Simpan Soal ke Mata Kuliah Ini</span>
                 </button>
               </div>
             </form>
           </div>
 
           <!-- Kolom Kanan: LIVE PREVIEW REAL-TIME (5 Kolom) -->
-          <div class="lg:col-span-5 duo-card border-2 border-[#1cb0f6] overflow-hidden lg:sticky lg:top-40">
-            <div class="px-[20px] py-[12px] bg-[#1cb0f6] text-white border-b-2 border-[#1493d1] flex items-center justify-between">
-              <span class="duo-heading uppercase text-white flex items-center gap-2">
-                <i class="fa-solid fa-eye"></i> Live Preview Tampilan Peserta
+          <div class="lg:col-span-5 notion-card overflow-hidden lg:sticky lg:top-40">
+            <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex items-center justify-between">
+              <span class="notion-eyebrow uppercase text-[#31302e] flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-[#2a9d99]"></span>
+                <span>Live Preview Tampilan Peserta</span>
               </span>
-              <span class="duo-badge text-[11px] bg-[#a5ed6e] text-[#111111] px-2 py-0.5">Real-Time</span>
+              <span class="notion-pill bg-white text-[#0075de] border border-[#e6e6e6] px-2.5 py-0.5">Real-Time</span>
             </div>
 
-            <div class="p-[20px] space-y-[14px] max-h-[calc(100vh-13rem)] overflow-y-auto custom-scroll">
+            <div class="p-6 space-y-4 max-h-[calc(100vh-13rem)] overflow-y-auto custom-scroll">
               <!-- Header Preview -->
-              <div class="flex items-center justify-between text-[13px] border-b-2 border-[#bae6fd] pb-[10px]">
-                <div class="flex items-center gap-[8px]">
-                  <span class="bg-[#1cb0f6] text-white font-extrabold px-2.5 py-0.5 rounded-[12px]">Soal No. <span id="prev-nomor">1</span></span>
-                  <span id="prev-jenis" class="duo-badge bg-[#ddf4ff] text-[#3c3c3c] border border-[#bae6fd] px-2 py-0.5">Pilihan Ganda</span>
+              <div class="flex items-center justify-between text-[13px] border-b border-[#e6e6e6] pb-3">
+                <div class="flex items-center gap-2">
+                  <span class="font-semibold text-[#000000]">Soal No. <span id="prev-nomor">1</span></span>
+                  <span id="prev-jenis" class="notion-pill bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6] px-2.5 py-0.5">Pilihan Ganda</span>
                 </div>
-                <span class="text-[#3c3c3c] font-extrabold">Bobot: <span id="prev-bobot">10</span></span>
+                <span class="text-[#615d59]">Bobot: <strong id="prev-bobot" class="font-semibold text-[#000000]">10</strong></span>
               </div>
 
               <!-- Preview Stimulus -->
-              <div id="prev-stimulus-box" class="hidden bg-[#f8fafc] border-2 border-[#bae6fd] rounded-[12px] p-[12px] text-[13px] text-[#3c3c3c] space-y-[8px] stimulus-content">
-                <div class="font-extrabold text-[#1cb0f6] uppercase text-[11px]">Stimulus:</div>
+              <div id="prev-stimulus-box" class="hidden bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3.5 text-[14px] text-[#31302e] space-y-2 stimulus-content">
+                <div class="notion-eyebrow uppercase text-[#615d59]">Stimulus</div>
                 <div id="prev-stimulus-text"></div>
                 <div id="prev-stimulus-img-wrap" class="hidden"></div>
               </div>
 
               <!-- Preview Pertanyaan -->
-              <div id="prev-teks-soal" class="text-[14px] font-extrabold text-[#3c3c3c] whitespace-pre-line">
+              <div id="prev-teks-soal" class="text-[15px] font-normal text-[#000000] leading-relaxed whitespace-pre-line">
                 (Pratinjau teks pertanyaan akan muncul di sini saat Anda mengetik...)
               </div>
               <div id="prev-soal-img-wrap" class="hidden"></div>
 
               <!-- Preview Opsi A-D -->
-              <div id="prev-options-list" class="space-y-[8px] text-[13px]"></div>
+              <div id="prev-options-list" class="space-y-2 text-[14px]"></div>
 
               <!-- Preview Kunci & Pembahasan (Khusus Admin) -->
-              <div class="bg-[#a5ed6e]/35 border-2 border-[#88d64c] rounded-[12px] p-[12px] text-[13px] space-y-1 text-[#111111]">
-                <div class="font-extrabold">
-                  Kunci Terpilih: <span id="prev-kunci" class="underline">-</span>
+              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3.5 text-[13px] space-y-1 text-[#31302e]">
+                <div class="font-semibold text-[#000000] flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span>
+                  <span>Kunci Terpilih: <span id="prev-kunci" class="text-[#0075de]">-</span></span>
                 </div>
-                <div class="font-bold text-[#3c3c3c]">
-                  <strong>Pembahasan:</strong> <span id="prev-pembahasan">-</span>
+                <div class="text-[#615d59]">
+                  <strong class="font-medium text-[#31302e]">Pembahasan:</strong> <span id="prev-pembahasan">-</span>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Daftar Bank Soal Tersimpan -->
-        <div class="duo-card overflow-hidden">
-          <div class="px-[20px] py-[16px] bg-[#f0f9ff] border-b-2 border-[#bae6fd] flex flex-wrap items-center justify-between gap-[10px]">
+        <!-- Daftar Bank Soal Tersimpan (ex-data-table-cell) -->
+        <div class="notion-card overflow-hidden">
+          <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 class="duo-display text-[#3c3c3c]">
-                Bank Soal: <span id="admin-questions-mapel-label" class="text-[#1cb0f6]">-</span> (<span id="admin-total-questions">0</span> Butir)
+              <h3 class="notion-title text-[#000000]">
+                Bank Soal: <span id="admin-questions-mapel-label" class="text-[#0075de]">-</span> (<span id="admin-total-questions">0</span> Butir)
               </h3>
-              <p class="text-[13px] font-bold text-[#777777]">Kunci jawaban dan pembahasan hanya terlihat di dashboard ini dan terisolasi per mata kuliah.</p>
+              <p class="text-[13px] text-[#615d59] mt-0.5">Kunci jawaban dan pembahasan hanya terlihat di dashboard ini dan terisolasi per mata kuliah.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-[10px]">
+            <div class="flex flex-wrap items-center gap-2">
               <button type="button" onclick="downloadExcelTemplate('soal')"
-                class="duo-btn-secondary px-[14px] py-[8px] text-[13px]">
-                <i class="fa-solid fa-download text-[#1cb0f6] mr-1"></i> Template
+                class="notion-btn-utility flex items-center gap-1.5">
+                <i class="fa-solid fa-download text-[#615d59] text-xs"></i> Template
               </button>
-              <label class="duo-btn-primary px-[14px] py-[8px] text-[13px] cursor-pointer inline-flex items-center">
-                <i class="fa-solid fa-file-excel mr-1.5"></i> Impor Excel
+              <label class="notion-btn-primary py-2 px-4 text-[14px] cursor-pointer inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-file-excel text-xs"></i> Impor Excel
                 <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event, 'soal')" />
               </label>
               <button type="button" onclick="handleBatchDeleteQuestions(false)"
-                class="min-h-[44px] px-[14px] py-[8px] bg-amber-100 hover:bg-amber-200 text-[#3c3c3c] border-2 border-amber-400 border-b-4 rounded-[12px] text-[13px] font-extrabold transition-all duration-300">
-                <i class="fa-solid fa-trash-can text-amber-700 mr-1"></i> Hapus Terpilih
+                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+                <i class="fa-regular fa-trash-can text-[#dd5b00] text-xs"></i> Hapus Terpilih
               </button>
               <button type="button" onclick="handleBatchDeleteQuestions(true)"
-                class="min-h-[44px] px-[14px] py-[8px] bg-rose-600 hover:bg-rose-700 text-white border-2 border-rose-800 border-b-4 rounded-[12px] text-[13px] font-extrabold transition-all duration-300">
-                <i class="fa-solid fa-bomb mr-1"></i> Hapus Semua Soal
+                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+                <i class="fa-solid fa-trash text-[#dd5b00] text-xs"></i> Hapus Semua
               </button>
             </div>
           </div>
 
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-[13px]">
+            <table class="w-full text-left border-collapse text-[14px]">
               <thead>
-                <tr class="bg-[#ddf4ff] border-b-2 border-[#bae6fd] text-[#3c3c3c] uppercase text-[12px] font-extrabold">
-                  <th class="py-3 px-3 w-10">
-                    <input type="checkbox" id="check-all-questions" onchange="toggleSelectAll('q-row-check', this.checked)" class="w-4 h-4 rounded accent-[#1cb0f6]" />
+                <tr class="bg-[#f6f5f4] border-b border-[#e6e6e6] notion-eyebrow uppercase text-[#615d59]">
+                  <th class="py-3 px-4 w-10">
+                    <input type="checkbox" id="check-all-questions" onchange="toggleSelectAll('q-row-check', this.checked)" class="w-4 h-4 rounded accent-[#0075de]" />
                   </th>
                   <th class="py-3 px-4">No</th>
                   <th class="py-3 px-4">ID &amp; Jenis</th>
@@ -1020,7 +1109,7 @@
                   <th class="py-3 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody id="admin-questions-tbody" class="divide-y-2 divide-[#e0f2fe] bg-white"></tbody>
+              <tbody id="admin-questions-tbody" class="divide-y divide-[#e6e6e6] bg-white"></tbody>
             </table>
           </div>
         </div>
@@ -1029,44 +1118,52 @@
       <!-- ================================================================= -->
       <!-- TAB B: REKAP HASIL UJIAN                                          -->
       <!-- ================================================================= -->
-      <div id="admin-panel-results" class="hidden space-y-[20px]">
+      <div id="admin-panel-results" class="hidden space-y-6">
         <!-- Ringkasan KPI -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-[10px]">
-          <div class="duo-card p-[16px]">
-            <span class="text-[12px] text-[#777777] font-extrabold">Total Peserta Selesai</span>
-            <div id="kpi-total-participants" class="text-2xl font-black text-[#3c3c3c] mt-1">0</div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#62aef0]"></span> Total Peserta Selesai
+            </span>
+            <div id="kpi-total-participants" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
           </div>
-          <div class="duo-card p-[16px]">
-            <span class="text-[12px] text-[#777777] font-extrabold">Rata-Rata Nilai</span>
-            <div id="kpi-avg-score" class="text-2xl font-black text-[#1cb0f6] mt-1">0</div>
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#0075de]"></span> Rata-Rata Nilai
+            </span>
+            <div id="kpi-avg-score" class="text-2xl font-bold text-[#0075de] mt-1.5 tracking-tight">0</div>
           </div>
-          <div class="duo-card p-[16px] bg-[#a5ed6e]/25 border-[#88d64c]">
-            <span class="text-[12px] text-[#111111] font-extrabold">Nilai Tertinggi</span>
-            <div id="kpi-max-score" class="text-2xl font-black text-[#111111] mt-1">0</div>
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Nilai Tertinggi
+            </span>
+            <div id="kpi-max-score" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
           </div>
-          <div class="duo-card p-[16px]">
-            <span class="text-[12px] text-[#777777] font-extrabold">Total Pelanggaran Tab</span>
-            <div id="kpi-total-violations" class="text-2xl font-black text-amber-600 mt-1">0</div>
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Total Pelanggaran Tab
+            </span>
+            <div id="kpi-total-violations" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
           </div>
         </div>
 
         <!-- Filter, Pencarian, Urut, & Ekspor -->
-        <div class="duo-card p-[16px] flex flex-wrap items-center justify-between gap-[10px]">
-          <div class="flex flex-wrap items-center gap-[10px] flex-1">
+        <div class="notion-card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5 flex-1">
             <div class="relative min-w-[200px] flex-1 sm:flex-initial">
-              <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#1cb0f6] text-xs"></i>
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-[#a39e98] text-xs"></i>
               <input type="text" id="filter-result-search" oninput="renderResultsTable()"
                 placeholder="Cari nama mahasiswa..."
-                class="duo-input w-full pl-9 pr-3 py-[8px]" />
+                class="notion-input w-full pl-9 pr-3 py-2" />
             </div>
 
             <select id="filter-result-class" onchange="renderResultsTable()"
-              class="duo-input px-[12px] py-[8px]">
+              class="notion-input px-3 py-2">
               <option value="">Semua Kelas</option>
             </select>
 
             <select id="filter-result-sort" onchange="renderResultsTable()"
-              class="duo-input px-[12px] py-[8px]">
+              class="notion-input px-3 py-2">
               <option value="newest">Urut: Terbaru</option>
               <option value="score_desc">Urut: Nilai Tertinggi</option>
               <option value="score_asc">Urut: Nilai Terendah</option>
@@ -1075,34 +1172,34 @@
             </select>
           </div>
 
-          <div class="flex flex-wrap items-center gap-[10px]">
+          <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="refreshAdminData()"
-              class="duo-btn-secondary px-[14px] py-[8px] text-[13px] flex items-center gap-1.5">
-              <i class="fa-solid fa-rotate text-[#1cb0f6]"></i> Segarkan
+              class="notion-btn-utility flex items-center gap-1.5">
+              <i class="fa-solid fa-rotate text-[#615d59] text-xs"></i> Segarkan
             </button>
             <button type="button" onclick="exportResultsToCsv()"
-              class="duo-btn-primary px-[14px] py-[8px] text-[13px] flex items-center gap-1.5">
-              <i class="fa-solid fa-file-csv"></i> Ekspor CSV
+              class="notion-btn-primary py-2 px-4 text-[14px] flex items-center gap-1.5">
+              <i class="fa-solid fa-file-csv text-xs"></i> Ekspor CSV
             </button>
             <button type="button" onclick="handleBatchDeleteResults(false)"
-              class="min-h-[44px] px-[14px] py-[8px] bg-amber-100 hover:bg-amber-200 text-[#3c3c3c] border-2 border-amber-400 border-b-4 rounded-[12px] text-[13px] font-extrabold flex items-center gap-1.5 transition-all duration-300">
-              <i class="fa-solid fa-trash-can text-amber-700"></i> Hapus Terpilih
+              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+              <i class="fa-regular fa-trash-can text-[#dd5b00] text-xs"></i> Hapus Terpilih
             </button>
             <button type="button" onclick="handleBatchDeleteResults(true)"
-              class="min-h-[44px] px-[14px] py-[8px] bg-rose-600 hover:bg-rose-700 text-white border-2 border-rose-800 border-b-4 rounded-[12px] text-[13px] font-extrabold flex items-center gap-1.5 transition-all duration-300">
-              <i class="fa-solid fa-bomb"></i> Hapus Semua Rekap
+              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+              <i class="fa-solid fa-trash text-[#dd5b00] text-xs"></i> Hapus Semua
             </button>
           </div>
         </div>
 
-        <!-- Tabel Rekap Hasil -->
-        <div class="duo-card overflow-hidden">
+        <!-- Tabel Rekap Hasil (ex-data-table-cell) -->
+        <div class="notion-card overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-[13px]">
+            <table class="w-full text-left border-collapse text-[14px]">
               <thead>
-                <tr id="results-table-head-row" class="bg-[#ddf4ff] border-b-2 border-[#bae6fd] text-[#3c3c3c] uppercase text-[12px] font-extrabold"></tr>
+                <tr id="results-table-head-row" class="bg-[#f6f5f4] border-b border-[#e6e6e6] notion-eyebrow uppercase text-[#615d59]"></tr>
               </thead>
-              <tbody id="admin-results-tbody" class="divide-y-2 divide-[#e0f2fe] bg-white"></tbody>
+              <tbody id="admin-results-tbody" class="divide-y divide-[#e6e6e6] bg-white"></tbody>
             </table>
           </div>
         </div>
@@ -1111,62 +1208,63 @@
       <!-- ================================================================= -->
       <!-- TAB C: ANALISIS BUTIR SOAL                                        -->
       <!-- ================================================================= -->
-      <div id="admin-panel-analysis" class="hidden space-y-[20px]">
+      <div id="admin-panel-analysis" class="hidden space-y-6">
         <!-- Ringkasan Reliabilitas & Metodologi Statistik -->
-        <div class="duo-card p-[20px] space-y-[16px]">
-          <div class="flex flex-wrap items-start justify-between gap-[16px]">
+        <div class="notion-card p-6 space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h2 class="duo-display text-[#3c3c3c] flex items-center gap-2">
-                <i class="fa-solid fa-microscope text-[#1cb0f6]"></i> Analisis Kualitas Butir Soal (Berbasis Jawaban Aktual)
+              <h2 class="notion-title text-[#000000] flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#2a9d99]"></span>
+                <span>Analisis Kualitas Butir Soal (Berbasis Jawaban Aktual)</span>
               </h2>
-              <p id="analysis-method-note" class="text-[13px] font-bold text-[#777777] mt-1">-</p>
+              <p id="analysis-method-note" class="text-[14px] text-[#615d59] mt-1">-</p>
             </div>
-            <div class="bg-[#ddf4ff] border-2 border-[#1cb0f6] rounded-[12px] px-[16px] py-[10px] text-right">
-              <span class="text-[11px] uppercase font-extrabold text-[#3c3c3c] block">Reliabilitas Tes (Alpha Cronbach)</span>
-              <span id="analysis-reliability-value" class="text-lg font-black text-[#3c3c3c]">-</span>
-              <span id="analysis-reliability-cat" class="text-[12px] text-[#1cb0f6] font-extrabold block">-</span>
+            <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] px-4 py-2.5 text-right">
+              <span class="notion-eyebrow uppercase text-[#615d59] block">Reliabilitas Tes (Alpha Cronbach)</span>
+              <span id="analysis-reliability-value" class="text-xl font-bold text-[#000000]">-</span>
+              <span id="analysis-reliability-cat" class="text-[13px] text-[#0075de] font-medium block">-</span>
             </div>
           </div>
 
-          <div id="analysis-sample-warning" class="hidden p-[12px] rounded-[12px] bg-amber-100 border-2 border-amber-400 text-[13px] font-bold text-[#3c3c3c]"></div>
+          <div id="analysis-sample-warning" class="hidden p-3.5 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[14px] text-[#793400]"></div>
 
           <!-- Penjelasan Metode Statistik -->
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-[10px] text-[13px] bg-[#f8fafc] p-[14px] rounded-[12px] border-2 border-[#bae6fd]">
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-[13px] bg-[#f6f5f4] p-4 rounded-[8px] border border-[#e6e6e6]">
             <div>
-              <strong class="text-[#3c3c3c] block">1. Tingkat Kesukaran (P)</strong>
-              <span class="text-[#777777]">Proporsi peserta menjawab benar (P = B/N). Ideal: 0,30 – 0,70.</span>
+              <strong class="font-semibold text-[#000000] block">1. Tingkat Kesukaran (P)</strong>
+              <span class="text-[#615d59]">Proporsi peserta menjawab benar (P = B/N). Ideal: 0,30 – 0,70.</span>
             </div>
             <div>
-              <strong class="text-[#3c3c3c] block">2. Daya Pembeda (D)</strong>
-              <span class="text-[#777777]">Selisih proporsi benar kelompok atas &amp; bawah (D = PA - PB). Baik: &ge; 0,30.</span>
+              <strong class="font-semibold text-[#000000] block">2. Daya Pembeda (D)</strong>
+              <span class="text-[#615d59]">Selisih proporsi benar kelompok atas &amp; bawah (D = PA - PB). Baik: &ge; 0,30.</span>
             </div>
             <div>
-              <strong class="text-[#3c3c3c] block">3. Validitas Butir (r)</strong>
-              <span class="text-[#777777]">Korelasi skor butir dengan skor total peserta. Valid: r &ge; 0,30.</span>
+              <strong class="font-semibold text-[#000000] block">3. Validitas Butir (r)</strong>
+              <span class="text-[#615d59]">Korelasi skor butir dengan skor total peserta. Valid: r &ge; 0,30.</span>
             </div>
             <div>
-              <strong class="text-[#3c3c3c] block">4. Reliabilitas (&alpha;)</strong>
-              <span class="text-[#777777]">Konsistensi internal Alpha Cronbach / KR-20 seluruh butir tes.</span>
+              <strong class="font-semibold text-[#000000] block">4. Reliabilitas (&alpha;)</strong>
+              <span class="text-[#615d59]">Konsistensi internal Alpha Cronbach / KR-20 seluruh butir tes.</span>
             </div>
           </div>
         </div>
 
         <!-- Tabel Analisis Per Butir Soal -->
-        <div class="duo-card overflow-hidden">
+        <div class="notion-card overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-[13px]">
+            <table class="w-full text-left border-collapse text-[14px]">
               <thead>
-                <tr class="bg-[#ddf4ff] border-b-2 border-[#bae6fd] text-[#3c3c3c] uppercase text-[12px] font-extrabold">
-                  <th class="py-3 px-3">No</th>
-                  <th class="py-3 px-3">Analisis Kualitatif &amp; Sebaran Opsi</th>
-                  <th class="py-3 px-3">Kesukaran (P)</th>
-                  <th class="py-3 px-3">Daya Pembeda (D)</th>
-                  <th class="py-3 px-3">Validitas (r)</th>
-                  <th class="py-3 px-3">Status</th>
-                  <th class="py-3 px-3">Tindak Lanjut</th>
+                <tr class="bg-[#f6f5f4] border-b border-[#e6e6e6] notion-eyebrow uppercase text-[#615d59]">
+                  <th class="py-3 px-4">No</th>
+                  <th class="py-3 px-4">Analisis Kualitatif &amp; Sebaran Opsi</th>
+                  <th class="py-3 px-4">Kesukaran (P)</th>
+                  <th class="py-3 px-4">Daya Pembeda (D)</th>
+                  <th class="py-3 px-4">Validitas (r)</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Tindak Lanjut</th>
                 </tr>
               </thead>
-              <tbody id="admin-analysis-tbody" class="divide-y-2 divide-[#e0f2fe] bg-white"></tbody>
+              <tbody id="admin-analysis-tbody" class="divide-y divide-[#e6e6e6] bg-white"></tbody>
             </table>
           </div>
         </div>
@@ -1175,82 +1273,83 @@
       <!-- ================================================================= -->
       <!-- TAB D: PENGATURAN UJIAN & AKUN MAHASISWA / ADMIN                  -->
       <!-- ================================================================= -->
-      <div id="admin-panel-settings" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-[20px] items-start">
+      <div id="admin-panel-settings" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Form Pengaturan Ujian (7 Kolom) -->
-        <div class="lg:col-span-7 duo-card p-[20px] space-y-[20px]">
-          <h2 class="duo-display text-[#3c3c3c] border-b-2 border-[#bae6fd] pb-[12px] flex items-center gap-2">
-            <i class="fa-solid fa-gear text-[#1cb0f6]"></i> Konfigurasi Mata Kuliah Terpilih
+        <div class="lg:col-span-7 notion-card p-6 space-y-5">
+          <h2 class="notion-title text-[#000000] border-b border-[#e6e6e6] pb-3.5 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+            <span>Konfigurasi Mata Kuliah Terpilih</span>
           </h2>
 
-          <form id="form-admin-config" onsubmit="handleSaveConfig(event)" class="space-y-[16px]">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-[10px]">
+          <form id="form-admin-config" onsubmit="handleSaveConfig(event)" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Jenis / Judul Ujian</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jenis / Judul Ujian</label>
                 <input type="text" id="cfg-jenis-ujian" required
-                  class="duo-input w-full px-[12px] py-[10px]" />
+                  class="notion-input w-full px-3 py-2" />
               </div>
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Mata Pelajaran / Mata Kuliah</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Mata Pelajaran / Mata Kuliah</label>
                 <input type="text" id="cfg-nama-mapel" required
-                  class="duo-input w-full px-[12px] py-[10px]" />
+                  class="notion-input w-full px-3 py-2" />
               </div>
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Nama Universitas / Institusi</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Universitas / Institusi</label>
                 <input type="text" id="cfg-nama-univ" required
-                  class="duo-input w-full px-[12px] py-[10px]" />
+                  class="notion-input w-full px-3 py-2" />
               </div>
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Kelas / Fase Target</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kelas / Fase Target</label>
                 <input type="text" id="cfg-nama-kelas" required
-                  class="duo-input w-full px-[12px] py-[10px]" />
+                  class="notion-input w-full px-3 py-2" />
               </div>
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Durasi Ujian (Menit)</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Durasi Ujian (Menit)</label>
                 <input type="number" id="cfg-durasi" min="1" max="600" required
-                  class="duo-input w-full px-[12px] py-[10px]" />
+                  class="notion-input w-full px-3 py-2" />
               </div>
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Kode Ujian (Dipakai Mahasiswa Login)</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kode Ujian (Dipakai Mahasiswa Login)</label>
                 <input type="text" id="cfg-kode-sesi" required
                   placeholder="Contoh: MK-01"
-                  class="duo-input w-full px-[12px] py-[10px] uppercase" />
+                  class="notion-input w-full px-3 py-2 uppercase" />
               </div>
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Status Pelaksanaan Ujian</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Status Pelaksanaan Ujian</label>
                 <select id="cfg-status-ujian"
-                  class="duo-input w-full px-[12px] py-[10px]">
+                  class="notion-input w-full px-3 py-2">
                   <option value="AKTIF">AKTIF (Peserta Dapat Login &amp; Ujian)</option>
                   <option value="DITUTUP">DITUTUP (Akses Ujian Ditutup)</option>
                 </select>
               </div>
               <div>
-                <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Tampilkan Kunci &amp; Pembahasan Pascaujian?</label>
+                <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Tampilkan Kunci &amp; Pembahasan Pascaujian?</label>
                 <select id="cfg-tampilkan-pembahasan"
-                  class="duo-input w-full px-[12px] py-[10px]">
+                  class="notion-input w-full px-3 py-2">
                   <option value="TIDAK">TIDAK (Sembunyikan dari Peserta)</option>
                   <option value="YA">YA (Tampilkan Setelah Selesai)</option>
                 </select>
               </div>
             </div>
 
-            <div class="pt-[10px] flex justify-end">
+            <div class="pt-2 flex justify-end">
               <button type="submit"
-                class="duo-btn-primary text-[14px]">
+                class="notion-btn-primary">
                 Simpan Konfigurasi Mata Kuliah
               </button>
             </div>
           </form>
 
           <!-- Ubah Password Admin -->
-          <div class="border-t-2 border-[#bae6fd] pt-[20px] space-y-[12px]">
-            <h3 class="duo-heading uppercase text-[#3c3c3c]">Ganti Password Administrator</h3>
-            <form onsubmit="handleChangeAdminPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-[10px]">
+          <div class="border-t border-[#e6e6e6] pt-5 space-y-3">
+            <h3 class="notion-eyebrow uppercase text-[#31302e]">Ganti Password Administrator</h3>
+            <form onsubmit="handleChangeAdminPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input type="password" id="cfg-old-admin-pass" required placeholder="Password Lama"
-                class="duo-input px-[12px] py-[10px]" />
+                class="notion-input px-3 py-2" />
               <input type="password" id="cfg-new-admin-pass" required minlength="6" placeholder="Password Baru (min 6)"
-                class="duo-input px-[12px] py-[10px]" />
+                class="notion-input px-3 py-2" />
               <button type="submit"
-                class="duo-btn-accent px-[14px] py-[10px] text-[13px]">
+                class="notion-btn-utility font-medium text-[#000000]">
                 Perbarui Password
               </button>
             </form>
@@ -1258,55 +1357,56 @@
         </div>
 
         <!-- Manajemen Akun Mahasiswa (5 Kolom) -->
-        <div class="lg:col-span-5 duo-card p-[20px] space-y-[16px]">
-          <h2 class="duo-display text-[#3c3c3c] border-b-2 border-[#bae6fd] pb-[12px] flex items-center gap-2">
-            <i class="fa-solid fa-users text-[#1cb0f6]"></i> Akun Mahasiswa Terdaftar
+        <div class="lg:col-span-5 notion-card p-6 space-y-4">
+          <h2 class="notion-title text-[#000000] border-b border-[#e6e6e6] pb-3.5 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#d6b6f6]"></span>
+            <span>Akun Mahasiswa Terdaftar</span>
           </h2>
-          <div class="flex flex-wrap items-center gap-[10px]">
+          <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="downloadExcelTemplate('mahasiswa')"
-              class="duo-btn-secondary px-[12px] py-[8px] text-[13px]">
-              <i class="fa-solid fa-download text-[#1cb0f6] mr-1"></i> Template Excel
+              class="notion-btn-utility flex items-center gap-1.5">
+              <i class="fa-solid fa-download text-[#615d59] text-xs"></i> Template Excel
             </button>
-            <label class="duo-btn-primary px-[12px] py-[8px] text-[13px] cursor-pointer inline-flex items-center">
-              <i class="fa-solid fa-file-excel mr-1.5"></i> Impor Excel
+            <label class="notion-btn-primary py-2 px-4 text-[14px] cursor-pointer inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-file-excel text-xs"></i> Impor Excel
               <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event, 'mahasiswa')" />
             </label>
           </div>
 
-          <form onsubmit="handleSaveStudentAccount(event)" class="space-y-[10px] bg-[#ddf4ff] p-[14px] rounded-[12px] border-2 border-[#bae6fd]">
-            <div class="duo-heading text-[#3c3c3c]">Tambah / Perbarui Akun Mahasiswa</div>
+          <form onsubmit="handleSaveStudentAccount(event)" class="space-y-2.5 bg-[#f6f5f4] p-4 rounded-[8px] border border-[#e6e6e6]">
+            <div class="notion-eyebrow uppercase text-[#31302e]">Tambah / Perbarui Akun Mahasiswa</div>
             <input type="text" id="mhs-nama" required placeholder="Nama Lengkap Mahasiswa"
-              class="duo-input w-full px-[12px] py-[10px]" />
-            <div class="grid grid-cols-2 gap-[10px]">
+              class="notion-input w-full px-3 py-2" />
+            <div class="grid grid-cols-2 gap-2.5">
               <input type="text" id="mhs-kelas" required placeholder="Kelas (misal: Kelas A)"
-                class="duo-input w-full px-[12px] py-[10px]" />
+                class="notion-input w-full px-3 py-2" />
               <input type="password" id="mhs-password" placeholder="Password"
-                class="duo-input w-full px-[12px] py-[10px]" />
+                class="notion-input w-full px-3 py-2" />
             </div>
             <button type="submit"
-              class="duo-btn-primary w-full text-[13px]">
+              class="notion-btn-primary w-full py-2 text-[14px]">
               Simpan Akun Mahasiswa
             </button>
           </form>
 
-          <div class="flex flex-wrap items-center justify-between gap-[10px] pb-1">
-            <label class="min-h-[44px] inline-flex items-center gap-2 text-[13px] font-extrabold text-[#3c3c3c] cursor-pointer">
-              <input type="checkbox" id="check-all-students" onchange="toggleSelectAll('mhs-row-check', this.checked)" class="w-4 h-4 rounded accent-[#1cb0f6]" />
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <label class="min-h-[44px] inline-flex items-center gap-2 text-[14px] font-medium text-[#31302e] cursor-pointer">
+              <input type="checkbox" id="check-all-students" onchange="toggleSelectAll('mhs-row-check', this.checked)" class="w-4 h-4 rounded accent-[#0075de]" />
               <span>Pilih Semua</span>
             </label>
-            <div class="flex items-center gap-[8px]">
+            <div class="flex items-center gap-2">
               <button type="button" onclick="handleBatchDeleteStudents(false)"
-                class="min-h-[44px] px-[12px] py-[8px] bg-amber-100 hover:bg-amber-200 text-[#3c3c3c] border-2 border-amber-400 border-b-4 rounded-[12px] text-[13px] font-extrabold transition-all duration-300">
+                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10">
                 Hapus Terpilih
               </button>
               <button type="button" onclick="handleBatchDeleteStudents(true)"
-                class="min-h-[44px] px-[12px] py-[8px] bg-rose-600 hover:bg-rose-700 text-white border-2 border-rose-800 border-b-4 rounded-[12px] text-[13px] font-extrabold transition-all duration-300">
+                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10">
                 Hapus Semua
               </button>
             </div>
           </div>
 
-          <div class="max-h-72 overflow-y-auto custom-scroll divide-y-2 divide-[#e0f2fe] border-2 border-[#bae6fd] rounded-[12px] bg-white">
+          <div class="max-h-72 overflow-y-auto custom-scroll divide-y divide-[#e6e6e6] border border-[#e6e6e6] rounded-[8px] bg-white">
             <div id="admin-students-list"></div>
           </div>
         </div>
@@ -1316,66 +1416,67 @@
   </section>
 
   <!-- ===================================================================== -->
-  <!-- MODAL TAMBAH MATA KULIAH / PAKET UJIAN BARU                           -->
+  <!-- MODAL TAMBAH MATA KULIAH / PAKET UJIAN BARU (ex-modal-card)           -->
   <!-- ===================================================================== -->
-  <div id="modal-new-exam" class="hidden fixed inset-0 bg-[#3c3c3c]/70 z-50 flex items-center justify-center p-[20px]">
-    <div class="duo-card max-w-lg w-full p-[20px] space-y-[20px]">
-      <div class="flex items-center justify-between border-b-2 border-[#bae6fd] pb-[12px]">
-        <h3 class="duo-display text-[#3c3c3c] flex items-center gap-2">
-          <i class="fa-solid fa-folder-plus text-[#1cb0f6]"></i> Tambah Mata Kuliah / Paket Ujian Baru
+  <div id="modal-new-exam" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="notion-modal max-w-lg w-full p-6 space-y-5">
+      <div class="flex items-center justify-between border-b border-[#e6e6e6] pb-3.5">
+        <h3 class="notion-title text-[#000000] flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+          <span>Tambah Mata Kuliah / Paket Ujian Baru</span>
         </h3>
         <button type="button" onclick="closeNewExamModal()" aria-label="Tutup modal mata kuliah baru"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#777777] hover:text-[#3c3c3c] rounded-[12px]">
-          <i class="fa-solid fa-xmark text-lg"></i>
+          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+          <i class="fa-solid fa-xmark text-base"></i>
         </button>
       </div>
 
-      <form id="form-new-exam" onsubmit="handleCreateNewExam(event)" class="space-y-[14px]">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-[10px]">
+      <form id="form-new-exam" onsubmit="handleCreateNewExam(event)" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Kode Ujian Unik *</label>
+            <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kode Ujian Unik *</label>
             <input type="text" id="new-exam-code" required placeholder="Contoh: MK-03"
-              class="duo-input w-full px-[12px] py-[10px] uppercase" />
+              class="notion-input w-full px-3 py-2 uppercase" />
           </div>
           <div>
-            <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Durasi Ujian (Menit) *</label>
+            <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Durasi Ujian (Menit) *</label>
             <input type="number" id="new-exam-duration" min="1" max="600" value="60" required
-              class="duo-input w-full px-[12px] py-[10px]" />
+              class="notion-input w-full px-3 py-2" />
           </div>
         </div>
 
         <div>
-          <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Nama Mata Kuliah / Mata Pelajaran *</label>
+          <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Mata Kuliah / Mata Pelajaran *</label>
           <input type="text" id="new-exam-mapel" required placeholder="Contoh: Dasar Akupunktur"
-            class="duo-input w-full px-[12px] py-[10px]" />
+            class="notion-input w-full px-3 py-2" />
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-[10px]">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Jenis Ujian</label>
+            <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jenis Ujian</label>
             <input type="text" id="new-exam-jenis" value="Ujian Tengah Semester" required
-              class="duo-input w-full px-[12px] py-[10px]" />
+              class="notion-input w-full px-3 py-2" />
           </div>
           <div>
-            <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Kelas Target</label>
+            <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kelas Target</label>
             <input type="text" id="new-exam-kelas" value="Semua Kelas" required
-              class="duo-input w-full px-[12px] py-[10px]" />
+              class="notion-input w-full px-3 py-2" />
           </div>
         </div>
 
         <div>
-          <label class="block duo-heading text-[#3c3c3c] mb-[6px]">Nama Universitas / Institusi</label>
+          <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Universitas / Institusi</label>
           <input type="text" id="new-exam-univ" value="Poltekkes Kemenkes Surakarta" required
-            class="duo-input w-full px-[12px] py-[10px]" />
+            class="notion-input w-full px-3 py-2" />
         </div>
 
-        <div class="flex items-center justify-end gap-[10px] pt-[10px]">
+        <div class="flex items-center justify-end gap-2.5 pt-2">
           <button type="button" onclick="closeNewExamModal()"
-            class="duo-btn-secondary px-[16px] py-[10px] text-[13px]">
+            class="notion-btn-secondary">
             Batal
           </button>
           <button type="submit"
-            class="duo-btn-primary px-[20px] py-[10px] text-[13px]">
+            class="notion-btn-primary">
             Buat Mata Kuliah
           </button>
         </div>
@@ -1434,29 +1535,22 @@
 
     function showToast(message, type) {
       const container = document.getElementById('toast-container');
-      const colors = {
-        success: 'bg-[#a5ed6e] text-[#111111] border-[#88d64c]',
-        error: 'bg-rose-600 text-white border-rose-800',
-        warning: 'bg-amber-300 text-[#111111] border-amber-500',
-        info: 'bg-[#1cb0f6] text-white border-[#1493d1]'
+      const dotColors = {
+        success: 'bg-[#1aae39]',
+        error: 'bg-[#ff64c8]',
+        warning: 'bg-[#dd5b00]',
+        info: 'bg-[#0075de]'
       };
-      const icons = {
-        success: 'fa-circle-check',
-        error: 'fa-circle-xmark',
-        warning: 'fa-triangle-exclamation',
-        info: 'fa-circle-info'
-      };
-      const style = colors[type] || colors.info;
-      const icon = icons[type] || icons.info;
+      const dotColor = dotColors[type] || dotColors.info;
 
       const el = document.createElement('div');
-      el.className = `pointer-events-auto flex items-start gap-[10px] px-[16px] py-[12px] rounded-[12px] shadow-[0_0_5px_rgba(60,60,60,0.2)] border-2 border-b-4 text-[13px] font-extrabold transition-all duration-300 ${style}`;
-      el.innerHTML = `<i class="fa-solid ${icon} mt-0.5"></i><span class="flex-1">${escapeHtml(message)}</span>`;
+      el.className = 'pointer-events-auto flex items-start gap-2.5 px-4 py-3 bg-white text-[#000000] rounded-[16px] border border-[#e6e6e6] shadow-[0_4px_18px_rgba(0,0,0,0.06)] text-[14px] transition-opacity duration-200';
+      el.innerHTML = `<span class="w-2.5 h-2.5 rounded-full ${dotColor} mt-1.5 shrink-0"></span><span class="flex-1 text-[#31302e]">${escapeHtml(message)}</span>`;
       container.appendChild(el);
 
       setTimeout(() => {
         el.style.opacity = '0';
-        setTimeout(() => el.remove(), 300);
+        setTimeout(() => el.remove(), 220);
       }, 4000);
     }
 
@@ -1523,14 +1617,14 @@
       const icon = btn.querySelector('i');
       if (inp.type === 'password') {
         inp.type = 'text';
-        icon.className = 'fa-solid fa-eye-slash';
+        icon.className = 'fa-solid fa-eye-slash text-xs';
       } else {
         inp.type = 'password';
-        icon.className = 'fa-solid fa-eye';
+        icon.className = 'fa-solid fa-eye text-xs';
       }
     }
 
-    // Muat daftar mata kuliah aktif sebagai tombol pilih cepat di halaman login
+    // Muat daftar mata kuliah aktif sebagai pilihan cepat di halaman login
     async function loadPublicExamList() {
       try {
         const res = await runServer('getActiveExamsPublic');
@@ -1544,8 +1638,10 @@
         container.classList.remove('hidden');
         container.innerHTML = activeExams.map(ex => `
           <button type="button" onclick="fillExamCode('${escapeHtml(ex.kodeUjian)}')"
-            class="min-h-[44px] px-[12px] py-[8px] rounded-[12px] bg-[#ddf4ff] hover:bg-[#bae6fd] text-[#3c3c3c] border-2 border-[#1cb0f6] border-b-4 text-[12px] font-extrabold transition-all duration-300">
-            <span class="duo-badge bg-[#1cb0f6] text-white px-1.5 py-0.5 font-mono mr-1">${escapeHtml(ex.kodeUjian)}</span> ${escapeHtml(ex.namaMapel)}
+            class="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] text-[13px] font-medium transition-colors inline-flex items-center gap-1.5">
+            <span class="font-mono font-semibold text-[#0075de]">${escapeHtml(ex.kodeUjian)}</span>
+            <span class="text-[#a39e98]">•</span>
+            <span>${escapeHtml(ex.namaMapel)}</span>
           </button>
         `).join('');
       } catch (e) {}
@@ -1570,13 +1666,13 @@
       hideLoginAlert();
 
       if (role === 'student') {
-        tabStudent.className = 'min-h-[44px] py-[10px] px-[10px] duo-heading border-b-4 border-[#1cb0f6] text-[#1cb0f6] bg-white transition-all duration-300 flex items-center justify-center gap-2';
-        tabAdmin.className = 'min-h-[44px] py-[10px] px-[10px] duo-heading border-b-4 border-transparent text-[#777777] hover:text-[#3c3c3c] transition-all duration-300 flex items-center justify-center gap-2';
+        tabStudent.className = 'min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
+        tabAdmin.className = 'min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
         formStudent.classList.remove('hidden');
         formAdmin.classList.add('hidden');
       } else {
-        tabAdmin.className = 'min-h-[44px] py-[10px] px-[10px] duo-heading border-b-4 border-[#1cb0f6] text-[#1cb0f6] bg-white transition-all duration-300 flex items-center justify-center gap-2';
-        tabStudent.className = 'min-h-[44px] py-[10px] px-[10px] duo-heading border-b-4 border-transparent text-[#777777] hover:text-[#3c3c3c] transition-all duration-300 flex items-center justify-center gap-2';
+        tabAdmin.className = 'min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
+        tabStudent.className = 'min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
         formAdmin.classList.remove('hidden');
         formStudent.classList.add('hidden');
       }
@@ -1585,8 +1681,8 @@
     function showLoginAlert(message, isError) {
       const box = document.getElementById('login-alert');
       box.className = isError
-        ? 'mb-[20px] p-[12px] rounded-[12px] text-[13px] font-extrabold border-2 bg-rose-100 border-rose-400 text-rose-900'
-        : 'mb-[20px] p-[12px] rounded-[12px] text-[13px] font-extrabold border-2 bg-[#a5ed6e]/40 border-[#88d64c] text-[#111111]';
+        ? 'mb-4 p-3 rounded-[8px] text-[14px] border bg-[#f6f5f4] border-[#dd5b00]/40 text-[#793400]'
+        : 'mb-4 p-3 rounded-[8px] text-[14px] border bg-[#f6f5f4] border-[#1aae39]/40 text-[#000000]';
       box.textContent = message;
       box.classList.remove('hidden');
     }
@@ -1808,9 +1904,9 @@
 
         const timerBox = document.getElementById('exam-timer-box');
         if (totalSec <= 300) {
-          timerBox.classList.add('animate-pulse', 'bg-red-700');
+          timerBox.classList.add('animate-pulse', 'border-[#dd5b00]', 'text-[#793400]');
         } else {
-          timerBox.classList.remove('animate-pulse', 'bg-red-700');
+          timerBox.classList.remove('animate-pulse', 'border-[#dd5b00]', 'text-[#793400]');
         }
       };
 
@@ -1828,21 +1924,21 @@
 
       if (!hasStimulusText && !hasStimulusImg) {
         stimulusBody.innerHTML = `
-          <div class="h-48 flex flex-col items-center justify-center text-center text-[#777777] p-[20px] border-2 border-dashed border-[#bae6fd] bg-[#f8fafc] rounded-[12px]">
-            <i class="fa-regular fa-file-lines text-2xl text-[#1cb0f6] mb-[8px]"></i>
-            <p class="text-[13px] font-bold">Soal nomor ${q.nomorSoal} tidak memiliki stimulus bacaan atau gambar khusus.</p>
+          <div class="h-44 flex flex-col items-center justify-center text-center text-[#615d59] p-6 border border-[#e6e6e6] bg-[#f6f5f4] rounded-[12px]">
+            <i class="fa-regular fa-file-lines text-xl text-[#a39e98] mb-2"></i>
+            <p class="text-[14px]">Soal nomor ${q.nomorSoal} tidak memiliki stimulus bacaan atau gambar khusus.</p>
           </div>
         `;
       } else {
         let stimHtml = '';
         if (hasStimulusText) {
-          stimHtml += `<div class="stimulus-content space-y-[8px]">${sanitizeStimulusHtml(q.teksStimulus)}</div>`;
+          stimHtml += `<div class="stimulus-content space-y-2">${sanitizeStimulusHtml(q.teksStimulus)}</div>`;
         }
         if (hasStimulusImg) {
           stimHtml += `
-            <div class="border-2 border-[#bae6fd] rounded-[12px] overflow-hidden bg-[#f8fafc] p-[8px]">
+            <div class="border border-[#e6e6e6] rounded-[8px] overflow-hidden bg-[#f6f5f4] p-2">
               <img src="${escapeHtml(q.gambarStimulusUrl)}" alt="Gambar Stimulus Soal ${q.nomorSoal}"
-                class="max-w-full h-auto mx-auto rounded-[12px]"
+                class="max-w-full h-auto mx-auto rounded-[8px]"
                 onerror="handleImageLoadError(this, 'Gambar stimulus gagal dimuat. Periksa koneksi internet Anda.')" />
             </div>
           `;
@@ -1858,20 +1954,20 @@
       const typeBadge = document.getElementById('question-type-badge');
       typeBadge.textContent = q.jenisSoal;
       typeBadge.className = isKompleks
-        ? 'duo-badge text-[12px] px-2.5 py-1 bg-[#a5ed6e] text-[#111111] border border-[#88d64c]'
-        : 'duo-badge text-[12px] px-2.5 py-1 bg-[#ddf4ff] text-[#3c3c3c] border border-[#bae6fd]';
+        ? 'notion-pill bg-white text-[#0075de] border border-[#e6e6e6] px-2.5 py-0.5'
+        : 'notion-pill bg-white text-[#31302e] border border-[#e6e6e6] px-2.5 py-0.5';
 
       document.getElementById('question-instruction-hint').textContent = isKompleks
-        ? 'Petunjuk: Soal Pilihan Ganda Kompleks — centang SEMUA pilihan jawaban yang benar (dapat lebih dari satu).'
-        : 'Petunjuk: Soal Pilihan Ganda — pilih SATU jawaban yang paling tepat.';
+        ? 'Petunjuk: Soal Pilihan Ganda Kompleks — centang semua pilihan jawaban yang benar (dapat lebih dari satu).'
+        : 'Petunjuk: Soal Pilihan Ganda — pilih satu jawaban yang paling tepat.';
 
       const qImgContainer = document.getElementById('question-image-container');
       if (q.gambarSoalUrl && q.gambarSoalUrl.trim().length > 0) {
         qImgContainer.classList.remove('hidden');
         qImgContainer.innerHTML = `
-          <div class="border-2 border-[#bae6fd] rounded-[12px] p-[8px] bg-[#f8fafc]">
+          <div class="border border-[#e6e6e6] rounded-[8px] p-2 bg-[#f6f5f4]">
             <img src="${escapeHtml(q.gambarSoalUrl)}" alt="Gambar Soal ${q.nomorSoal}"
-              class="max-h-72 w-auto mx-auto rounded-[12px]"
+              class="max-h-72 w-auto mx-auto rounded-[8px]"
               onerror="handleImageLoadError(this, 'Gambar soal gagal dimuat.')" />
           </div>
         `;
@@ -1889,22 +1985,22 @@
       optionsContainer.innerHTML = optionKeys.map(key => {
         const isChecked = selectedArr.includes(key);
         const cardStyle = isChecked
-          ? 'border-[#1cb0f6] bg-[#ddf4ff] ring-2 ring-[#1cb0f6] border-b-4'
-          : 'border-[#bae6fd] bg-white hover:bg-[#f0f9ff] border-b-4';
+          ? 'border-[#0075de] bg-[#0075de]/[0.04] ring-1 ring-[#0075de]'
+          : 'border-[#e6e6e6] bg-white hover:bg-[#f6f5f4]';
 
         const keyBadgeStyle = isChecked
-          ? 'bg-[#1cb0f6] text-white border-[#1493d1]'
-          : 'bg-[#f8fafc] text-[#3c3c3c] border-[#bae6fd]';
+          ? 'bg-[#0075de] text-white border-[#0075de]'
+          : 'bg-[#f6f5f4] text-[#31302e] border-[#e6e6e6]';
 
         return `
           <label onclick="selectAnswerOption('${q.idSoal}', '${key}', ${isKompleks})"
-            class="min-h-[44px] flex items-center gap-[12px] p-[12px] rounded-[12px] border-2 cursor-pointer transition-all duration-300 select-none ${cardStyle}">
+            class="min-h-[44px] flex items-center gap-3 p-3.5 rounded-[8px] border cursor-pointer transition-colors select-none ${cardStyle}">
             <input type="${inputType}" name="opt_${q.idSoal}" value="${key}" ${isChecked ? 'checked' : ''}
-              class="w-4 h-4 accent-[#1cb0f6] pointer-events-none" />
-            <span class="w-8 h-8 rounded-[10px] border-2 flex items-center justify-center font-black text-[13px] shrink-0 ${keyBadgeStyle}">
+              class="w-4 h-4 accent-[#0075de] pointer-events-none" />
+            <span class="w-7 h-7 rounded-[4px] border flex items-center justify-center font-semibold text-[13px] shrink-0 ${keyBadgeStyle}">
               ${key}
             </span>
-            <div class="flex-1 text-[13px] sm:text-[14px] font-bold text-[#3c3c3c]">
+            <div class="flex-1 text-[15px] font-normal text-[#000000]">
               <span>${escapeHtml(q.pilihan[key])}</span>
             </div>
           </label>
@@ -1914,20 +2010,20 @@
       const isDoubtful = APP_STATE.doubtful.includes(q.idSoal);
       const btnDoubt = document.getElementById('btn-toggle-doubtful');
       btnDoubt.className = isDoubtful
-        ? 'min-h-[44px] min-w-[44px] px-[14px] py-[10px] rounded-[12px] border-2 border-amber-500 border-b-4 bg-amber-300 text-[13px] font-extrabold text-[#111111] transition-all duration-300 flex items-center gap-1.5'
-        : 'min-h-[44px] min-w-[44px] px-[14px] py-[10px] rounded-[12px] border-2 border-amber-400 border-b-4 bg-amber-100 hover:bg-amber-200 text-[13px] font-extrabold text-[#3c3c3c] transition-all duration-300 flex items-center gap-1.5';
+        ? 'notion-btn-utility border-[#dd5b00] bg-[#dd5b00]/[0.06] text-[#793400] flex items-center gap-2'
+        : 'notion-btn-utility flex items-center gap-2';
       document.getElementById('btn-doubtful-label').textContent = isDoubtful ? 'Tandai Yakin' : 'Ragu-Ragu';
 
       document.getElementById('btn-prev-question').disabled = APP_STATE.currentIndex === 0;
       const nextBtn = document.getElementById('btn-next-question');
       if (APP_STATE.currentIndex === APP_STATE.questions.length - 1) {
-        nextBtn.innerHTML = 'Selesai <i class="fa-solid fa-check"></i>';
+        nextBtn.innerHTML = 'Selesai <i class="fa-solid fa-check text-xs"></i>';
         nextBtn.onclick = openSubmitConfirmationModal;
-        nextBtn.className = 'duo-btn-primary px-[16px] py-[10px] text-[13px] flex items-center gap-1.5';
+        nextBtn.className = 'notion-btn-primary py-2 px-4 text-[14px] flex items-center gap-1.5';
       } else {
-        nextBtn.innerHTML = 'Selanjutnya <i class="fa-solid fa-chevron-right"></i>';
+        nextBtn.innerHTML = 'Selanjutnya <i class="fa-solid fa-chevron-right text-xs"></i>';
         nextBtn.onclick = () => navigateQuestion(1);
-        nextBtn.className = 'duo-btn-accent px-[14px] py-[10px] text-[13px] flex items-center gap-1.5';
+        nextBtn.className = 'notion-btn-utility flex items-center gap-1.5';
       }
 
       saveProgressToLocal();
@@ -1938,8 +2034,8 @@
       const wrapper = imgEl.parentElement;
       if (wrapper) {
         wrapper.innerHTML = `
-          <div class="p-[16px] text-center text-[13px] font-bold text-rose-800 bg-rose-100 border-2 border-rose-300 rounded-[12px]">
-            <i class="fa-solid fa-image-slash text-lg mb-1 block"></i>
+          <div class="p-4 text-center text-[13px] text-[#793400] bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px]">
+            <i class="fa-solid fa-image-slash text-base mb-1 block text-[#dd5b00]"></i>
             <span>${escapeHtml(fallbackMsg)}</span>
           </div>
         `;
@@ -2013,20 +2109,21 @@
         else if (hasAnswer) answeredCount++;
         else unansweredCount++;
 
-        let colorClass = 'bg-[#f1f5f9] border-slate-300 text-[#3c3c3c] hover:bg-[#ddf4ff]';
+        let statusDot = '';
         if (isDoubt) {
-          colorClass = 'bg-amber-300 border-amber-500 text-[#111111] hover:bg-amber-400';
+          statusDot = '<span class="w-2 h-2 rounded-full bg-[#dd5b00] absolute top-1.5 right-1.5"></span>';
         } else if (hasAnswer) {
-          colorClass = 'bg-[#a5ed6e] border-[#88d64c] text-[#111111] hover:brightness-105';
+          statusDot = '<span class="w-2 h-2 rounded-full bg-[#1aae39] absolute top-1.5 right-1.5"></span>';
         }
 
-        const activeRingClass = isActive
-          ? 'ring-2 ring-[#1cb0f6] ring-offset-2 border-[#1cb0f6] font-black z-10'
-          : 'font-extrabold';
+        const activeStyle = isActive
+          ? 'border-[#0075de] ring-1 ring-[#0075de] font-semibold text-[#0075de] bg-white'
+          : 'border-[#e6e6e6] font-medium text-[#000000] bg-white hover:bg-[#f6f5f4]';
 
         return `
           <button type="button" onclick="jumpToQuestion(${idx})"
-            class="min-h-[44px] min-w-[44px] rounded-[12px] border-2 border-b-4 text-[13px] transition-all duration-300 flex items-center justify-center ${colorClass} ${activeRingClass}">
+            class="relative min-h-[44px] min-w-[44px] rounded-[8px] border text-[13px] transition-colors flex items-center justify-center ${activeStyle}">
+            ${statusDot}
             ${q.nomorSoal}
           </button>
         `;
@@ -2047,11 +2144,11 @@
 
       if (panelName === 'stimulus') {
         stim.classList.remove('hidden');
-        stim.classList.add('fixed', 'inset-x-3', 'top-24', 'bottom-4', 'z-40', 'flex', 'shadow-2xl');
+        stim.classList.add('fixed', 'inset-x-3', 'top-24', 'bottom-4', 'z-40', 'flex', 'shadow-xl');
         backdrop.classList.remove('hidden');
       } else if (panelName === 'nav') {
         nav.classList.remove('hidden');
-        nav.classList.add('fixed', 'inset-x-3', 'top-24', 'bottom-4', 'z-40', 'flex', 'shadow-2xl');
+        nav.classList.add('fixed', 'inset-x-3', 'top-24', 'bottom-4', 'z-40', 'flex', 'shadow-xl');
         backdrop.classList.remove('hidden');
       }
     }
@@ -2062,10 +2159,10 @@
       const backdrop = document.getElementById('mobile-drawer-backdrop');
 
       stim.classList.add('hidden');
-      stim.classList.remove('fixed', 'inset-x-3', 'top-24', 'bottom-4', 'z-40', 'flex', 'shadow-2xl');
+      stim.classList.remove('fixed', 'inset-x-3', 'top-24', 'bottom-4', 'z-40', 'flex', 'shadow-xl');
 
       nav.classList.add('hidden');
-      nav.classList.remove('fixed', 'inset-x-3', 'top-24', 'bottom-4', 'z-40', 'flex', 'shadow-2xl');
+      nav.classList.remove('fixed', 'inset-x-3', 'top-24', 'bottom-4', 'z-40', 'flex', 'shadow-xl');
 
       backdrop.classList.add('hidden');
     }
@@ -2233,28 +2330,28 @@
 
         reviewList.innerHTML = summary.reviewSoal.map(item => {
           const badge = item.benar
-            ? '<span class="duo-badge px-2.5 py-0.5 text-[12px] bg-[#a5ed6e] text-[#111111] border border-[#88d64c]">✓ Benar</span>'
-            : '<span class="duo-badge px-2.5 py-0.5 text-[12px] bg-rose-100 text-rose-800 border border-rose-300">✕ Salah</span>';
+            ? '<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Benar</span>'
+            : '<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Salah</span>';
 
           return `
-            <div class="duo-card p-[20px] space-y-[10px]">
+            <div class="notion-card p-6 space-y-3">
               <div class="flex items-center justify-between">
-                <span class="duo-heading text-[#3c3c3c]">Soal No. ${item.nomorSoal} (${escapeHtml(item.jenisSoal)})</span>
+                <span class="text-[14px] font-semibold text-[#000000]">Soal No. ${item.nomorSoal} (${escapeHtml(item.jenisSoal)})</span>
                 ${badge}
               </div>
-              <p class="text-[14px] font-extrabold text-[#3c3c3c]">${escapeHtml(item.teksSoal)}</p>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-[8px] text-[13px] font-bold text-[#3c3c3c] bg-[#f8fafc] border-2 border-[#bae6fd] p-[12px] rounded-[12px]">
-                <div><strong>A.</strong> ${escapeHtml(item.pilihan.A)}</div>
-                <div><strong>B.</strong> ${escapeHtml(item.pilihan.B)}</div>
-                <div><strong>C.</strong> ${escapeHtml(item.pilihan.C)}</div>
-                <div><strong>D.</strong> ${escapeHtml(item.pilihan.D)}</div>
+              <p class="text-[15px] text-[#000000] leading-relaxed">${escapeHtml(item.teksSoal)}</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[14px] text-[#31302e] bg-[#f6f5f4] border border-[#e6e6e6] p-3.5 rounded-[8px]">
+                <div><strong class="font-semibold text-[#000000]">A.</strong> ${escapeHtml(item.pilihan.A)}</div>
+                <div><strong class="font-semibold text-[#000000]">B.</strong> ${escapeHtml(item.pilihan.B)}</div>
+                <div><strong class="font-semibold text-[#000000]">C.</strong> ${escapeHtml(item.pilihan.C)}</div>
+                <div><strong class="font-semibold text-[#000000]">D.</strong> ${escapeHtml(item.pilihan.D)}</div>
               </div>
-              <div class="flex flex-wrap gap-[16px] text-[13px] font-bold">
-                <span>Jawaban Anda: <strong class="${item.benar ? 'text-emerald-700' : 'text-rose-700'}">${escapeHtml(item.jawabanPeserta)}</strong></span>
-                <span>Kunci Jawaban: <strong class="text-[#1cb0f6]">${escapeHtml(item.kunciJawaban)}</strong></span>
+              <div class="flex flex-wrap gap-4 text-[14px]">
+                <span class="text-[#615d59]">Jawaban Anda: <strong class="font-semibold text-[#000000]">${escapeHtml(item.jawabanPeserta)}</strong></span>
+                <span class="text-[#615d59]">Kunci Jawaban: <strong class="font-semibold text-[#0075de]">${escapeHtml(item.kunciJawaban)}</strong></span>
               </div>
-              <div class="text-[13px] font-bold text-[#3c3c3c] bg-[#ddf4ff] border-2 border-[#bae6fd] p-[12px] rounded-[12px]">
-                <strong class="text-[#1cb0f6]">Pembahasan:</strong> ${escapeHtml(item.pembahasan || 'Tidak ada catatan pembahasan.')}
+              <div class="text-[14px] text-[#31302e] bg-[#f6f5f4] border border-[#e6e6e6] p-3.5 rounded-[8px]">
+                <strong class="font-semibold text-[#000000]">Pembahasan:</strong> ${escapeHtml(item.pembahasan || 'Tidak ada catatan pembahasan.')}
               </div>
             </div>
           `;
@@ -2447,10 +2544,9 @@
 
       const statusBadge = document.getElementById('admin-exam-status-badge');
       const isAktif = res.config.statusUjian === 'AKTIF';
-      statusBadge.textContent = isAktif ? 'AKTIF' : 'DITUTUP';
-      statusBadge.className = isAktif
-        ? 'duo-badge px-2.5 py-1 text-[12px] bg-[#a5ed6e] text-[#111111] border border-[#88d64c]'
-        : 'duo-badge px-2.5 py-1 text-[12px] bg-rose-600 text-white';
+      statusBadge.innerHTML = isAktif
+        ? '<span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF'
+        : '<span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> DITUTUP';
 
       document.getElementById('admin-header-subtitle').textContent =
         `[${res.config.kodeUjian}] ${res.config.jenisUjian} • ${res.config.namaMapel}`;
@@ -2473,12 +2569,12 @@
       ['questions', 'results', 'analysis', 'settings'].forEach(t => {
         document.getElementById(`admin-panel-${t}`).classList.add('hidden');
         const btn = document.getElementById(`admin-tab-btn-${t}`);
-        btn.className = 'admin-tab-btn min-h-[44px] px-[16px] py-[10px] duo-heading border-b-4 border-transparent text-[#777777] hover:text-[#3c3c3c] whitespace-nowrap flex items-center gap-2 transition-all duration-300';
+        btn.className = 'admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors';
       });
 
       document.getElementById(`admin-panel-${tabName}`).classList.remove('hidden');
       const activeBtn = document.getElementById(`admin-tab-btn-${tabName}`);
-      activeBtn.className = 'admin-tab-btn min-h-[44px] px-[16px] py-[10px] duo-heading border-b-4 border-[#1cb0f6] text-[#1cb0f6] bg-white whitespace-nowrap flex items-center gap-2 transition-all duration-300';
+      activeBtn.className = 'admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] whitespace-nowrap flex items-center gap-2 transition-colors';
     }
 
     // -------------------------------------------------------------------------
@@ -2496,9 +2592,9 @@
 
       const container = document.getElementById('kunci-selector-group');
       container.innerHTML = ['A', 'B', 'C', 'D'].map(opt => `
-        <label class="min-h-[44px] px-3 py-2 bg-white rounded-[12px] border-2 border-[#bae6fd] inline-flex items-center gap-2 text-[13px] font-extrabold cursor-pointer">
+        <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
           <input type="${inputType}" name="kunci_opt" value="${opt}" ${selected.includes(opt) ? 'checked' : ''}
-            onchange="updateLivePreview()" class="w-4 h-4 accent-[#1cb0f6]" /> Opsi ${opt}
+            onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi ${opt}
         </label>
       `).join('');
     }
@@ -2545,7 +2641,7 @@
         stimTextEl.innerHTML = sanitizeStimulusHtml(stimText);
         if (stimImg) {
           stimImgWrap.classList.remove('hidden');
-          stimImgWrap.innerHTML = `<img src="${escapeHtml(stimImg)}" alt="Preview Stimulus" class="max-h-40 rounded-[12px] mx-auto" onerror="handleImageLoadError(this, 'URL gambar stimulus tidak dapat dimuat')" />`;
+          stimImgWrap.innerHTML = `<img src="${escapeHtml(stimImg)}" alt="Preview Stimulus" class="max-h-40 rounded-[8px] mx-auto" onerror="handleImageLoadError(this, 'URL gambar stimulus tidak dapat dimuat')" />`;
         } else {
           stimImgWrap.classList.add('hidden');
           stimImgWrap.innerHTML = '';
@@ -2560,7 +2656,7 @@
       const soalImgWrap = document.getElementById('prev-soal-img-wrap');
       if (soalImg) {
         soalImgWrap.classList.remove('hidden');
-        soalImgWrap.innerHTML = `<img src="${escapeHtml(soalImg)}" alt="Preview Gambar Soal" class="max-h-44 rounded-[12px] mx-auto border-2 border-[#bae6fd]" onerror="handleImageLoadError(this, 'URL gambar soal tidak dapat dimuat')" />`;
+        soalImgWrap.innerHTML = `<img src="${escapeHtml(soalImg)}" alt="Preview Gambar Soal" class="max-h-44 rounded-[8px] mx-auto border border-[#e6e6e6]" onerror="handleImageLoadError(this, 'URL gambar soal tidak dapat dimuat')" />`;
       } else {
         soalImgWrap.classList.add('hidden');
         soalImgWrap.innerHTML = '';
@@ -2571,9 +2667,9 @@
       document.getElementById('prev-options-list').innerHTML = ['A', 'B', 'C', 'D'].map(k => {
         const isKey = kunciArr.includes(k);
         return `
-          <div class="flex items-start gap-[10px] p-[10px] rounded-[12px] border-2 ${isKey ? 'border-[#88d64c] bg-[#a5ed6e]/35 text-[#111111]' : 'border-[#bae6fd] bg-white text-[#3c3c3c]'}">
-            <input type="${inputType}" disabled ${isKey ? 'checked' : ''} class="mt-0.5 accent-[#1cb0f6]" />
-            <div><strong>${k}.</strong> ${escapeHtml(opts[k] || `(Opsi ${k})`)}</div>
+          <div class="flex items-start gap-2.5 p-2.5 rounded-[8px] border ${isKey ? 'border-[#0075de] bg-[#0075de]/[0.04] text-[#000000]' : 'border-[#e6e6e6] bg-white text-[#31302e]'}">
+            <input type="${inputType}" disabled ${isKey ? 'checked' : ''} class="mt-0.5 accent-[#0075de]" />
+            <div><strong class="font-semibold text-[#000000]">${k}.</strong> ${escapeHtml(opts[k] || `(Opsi ${k})`)}</div>
           </div>
         `;
       }).join('');
@@ -2591,7 +2687,7 @@
       document.getElementById('q-nomor').value = nextNum;
       document.getElementById('q-bobot').value = 10;
       document.getElementById('question-form-title').innerHTML =
-        '<i class="fa-solid fa-circle-plus text-[#1cb0f6]"></i> Tambah Soal Baru';
+        '<span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span><span>Tambah Soal Baru</span>';
       onQuestionTypeChange([]);
       updateLivePreview();
     }
@@ -2619,7 +2715,7 @@
       updateLivePreview();
 
       document.getElementById('question-form-title').innerHTML =
-        `<i class="fa-solid fa-pen-to-square text-amber-600"></i> Edit Soal Nomor ${q.nomorSoal} (${escapeHtml(q.idSoal)})`;
+        `<span class="w-2.5 h-2.5 rounded-full bg-[#dd5b00]"></span><span>Edit Soal Nomor ${q.nomorSoal} (${escapeHtml(q.idSoal)})</span>`;
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -2701,44 +2797,44 @@
       const tbody = document.getElementById('admin-questions-tbody');
 
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-[#777777] font-bold">Belum ada butir soal tersimpan pada mata kuliah ini.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-[#615d59]">Belum ada butir soal tersimpan pada mata kuliah ini.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = list.map(q => {
         const isKompleks = q.jenisSoal === 'Pilihan Ganda Kompleks';
         return `
-          <tr class="hover:bg-[#f0f9ff] align-top transition-all duration-300">
-            <td class="py-3 px-3">
-              <input type="checkbox" class="q-row-check w-4 h-4 rounded accent-[#1cb0f6]" value="${escapeHtml(q.idSoal)}" />
+          <tr class="hover:bg-[#f6f5f4]/70 align-top transition-colors">
+            <td class="py-3.5 px-4">
+              <input type="checkbox" class="q-row-check w-4 h-4 rounded accent-[#0075de]" value="${escapeHtml(q.idSoal)}" />
             </td>
-            <td class="py-3 px-4 font-black text-[#3c3c3c]">${q.nomorSoal}</td>
-            <td class="py-3 px-4">
-              <span class="text-[11px] font-mono text-[#777777] block">${escapeHtml(q.idSoal)}</span>
-              <span class="duo-badge inline-block mt-1 px-2 py-0.5 text-[11px] ${isKompleks ? 'bg-[#a5ed6e] text-[#111111]' : 'bg-[#ddf4ff] text-[#3c3c3c] border border-[#bae6fd]'}">
+            <td class="py-3.5 px-4 font-semibold text-[#000000]">${q.nomorSoal}</td>
+            <td class="py-3.5 px-4">
+              <span class="text-[12px] font-mono text-[#615d59] block">${escapeHtml(q.idSoal)}</span>
+              <span class="notion-pill inline-block mt-1 px-2.5 py-0.5 bg-[#f6f5f4] border border-[#e6e6e6] ${isKompleks ? 'text-[#0075de]' : 'text-[#31302e]'}">
                 ${escapeHtml(q.jenisSoal)}
               </span>
             </td>
-            <td class="py-3 px-4 max-w-md">
-              <p class="font-bold text-[#3c3c3c] line-clamp-2">${escapeHtml(q.teksSoal)}</p>
-              <div class="text-[11px] text-[#777777] mt-1 flex gap-2">
-                ${q.teksStimulus || q.gambarStimulusUrl ? '<span class="text-[#1cb0f6] font-extrabold"><i class="fa-solid fa-file-lines"></i> Ada Stimulus</span>' : ''}
-                ${q.gambarSoalUrl ? '<span class="text-[#1cb0f6] font-extrabold"><i class="fa-solid fa-image"></i> Gambar Soal</span>' : ''}
+            <td class="py-3.5 px-4 max-w-md">
+              <p class="text-[#000000] line-clamp-2">${escapeHtml(q.teksSoal)}</p>
+              <div class="text-[12px] text-[#615d59] mt-1 flex gap-3">
+                ${q.teksStimulus || q.gambarStimulusUrl ? '<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[#62aef0]"></span> Ada Stimulus</span>' : ''}
+                ${q.gambarSoalUrl ? '<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[#2a9d99]"></span> Gambar Soal</span>' : ''}
               </div>
             </td>
-            <td class="py-3 px-4">
-              <span class="duo-badge px-2.5 py-1 bg-[#a5ed6e] text-[#111111] border border-[#88d64c] text-[12px]">${escapeHtml(q.kunciJawaban)}</span>
+            <td class="py-3.5 px-4">
+              <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#0075de] border border-[#e6e6e6]">${escapeHtml(q.kunciJawaban)}</span>
             </td>
-            <td class="py-3 px-4 font-extrabold text-[#3c3c3c]">${q.bobot}</td>
-            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+            <td class="py-3.5 px-4 font-medium text-[#31302e]">${q.bobot}</td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
               <button type="button" onclick="editQuestionInForm('${escapeHtml(q.idSoal)}')"
-                class="min-h-[44px] px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-[#3c3c3c] border-2 border-amber-400 border-b-4 rounded-[12px] text-[12px] font-extrabold transition-all duration-300">
-                <i class="fa-solid fa-pen text-amber-700"></i> Edit
+                class="notion-btn-utility inline-flex items-center gap-1.5">
+                <i class="fa-regular fa-pen-to-square text-[#615d59] text-xs"></i> Edit
               </button>
               <button type="button" onclick="handleDeleteQuestion('${escapeHtml(q.idSoal)}', ${q.nomorSoal})"
                 aria-label="Hapus soal ${q.nomorSoal}"
-                class="min-h-[44px] min-w-[44px] px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 border-2 border-rose-300 border-b-4 rounded-[12px] text-[12px] font-extrabold transition-all duration-300">
-                <i class="fa-solid fa-trash"></i>
+                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10">
+                <i class="fa-regular fa-trash-can text-[#dd5b00] text-xs"></i>
               </button>
             </td>
           </tr>
@@ -2806,8 +2902,8 @@
 
       const headRow = document.getElementById('results-table-head-row');
       headRow.innerHTML = `
-        <th class="py-3 px-3 w-10">
-          <input type="checkbox" id="check-all-results" onchange="toggleSelectAll('res-row-check', this.checked)" class="w-4 h-4 rounded accent-[#1cb0f6]" />
+        <th class="py-3 px-4 w-10">
+          <input type="checkbox" id="check-all-results" onchange="toggleSelectAll('res-row-check', this.checked)" class="w-4 h-4 rounded accent-[#0075de]" />
         </th>
         <th class="py-3 px-4">Waktu Kumpul</th>
         <th class="py-3 px-4">Nama Mahasiswa</th>
@@ -2823,34 +2919,35 @@
       const colSpan = hasNim ? 9 : 8;
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${colSpan}" class="py-8 text-center text-[#777777] font-bold">Belum ada data hasil ujian pada mata kuliah ini.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${colSpan}" class="py-10 text-center text-[#615d59]">Belum ada data hasil ujian pada mata kuliah ini.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = filtered.map(r => {
         const violBadge = r.pelanggaranTab > 0
-          ? `<span class="duo-badge px-2.5 py-0.5 text-[12px] bg-amber-300 text-[#111111]">${r.pelanggaranTab}x</span>`
-          : `<span class="duo-badge px-2.5 py-0.5 text-[12px] bg-[#ddf4ff] text-[#3c3c3c]">0</span>`;
+          ? `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#793400] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#dd5b00]"></span> ${r.pelanggaranTab}x</span>`
+          : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0</span>`;
 
         return `
-          <tr class="hover:bg-[#f0f9ff] transition-all duration-300">
-            <td class="py-3 px-3">
-              <input type="checkbox" class="res-row-check w-4 h-4 rounded accent-[#1cb0f6]"
+          <tr class="hover:bg-[#f6f5f4]/70 transition-colors">
+            <td class="py-3.5 px-4">
+              <input type="checkbox" class="res-row-check w-4 h-4 rounded accent-[#0075de]"
                 data-nama="${escapeHtml(r.namaMahasiswa)}"
                 data-ts="${escapeHtml(r.timestampIso)}"
                 data-sesi="${escapeHtml(r.idSesi)}" />
             </td>
-            <td class="py-3 px-4 text-[12px] text-[#777777] whitespace-nowrap">${escapeHtml(r.timestamp)}</td>
-            <td class="py-3 px-4 font-extrabold text-[#3c3c3c]">${escapeHtml(r.namaMahasiswa)}</td>
-            ${hasNim ? `<td class="py-3 px-4 text-[12px] font-mono text-[#777777]">${escapeHtml(r.nim || '-')}</td>` : ''}
-            <td class="py-3 px-4"><span class="duo-badge px-2 py-0.5 bg-[#ddf4ff] text-[#3c3c3c] text-[12px]">${escapeHtml(r.kelas)}</span></td>
-            <td class="py-3 px-4 font-black text-[#1cb0f6] text-[14px]">${r.nilaiAkhir}</td>
-            <td class="py-3 px-4 text-[12px]">
-              <span class="duo-badge bg-[#a5ed6e] text-[#111111] px-1.5 py-0.5">${r.totalBenar} Benar</span> /
-              <span class="text-rose-700 font-extrabold">${r.totalSalah} Salah</span>
+            <td class="py-3.5 px-4 text-[13px] text-[#615d59] whitespace-nowrap">${escapeHtml(r.timestamp)}</td>
+            <td class="py-3.5 px-4 font-semibold text-[#000000]">${escapeHtml(r.namaMahasiswa)}</td>
+            ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(r.nim || '-')}</td>` : ''}
+            <td class="py-3.5 px-4"><span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(r.kelas)}</span></td>
+            <td class="py-3.5 px-4 font-bold text-[#0075de] text-[15px]">${r.nilaiAkhir}</td>
+            <td class="py-3.5 px-4 text-[13px]">
+              <span class="text-[#000000] font-medium">${r.totalBenar} Benar</span>
+              <span class="text-[#a39e98] mx-1">/</span>
+              <span class="text-[#615d59]">${r.totalSalah} Salah</span>
             </td>
-            <td class="py-3 px-4">${violBadge}</td>
-            <td class="py-3 px-4 text-[12px] text-[#777777]">${escapeHtml(r.statusPengumpulan)}</td>
+            <td class="py-3.5 px-4">${violBadge}</td>
+            <td class="py-3.5 px-4 text-[13px] text-[#615d59]">${escapeHtml(r.statusPengumpulan)}</td>
           </tr>
         `;
       }).join('');
@@ -2893,7 +2990,7 @@
       const tbody = document.getElementById('admin-analysis-tbody');
 
       if (!analysis) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-[#777777] font-bold">Data analisis belum tersedia.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-[#615d59]">Data analisis belum tersedia.</td></tr>`;
         return;
       }
 
@@ -2915,45 +3012,46 @@
       }
 
       if (!analysis.items || analysis.items.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-[#777777] font-bold">Belum ada butir soal untuk dianalisis.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-[#615d59]">Belum ada butir soal untuk dianalisis.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = analysis.items.map(item => {
         const pDisplay = isValidNum(item.tingkatKesukaran)
-          ? `<strong>${item.tingkatKesukaran.toFixed(3)}</strong><br><span class="text-[#777777]">${escapeHtml(item.kategoriKesukaran)}</span>`
-          : `<span class="text-[#777777]">${escapeHtml(item.kategoriKesukaran || 'Belum Cukup Data')}</span>`;
+          ? `<strong class="font-semibold text-[#000000]">${item.tingkatKesukaran.toFixed(3)}</strong><br><span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriKesukaran)}</span>`
+          : `<span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriKesukaran || 'Belum Cukup Data')}</span>`;
         const dDisplay = isValidNum(item.dayaPembeda)
-          ? `<strong>${item.dayaPembeda.toFixed(3)}</strong><br><span class="text-[#777777]">${escapeHtml(item.kategoriDayaPembeda)}</span>`
-          : `<span class="text-[#777777]">${escapeHtml(item.kategoriDayaPembeda || 'Belum Cukup Data')}</span>`;
+          ? `<strong class="font-semibold text-[#000000]">${item.dayaPembeda.toFixed(3)}</strong><br><span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriDayaPembeda)}</span>`
+          : `<span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriDayaPembeda || 'Belum Cukup Data')}</span>`;
         const rDisplay = isValidNum(item.validitasR)
-          ? `<strong>${item.validitasR.toFixed(3)}</strong><br><span class="text-[#777777]">${escapeHtml(item.kategoriValiditas)}</span>`
-          : `<span class="text-[#777777]">${escapeHtml(item.kategoriValiditas || 'Belum Cukup Data')}</span>`;
+          ? `<strong class="font-semibold text-[#000000]">${item.validitasR.toFixed(3)}</strong><br><span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriValiditas)}</span>`
+          : `<span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriValiditas || 'Belum Cukup Data')}</span>`;
 
         const statusText = String(item.statusButir || 'Menunggu Data');
-        let statusBadgeClass = 'bg-[#ddf4ff] text-[#3c3c3c] border border-[#bae6fd]';
-        if (statusText.includes('Diterima')) statusBadgeClass = 'bg-[#a5ed6e] text-[#111111] border border-[#88d64c]';
-        else if (statusText.includes('Ditolak')) statusBadgeClass = 'bg-rose-100 text-rose-800 border border-rose-300';
-        else if (statusText.includes('Revisi') || statusText.includes('Indikatif')) statusBadgeClass = 'bg-amber-200 text-[#111111] border border-amber-400';
+        let dotColor = 'bg-[#a39e98]';
+        if (statusText.includes('Diterima')) dotColor = 'bg-[#1aae39]';
+        else if (statusText.includes('Ditolak')) dotColor = 'bg-[#ff64c8]';
+        else if (statusText.includes('Revisi') || statusText.includes('Indikatif')) dotColor = 'bg-[#dd5b00]';
 
         return `
-          <tr class="hover:bg-[#f0f9ff] align-top transition-all duration-300">
-            <td class="py-3 px-3 font-black text-[#3c3c3c]">${item.nomorSoal}</td>
-            <td class="py-3 px-3 space-y-1 max-w-xs">
-              <div class="text-[#3c3c3c] font-bold">${escapeHtml(item.analisisKualitatif)}</div>
-              <div class="duo-badge text-[11px] font-mono text-[#3c3c3c] bg-[#ddf4ff] border border-[#bae6fd] px-2 py-0.5 inline-block">
+          <tr class="hover:bg-[#f6f5f4]/70 align-top transition-colors">
+            <td class="py-3.5 px-4 font-semibold text-[#000000]">${item.nomorSoal}</td>
+            <td class="py-3.5 px-4 space-y-1.5 max-w-xs">
+              <div class="text-[#000000]">${escapeHtml(item.analisisKualitatif)}</div>
+              <div class="text-[12px] font-mono text-[#615d59] bg-[#f6f5f4] border border-[#e6e6e6] px-2 py-0.5 rounded-[4px] inline-block">
                 Sebaran: ${escapeHtml(item.distribusiOpsi)}
               </div>
             </td>
-            <td class="py-3 px-3">${pDisplay}</td>
-            <td class="py-3 px-3">${dDisplay}</td>
-            <td class="py-3 px-3">${rDisplay}</td>
-            <td class="py-3 px-3">
-              <span class="duo-badge px-2.5 py-1 inline-block ${statusBadgeClass}">
-                ${escapeHtml(statusText)}
+            <td class="py-3.5 px-4">${pDisplay}</td>
+            <td class="py-3.5 px-4">${dDisplay}</td>
+            <td class="py-3.5 px-4">${rDisplay}</td>
+            <td class="py-3.5 px-4">
+              <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${dotColor}"></span>
+                <span>${escapeHtml(statusText)}</span>
               </span>
             </td>
-            <td class="py-3 px-3 text-[#3c3c3c] max-w-xs leading-relaxed">${escapeHtml(item.tindakLanjut)}</td>
+            <td class="py-3.5 px-4 text-[#31302e] max-w-xs leading-relaxed text-[13px]">${escapeHtml(item.tindakLanjut)}</td>
           </tr>
         `;
       }).join('');
@@ -3032,28 +3130,28 @@
       const container = document.getElementById('admin-students-list');
 
       if (list.length === 0) {
-        container.innerHTML = `<div class="p-[16px] text-center text-[13px] font-bold text-[#777777]">Belum ada akun mahasiswa terdaftar.</div>`;
+        container.innerHTML = `<div class="p-4 text-center text-[14px] text-[#615d59]">Belum ada akun mahasiswa terdaftar.</div>`;
         return;
       }
 
       container.innerHTML = list.map(s => `
-        <div class="p-[12px] flex items-center justify-between gap-[8px] hover:bg-[#f0f9ff] text-[13px] transition-all duration-300">
-          <div class="flex items-start gap-[10px]">
-            <input type="checkbox" class="mhs-row-check w-4 h-4 rounded mt-1 accent-[#1cb0f6]" value="${escapeHtml(s.namaMahasiswa)}" />
+        <div class="p-3 flex items-center justify-between gap-2 hover:bg-[#f6f5f4]/70 text-[14px] transition-colors">
+          <div class="flex items-start gap-2.5">
+            <input type="checkbox" class="mhs-row-check w-4 h-4 rounded mt-1 accent-[#0075de]" value="${escapeHtml(s.namaMahasiswa)}" />
             <div>
-              <div class="font-extrabold text-[#3c3c3c]">${escapeHtml(s.namaMahasiswa)}</div>
-              <div class="text-[#777777] text-[12px]">${escapeHtml(s.kelas)} ${s.nim ? '• NIM: ' + escapeHtml(s.nim) : ''}</div>
+              <div class="font-medium text-[#000000]">${escapeHtml(s.namaMahasiswa)}</div>
+              <div class="text-[#615d59] text-[13px]">${escapeHtml(s.kelas)} ${s.nim ? '• NIM: ' + escapeHtml(s.nim) : ''}</div>
             </div>
           </div>
-          <div class="flex items-center gap-[6px]">
+          <div class="flex items-center gap-1.5">
             <button type="button" onclick="fillStudentAccountForm('${escapeHtml(s.namaMahasiswa)}', '${escapeHtml(s.kelas)}')"
-              class="min-h-[44px] px-3 py-1.5 bg-[#ddf4ff] hover:bg-[#bae6fd] border-2 border-[#1cb0f6] border-b-4 rounded-[12px] text-[#3c3c3c] font-extrabold transition-all duration-300">
+              class="notion-btn-utility">
               Edit
             </button>
             <button type="button" onclick="handleDeleteStudentAccount('${escapeHtml(s.namaMahasiswa)}')"
               aria-label="Hapus akun ${escapeHtml(s.namaMahasiswa)}"
-              class="min-h-[44px] min-w-[44px] px-3 py-1.5 bg-rose-100 hover:bg-rose-200 border-2 border-rose-300 border-b-4 rounded-[12px] text-rose-800 font-extrabold transition-all duration-300">
-              <i class="fa-solid fa-trash"></i>
+              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10">
+              <i class="fa-regular fa-trash-can text-[#dd5b00] text-xs"></i>
             </button>
           </div>
         </div>
