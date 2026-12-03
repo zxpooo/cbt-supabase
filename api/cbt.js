@@ -525,7 +525,7 @@ async function getQuestionsForStudent(supabase, token) {
   // Ambil soal KHUSUS untuk id_ujian sesi ini (TANPA kunci_jawaban & pembahasan)
   const { data: soalRows, error: soalErr } = await supabase
     .from('master_soal')
-    .select('id_soal, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, bobot')
+    .select('id_soal, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, bobot')
     .eq('id_ujian', examInfo.idUjian)
     .order('nomor_soal', { ascending: true });
 
@@ -545,7 +545,8 @@ async function getQuestionsForStudent(supabase, token) {
       A: row.pilihan_a || '',
       B: row.pilihan_b || '',
       C: row.pilihan_c || '',
-      D: row.pilihan_d || ''
+      D: row.pilihan_d || '',
+      E: row.pilihan_e || ''
     },
     bobot: Number(row.bobot) || 0
   }));
@@ -676,7 +677,8 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
           A: q.pilihan_a || '',
           B: q.pilihan_b || '',
           C: q.pilihan_c || '',
-          D: q.pilihan_d || ''
+          D: q.pilihan_d || '',
+          E: q.pilihan_e || ''
         },
         jawabanPeserta: studentAnsNorm || 'Tidak Dijawab',
         kunciJawaban: keyAnsNorm,
@@ -754,7 +756,8 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
           A: q.pilihan_a || '',
           B: q.pilihan_b || '',
           C: q.pilihan_c || '',
-          D: q.pilihan_d || ''
+          D: q.pilihan_d || '',
+          E: q.pilihan_e || ''
         },
         jawabanPeserta: det.jawaban && det.jawaban !== '-' ? det.jawaban : 'Tidak Dijawab',
         kunciJawaban: normalizeAnswerKey(q.kunci_jawaban || ''),
@@ -877,6 +880,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     pilihanB: q.pilihan_b || '',
     pilihanC: q.pilihan_c || '',
     pilihanD: q.pilihan_d || '',
+    pilihanE: q.pilihan_e || '',
     kunciJawaban: normalizeAnswerKey(q.kunci_jawaban || ''),
     pembahasan: q.pembahasan || '',
     bobot: Number(q.bobot) || 0
@@ -1078,6 +1082,7 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
     pilihan_b: String(p.pilihanB || '').trim(),
     pilihan_c: String(p.pilihanC || '').trim(),
     pilihan_d: String(p.pilihanD || '').trim(),
+    pilihan_e: String(p.pilihanE || '').trim(),
     kunci_jawaban: normalizeAnswerKey(p.kunciJawaban || ''),
     pembahasan: String(p.pembahasan || '').trim(),
     bobot: Number(p.bobot) || 10
@@ -1133,6 +1138,7 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
         pilihan_b: String(r.Pilihan_B || r.pilihan_b || '').trim(),
         pilihan_c: String(r.Pilihan_C || r.pilihan_c || '').trim(),
         pilihan_d: String(r.Pilihan_D || r.pilihan_d || '').trim(),
+        pilihan_e: String(r.Pilihan_E || r.pilihan_e || '').trim(),
         kunci_jawaban: normalizeAnswerKey(r.Kunci_Jawaban || r.kunci_jawaban || 'A'),
         pembahasan: String(r.Pembahasan || r.pembahasan || '').trim(),
         bobot: Number(r.Bobot || r.bobot) || 10
@@ -1350,7 +1356,7 @@ function computeItemAnalysis(questions, resultRows) {
         nomorSoal: q.nomorSoal,
         idSoal: q.idSoal,
         analisisKualitatif: `${q.jenisSoal} (Bobot ${q.bobot})`,
-        distribusiOpsi: 'A: 0 | B: 0 | C: 0 | D: 0',
+        distribusiOpsi: 'A: 0 | B: 0 | C: 0 | D: 0 | E: 0',
         tingkatKesukaran: null,
         kategoriKesukaran: 'Menunggu Data',
         dayaPembeda: null,
@@ -1407,7 +1413,7 @@ function computeItemAnalysis(questions, resultRows) {
     : '';
 
   const items = questions.map((q, j) => {
-    const counts = { A: 0, B: 0, C: 0, D: 0 };
+    const counts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
     let correctCount = 0;
 
     parsedParticipants.forEach(pt => {
@@ -1481,7 +1487,7 @@ function computeItemAnalysis(questions, resultRows) {
       nomorSoal: q.nomorSoal,
       idSoal: q.idSoal,
       analisisKualitatif: `${q.jenisSoal} • Kunci: ${q.kunciJawaban}`,
-      distribusiOpsi: `A: ${counts.A} | B: ${counts.B} | C: ${counts.C} | D: ${counts.D}`,
+      distribusiOpsi: `A: ${counts.A} | B: ${counts.B} | C: ${counts.C} | D: ${counts.D} | E: ${counts.E}`,
       tingkatKesukaran: P,
       kategoriKesukaran,
       dayaPembeda: D,
