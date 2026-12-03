@@ -2600,6 +2600,32 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
     // -------------------------------------------------------------------------
     // A. PENGELOLAAN SOAL & LIVE PREVIEW
     // -------------------------------------------------------------------------
+    function resetQuestionForm() {
+      document.getElementById('q-id-soal').value = '';
+      const existingNums = (APP_STATE.adminData.questions || []).map(q => Number(q.nomorSoal) || 0);
+      const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
+
+      document.getElementById('q-nomor').value = nextNum;
+      document.getElementById('q-jenis').value = 'Pilihan Ganda';
+      document.getElementById('q-bobot').value = 10;
+      document.getElementById('q-stimulus-text').value = '';
+      document.getElementById('q-stimulus-img').value = '';
+      document.getElementById('q-teks-soal').value = '';
+      document.getElementById('q-soal-img').value = '';
+      document.getElementById('q-opt-a').value = '';
+      document.getElementById('q-opt-b').value = '';
+      document.getElementById('q-opt-c').value = '';
+      document.getElementById('q-opt-d').value = '';
+      document.getElementById('q-opt-e').value = '';
+      document.getElementById('q-pembahasan').value = '';
+
+      onQuestionTypeChange([]);
+      updateLivePreview();
+
+      document.getElementById('question-form-title').innerHTML =
+        '<span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span><span>Tambah Soal Baru</span>';
+    }
+    
     function onQuestionTypeChange(presetKeys) {
       const jenis = document.getElementById('q-jenis').value;
       const isKompleks = jenis === 'Pilihan Ganda Kompleks';
