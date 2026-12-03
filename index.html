@@ -3248,7 +3248,7 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
       }
     }
 
-    function downloadExcelTemplate(type) {
+function downloadExcelTemplate(type) {
       if (typeof XLSX === 'undefined') {
         showToast('Pustaka Excel (SheetJS) belum termuat. Periksa koneksi internet.', 'error');
         return;
@@ -3273,6 +3273,7 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
             Pilihan_B: 'Pilihan B',
             Pilihan_C: 'Pilihan C',
             Pilihan_D: 'Pilihan D',
+            Pilihan_E: 'Pilihan E',
             Kunci_Jawaban: 'A',
             Pembahasan: 'Penjelasan jawaban benar.',
             Bobot: 10
@@ -3289,8 +3290,9 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
             Pilihan_B: 'Pernyataan 2',
             Pilihan_C: 'Pernyataan 3',
             Pilihan_D: 'Pernyataan 4',
-            Kunci_Jawaban: 'A,C',
-            Pembahasan: 'Pernyataan 1 dan 3 benar.',
+            Pilihan_E: 'Pernyataan 5',
+            Kunci_Jawaban: 'A,C,E',
+            Pembahasan: 'Pernyataan 1, 3, dan 5 benar.',
             Bobot: 15
           }
         ];
