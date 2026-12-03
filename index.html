@@ -848,7 +848,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto gap-1">
           <button type="button" id="admin-tab-btn-questions" onclick="switchAdminTab('questions')"
             class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] whitespace-nowrap flex items-center gap-2 transition-colors">
-            <i class="fa-regular fa-pen-to-square text-xs"></i> Pengelolaan Soal &amp; Live Preview
+            <i class="fa-regular fa-pen-to-square text-xs"></i>  &amp; Live Preview
           </button>
           <button type="button" id="admin-tab-btn-results" onclick="switchAdminTab('results')"
             class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
@@ -870,7 +870,7 @@
     <div class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
 
       <!-- ================================================================= -->
-      <!-- TAB A: PENGELOLAAN SOAL & LIVE PREVIEW                            -->
+      <!-- TAB A:  & LIVE PREVIEW                            -->
       <!-- ================================================================= -->
       <div id="admin-panel-questions" class="space-y-6">
         <!-- Grid Form Tambah/Edit + Live Preview -->
@@ -952,7 +952,7 @@
                   class="notion-input w-full px-3 py-2" />
               </div>
 
-              <!-- Pilihan Jawaban A - D -->
+<!-- Pilihan Jawaban A - E -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan A *</label>
@@ -974,9 +974,14 @@
                   <input type="text" id="q-opt-d" required oninput="updateLivePreview()"
                     class="notion-input w-full px-3 py-2" />
                 </div>
+                <div class="sm:col-span-2">
+                  <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan E *</label>
+                  <input type="text" id="q-opt-e" required oninput="updateLivePreview()"
+                    class="notion-input w-full px-3 py-2" />
+                </div>
               </div>
 
-              <!-- Kunci Jawaban Dinamis -->
+              <!-- Kunci Jawaban Dinamis (A - E) -->
               <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-4">
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-2">
                   Kunci Jawaban * <span id="kunci-helper-text" class="font-normal normal-case text-[#615d59]">(Pilih 1 jawaban benar)</span>
@@ -994,9 +999,12 @@
                   <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
                     <input type="radio" name="kunci_opt" value="D" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi D
                   </label>
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                    <input type="radio" name="kunci_opt" value="E" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi E
+                  </label>
                 </div>
               </div>
-
+              
               <!-- Pembahasan -->
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pembahasan / Rasional Jawaban</label>
@@ -1976,12 +1984,18 @@
         qImgContainer.innerHTML = '';
       }
 
-      const optionsContainer = document.getElementById('options-container');
+const optionsContainer = document.getElementById('options-container');
       const currentAnsStr = APP_STATE.answers[q.idSoal] || '';
-      const selectedArr = currentAnsStr ? currentAnsStr.split(',') : [];
+      const selectedArr = currentAnsStr ? currentAnsStr.split(',').map(s => s.trim()) : [];
       const inputType = isKompleks ? 'checkbox' : 'radio';
 
-      const optionKeys = ['A', 'B', 'C', 'D'];
+      const optionKeys = ['A', 'B', 'C', 'D', 'E'].filter(key => {
+        if (key === 'E') {
+          return Boolean(q.pilihan && q.pilihan.E && String(q.pilihan.E).trim().length > 0);
+        }
+        return true;
+      });
+
       optionsContainer.innerHTML = optionKeys.map(key => {
         const isChecked = selectedArr.includes(key);
         const cardStyle = isChecked
@@ -2001,7 +2015,7 @@
               ${key}
             </span>
             <div class="flex-1 text-[15px] font-normal text-[#000000]">
-              <span>${escapeHtml(q.pilihan[key])}</span>
+              <span>${escapeHtml((q.pilihan && q.pilihan[key]) || '')}</span>
             </div>
           </label>
         `;
@@ -2340,11 +2354,24 @@
                 ${badge}
               </div>
               <p class="text-[15px] text-[#000000] leading-relaxed">${escapeHtml(item.teksSoal)}</p>
+              const pil = item.pilihan || {};
+          const optEHtml = pil.E && String(pil.E).trim().length > 0
+            ? `<div class="sm:col-span-2"><strong class="font-semibold text-[#000000]">E.</strong> ${escapeHtml(pil.E)}</div>`
+            : '';
+
+          return `
+            <div class="notion-card p-6 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-[14px] font-semibold text-[#000000]">Soal No. ${item.nomorSoal} (${escapeHtml(item.jenisSoal)})</span>
+                ${badge}
+              </div>
+              <p class="text-[15px] text-[#000000] leading-relaxed">${escapeHtml(item.teksSoal)}</p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[14px] text-[#31302e] bg-[#f6f5f4] border border-[#e6e6e6] p-3.5 rounded-[8px]">
-                <div><strong class="font-semibold text-[#000000]">A.</strong> ${escapeHtml(item.pilihan.A)}</div>
-                <div><strong class="font-semibold text-[#000000]">B.</strong> ${escapeHtml(item.pilihan.B)}</div>
-                <div><strong class="font-semibold text-[#000000]">C.</strong> ${escapeHtml(item.pilihan.C)}</div>
-                <div><strong class="font-semibold text-[#000000]">D.</strong> ${escapeHtml(item.pilihan.D)}</div>
+                <div><strong class="font-semibold text-[#000000]">A.</strong> ${escapeHtml(pil.A || '')}</div>
+                <div><strong class="font-semibold text-[#000000]">B.</strong> ${escapeHtml(pil.B || '')}</div>
+                <div><strong class="font-semibold text-[#000000]">C.</strong> ${escapeHtml(pil.C || '')}</div>
+                <div><strong class="font-semibold text-[#000000]">D.</strong> ${escapeHtml(pil.D || '')}</div>
+                ${optEHtml}
               </div>
               <div class="flex flex-wrap gap-4 text-[14px]">
                 <span class="text-[#615d59]">Jawaban Anda: <strong class="font-semibold text-[#000000]">${escapeHtml(item.jawabanPeserta)}</strong></span>
@@ -2591,24 +2618,12 @@
         : '(Pilih 1 jawaban benar)';
 
       const container = document.getElementById('kunci-selector-group');
-      container.innerHTML = ['A', 'B', 'C', 'D'].map(opt => `
+      container.innerHTML = ['A', 'B', 'C', 'D', 'E'].map(opt => `
         <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
           <input type="${inputType}" name="kunci_opt" value="${opt}" ${selected.includes(opt) ? 'checked' : ''}
             onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi ${opt}
         </label>
       `).join('');
-    }
-
-    function getSelectedKunciArray() {
-      const checked = document.querySelectorAll('input[name="kunci_opt"]:checked');
-      return Array.from(checked).map(el => el.value).sort();
-    }
-
-    function insertSampleTableToStimulus() {
-      const field = document.getElementById('q-stimulus-text');
-      const sampleTable = `<table border="1" cellpadding="6" cellspacing="0">\n  <thead>\n    <tr><th>Parameter</th><th>Kelompok A</th><th>Kelompok B</th></tr>\n  </thead>\n  <tbody>\n    <tr><td>Nilai Rata-rata</td><td>82,5</td><td>74,0</td></tr>\n  </tbody>\n</table>`;
-      field.value = (field.value ? field.value + '\n' : '') + sampleTable;
-      updateLivePreview();
     }
 
     function updateLivePreview() {
@@ -2623,7 +2638,8 @@
         A: document.getElementById('q-opt-a').value,
         B: document.getElementById('q-opt-b').value,
         C: document.getElementById('q-opt-c').value,
-        D: document.getElementById('q-opt-d').value
+        D: document.getElementById('q-opt-d').value,
+        E: document.getElementById('q-opt-e').value
       };
       const kunciArr = getSelectedKunciArray();
       const pembahasan = document.getElementById('q-pembahasan').value;
@@ -2664,7 +2680,7 @@
 
       const isKompleks = jenis === 'Pilihan Ganda Kompleks';
       const inputType = isKompleks ? 'checkbox' : 'radio';
-      document.getElementById('prev-options-list').innerHTML = ['A', 'B', 'C', 'D'].map(k => {
+      document.getElementById('prev-options-list').innerHTML = ['A', 'B', 'C', 'D', 'E'].map(k => {
         const isKey = kunciArr.includes(k);
         return `
           <div class="flex items-start gap-2.5 p-2.5 rounded-[8px] border ${isKey ? 'border-[#0075de] bg-[#0075de]/[0.04] text-[#000000]' : 'border-[#e6e6e6] bg-white text-[#31302e]'}">
@@ -2676,20 +2692,6 @@
 
       document.getElementById('prev-kunci').textContent = kunciArr.length > 0 ? kunciArr.join(', ') : '-';
       document.getElementById('prev-pembahasan').textContent = pembahasan.trim() || '-';
-    }
-
-    function resetQuestionForm() {
-      document.getElementById('form-admin-question').reset();
-      document.getElementById('q-id-soal').value = '';
-      const nextNum = APP_STATE.adminData.questions.length > 0
-        ? Math.max(...APP_STATE.adminData.questions.map(q => q.nomorSoal)) + 1
-        : 1;
-      document.getElementById('q-nomor').value = nextNum;
-      document.getElementById('q-bobot').value = 10;
-      document.getElementById('question-form-title').innerHTML =
-        '<span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span><span>Tambah Soal Baru</span>';
-      onQuestionTypeChange([]);
-      updateLivePreview();
     }
 
     function editQuestionInForm(idSoal) {
@@ -2704,10 +2706,11 @@
       document.getElementById('q-stimulus-img').value = q.gambarStimulusUrl;
       document.getElementById('q-teks-soal').value = q.teksSoal;
       document.getElementById('q-soal-img').value = q.gambarSoalUrl;
-      document.getElementById('q-opt-a').value = q.pilihanA;
-      document.getElementById('q-opt-b').value = q.pilihanB;
-      document.getElementById('q-opt-c').value = q.pilihanC;
-      document.getElementById('q-opt-d').value = q.pilihanD;
+      document.getElementById('q-opt-a').value = q.pilihanA || '';
+      document.getElementById('q-opt-b').value = q.pilihanB || '';
+      document.getElementById('q-opt-c').value = q.pilihanC || '';
+      document.getElementById('q-opt-d').value = q.pilihanD || '';
+      document.getElementById('q-opt-e').value = q.pilihanE || '';
       document.getElementById('q-pembahasan').value = q.pembahasan;
 
       const keys = q.kunciJawaban ? q.kunciJawaban.split(',').map(s => s.trim()) : [];
@@ -2750,6 +2753,7 @@
         pilihanB: document.getElementById('q-opt-b').value,
         pilihanC: document.getElementById('q-opt-c').value,
         pilihanD: document.getElementById('q-opt-d').value,
+        pilihanE: document.getElementById('q-opt-e').value,
         kunciJawaban: kunciArr.join(','),
         pembahasan: document.getElementById('q-pembahasan').value,
         bobot: Number(document.getElementById('q-bobot').value)
