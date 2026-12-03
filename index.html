@@ -2644,7 +2644,19 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
         </label>
       `).join('');
     }
+    function getSelectedKunciArray() {
+      return Array.from(document.querySelectorAll('input[name="kunci_opt"]:checked'))
+        .map(el => String(el.value || '').trim().toUpperCase())
+        .filter(Boolean);
+    }
 
+    function insertSampleTableToStimulus() {
+      const el = document.getElementById('q-stimulus-text');
+      if (!el) return;
+      const sampleTable = '<table><thead><tr><th>Variabel</th><th>Nilai</th></tr></thead><tbody><tr><td>Data 1</td><td>...</td></tr><tr><td>Data 2</td><td>...</td></tr></tbody></table>';
+      el.value = el.value ? (el.value + '\n' + sampleTable) : sampleTable;
+      updateLivePreview();
+    }
     function updateLivePreview() {
       const nomor = document.getElementById('q-nomor').value || '1';
       const jenis = document.getElementById('q-jenis').value;
