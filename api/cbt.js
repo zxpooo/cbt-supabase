@@ -911,7 +911,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     return tB - tA;
   });
 
-  const results = sortedResRows.map(r => ({
+const results = sortedResRows.map(r => ({
     id: r.id || '',
     idUjian: r.id_ujian || activeExamId,
     idSesi: r.id_sesi || '',
@@ -925,7 +925,8 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     totalBenar: Number(r.total_benar) || 0,
     totalSalah: Number(r.total_salah) || 0,
     pelanggaranTab: Number(r.pelanggaran_tab) || 0,
-    statusPengumpulan: r.status_pengumpulan || 'Selesai'
+    statusPengumpulan: r.status_pengumpulan || 'Selesai',
+    detailJawaban: parseJsonSafe(r.detail_jawaban, {})
   }));
 
   // 5. Hitung Analisis Butir Soal khusus mata kuliah terpilih
