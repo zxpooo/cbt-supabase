@@ -1489,7 +1489,79 @@
       </form>
     </div>
   </div>
+<!-- ===================================================================== -->
+  <!-- MODAL DETAIL JAWABAN PER SOAL PESERTA (REKAP HASIL UJIAN)             -->
+  <!-- ===================================================================== -->
+  <div id="modal-result-detail" onclick="if(event.target === this) closeStudentResultDetailModal()"
+    class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="notion-modal max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <!-- Header Modal -->
+      <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="detail-modal-student-name" class="notion-title text-[#000000]">Detail Jawaban Peserta</h3>
+            <span id="detail-modal-student-class" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">-</span>
+            <span id="detail-modal-student-nim" class="hidden notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] font-mono">-</span>
+          </div>
+          <p id="detail-modal-subtitle" class="text-[13px] text-[#615d59] mt-1">-</p>
+        </div>
+        <button type="button" onclick="closeStudentResultDetailModal()" aria-label="Tutup modal detail jawaban"
+          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px] shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
 
+      <!-- Ringkasan Skor & Filter Status Butir -->
+      <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div class="flex flex-wrap items-center gap-3 text-[13px]">
+          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e]">
+            Nilai: <strong id="detail-modal-score" class="text-[#0075de] font-bold text-[15px]">0</strong>
+          </span>
+          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e] inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span>
+            <span>Benar: <strong id="detail-modal-correct" class="text-[#000000]">0</strong></span>
+          </span>
+          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e] inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span>
+            <span>Salah: <strong id="detail-modal-wrong" class="text-[#000000]">0</strong></span>
+          </span>
+          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e] inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
+            <span>Tab: <strong id="detail-modal-violation" class="text-[#000000]">0</strong></span>
+          </span>
+        </div>
+
+        <!-- Tombol Filter Butir -->
+        <div class="flex items-center gap-1.5" id="detail-modal-filter-group">
+          <button type="button" data-filter="all" onclick="filterStudentResultDetailItems('all')"
+            class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-[#0075de] text-white transition-colors">
+            Semua
+          </button>
+          <button type="button" data-filter="correct" onclick="filterStudentResultDetailItems('correct')"
+            class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">
+            Benar
+          </button>
+          <button type="button" data-filter="wrong" onclick="filterStudentResultDetailItems('wrong')"
+            class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">
+            Salah
+          </button>
+        </div>
+      </div>
+
+      <!-- Daftar Rincian Soal & Jawaban -->
+      <div id="detail-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-4 flex-1 bg-white">
+        <!-- Diisi dinamis oleh JS -->
+      </div>
+
+      <!-- Footer Modal -->
+      <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex items-center justify-between gap-3 shrink-0">
+        <span id="detail-modal-footer-note" class="text-[12px] text-[#615d59]">Klik di luar jendela atau tekan ESC untuk menutup.</span>
+        <button type="button" onclick="closeStudentResultDetailModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
   <!-- ===================================================================== -->
   <!-- JAVASCRIPT UTAMA APLIKASI SPA (TERHUBUNG KE /api/cbt -> SUPABASE)      -->
   <!-- ===================================================================== -->
@@ -2955,21 +3027,30 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
         return;
       }
 
-      tbody.innerHTML = filtered.map(r => {
+CURRENT_FILTERED_RESULTS = filtered;
+
+      tbody.innerHTML = filtered.map((r, idx) => {
         const violBadge = r.pelanggaranTab > 0
           ? `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#793400] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#dd5b00]"></span> ${r.pelanggaranTab}x</span>`
           : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0</span>`;
 
         return `
-          <tr class="hover:bg-[#f6f5f4]/70 transition-colors">
-            <td class="py-3.5 px-4">
+          <tr onclick="openStudentResultDetailModal(${idx})"
+            title="Klik untuk melihat rincian jawaban per soal"
+            class="hover:bg-[#0075de]/[0.04] cursor-pointer transition-colors group">
+            <td class="py-3.5 px-4" onclick="event.stopPropagation()">
               <input type="checkbox" class="res-row-check w-4 h-4 rounded accent-[#0075de]"
                 data-nama="${escapeHtml(r.namaMahasiswa)}"
                 data-ts="${escapeHtml(r.timestampIso)}"
                 data-sesi="${escapeHtml(r.idSesi)}" />
             </td>
             <td class="py-3.5 px-4 text-[13px] text-[#615d59] whitespace-nowrap">${escapeHtml(r.timestamp)}</td>
-            <td class="py-3.5 px-4 font-semibold text-[#000000]">${escapeHtml(r.namaMahasiswa)}</td>
+            <td class="py-3.5 px-4">
+              <div class="font-semibold text-[#000000] group-hover:text-[#0075de] transition-colors flex items-center gap-1.5">
+                <span>${escapeHtml(r.namaMahasiswa)}</span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#0075de] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
+              </div>
+            </td>
             ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(r.nim || '-')}</td>` : ''}
             <td class="py-3.5 px-4"><span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(r.kelas)}</span></td>
             <td class="py-3.5 px-4 font-bold text-[#0075de] text-[15px]">${r.nilaiAkhir}</td>
@@ -2984,7 +3065,179 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
         `;
       }).join('');
     }
+let CURRENT_FILTERED_RESULTS = [];
+    let ACTIVE_DETAIL_RESULT = null;
+    let ACTIVE_DETAIL_FILTER = 'all';
 
+    function openStudentResultDetailModal(filteredIdx) {
+      const record = CURRENT_FILTERED_RESULTS[filteredIdx];
+      if (!record) return;
+
+      ACTIVE_DETAIL_RESULT = record;
+      ACTIVE_DETAIL_FILTER = 'all';
+
+      const cfg = APP_STATE.adminData.config || {};
+      document.getElementById('detail-modal-student-name').textContent = record.namaMahasiswa || '-';
+      document.getElementById('detail-modal-student-class').textContent = record.kelas || '-';
+
+      const nimEl = document.getElementById('detail-modal-student-nim');
+      if (record.nim) {
+        nimEl.textContent = 'NIM: ' + record.nim;
+        nimEl.classList.remove('hidden');
+      } else {
+        nimEl.classList.add('hidden');
+      }
+
+      document.getElementById('detail-modal-subtitle').textContent =
+        `[${cfg.kodeUjian || record.kodeSesi || '-'}] ${cfg.namaMapel || 'Mata Kuliah'} • Dikumpulkan: ${record.timestamp} (${record.statusPengumpulan})`;
+
+      document.getElementById('detail-modal-score').textContent = record.nilaiAkhir;
+      document.getElementById('detail-modal-correct').textContent = record.totalBenar;
+      document.getElementById('detail-modal-wrong').textContent = record.totalSalah;
+      document.getElementById('detail-modal-violation').textContent = `${record.pelanggaranTab}x`;
+
+      filterStudentResultDetailItems('all');
+      document.getElementById('modal-result-detail').classList.remove('hidden');
+    }
+
+    function closeStudentResultDetailModal() {
+      document.getElementById('modal-result-detail').classList.add('hidden');
+      ACTIVE_DETAIL_RESULT = null;
+    }
+
+    function filterStudentResultDetailItems(filterMode) {
+      ACTIVE_DETAIL_FILTER = filterMode;
+
+      document.querySelectorAll('.detail-filter-btn').forEach(btn => {
+        const isSelected = btn.dataset.filter === filterMode;
+        btn.className = isSelected
+          ? 'detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-[#0075de] text-white transition-colors'
+          : 'detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors';
+      });
+
+      renderStudentResultDetailBody();
+    }
+
+    function renderStudentResultDetailBody() {
+      const container = document.getElementById('detail-modal-body');
+      const record = ACTIVE_DETAIL_RESULT;
+      if (!record) return;
+
+      const questions = (APP_STATE.adminData.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
+      const detailMap = record.detailJawaban && typeof record.detailJawaban === 'object' ? record.detailJawaban : {};
+
+      if (questions.length === 0) {
+        container.innerHTML = `<div class="py-10 text-center text-[14px] text-[#615d59]">Bank soal pada mata kuliah ini kosong atau telah dihapus.</div>`;
+        return;
+      }
+
+      const itemsWithStatus = questions.map(q => {
+        const det = detailMap[q.idSoal] || {};
+        const studentAns = det.jawaban && det.jawaban !== '-' ? String(det.jawaban) : '';
+        const isCorrect = Boolean(det.benar);
+        const earnedScore = typeof det.skor === 'number' ? det.skor : (isCorrect ? q.bobot : 0);
+        return { q, studentAns, isCorrect, earnedScore };
+      });
+
+      const filteredItems = itemsWithStatus.filter(item => {
+        if (ACTIVE_DETAIL_FILTER === 'correct') return item.isCorrect;
+        if (ACTIVE_DETAIL_FILTER === 'wrong') return !item.isCorrect;
+        return true;
+      });
+
+      document.getElementById('detail-modal-footer-note').textContent =
+        `Menampilkan ${filteredItems.length} dari ${questions.length} butir soal.`;
+
+      if (filteredItems.length === 0) {
+        container.innerHTML = `<div class="py-10 text-center text-[14px] text-[#615d59]">Tidak ada butir soal untuk kategori filter ini.</div>`;
+        return;
+      }
+
+      const hasAnyDetail = Object.keys(detailMap).length > 0;
+      const legacyNotice = !hasAnyDetail
+        ? `<div class="p-3.5 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[13px] text-[#793400]">Catatan: Data riwayat ini tidak memiliki rincian jawaban tersimpan per nomor soal.</div>`
+        : '';
+
+      container.innerHTML = legacyNotice + filteredItems.map(({ q, studentAns, isCorrect, earnedScore }) => {
+        const statusBadge = isCorrect
+          ? `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Benar</span>`
+          : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Salah</span>`;
+
+        const studentChoices = studentAns ? studentAns.split(',').map(s => s.trim()) : [];
+        const keyChoices = q.kunciJawaban ? String(q.kunciJawaban).split(',').map(s => s.trim()) : [];
+
+        const optionKeys = ['A', 'B', 'C', 'D', 'E'].filter(k => {
+          if (k === 'E') return Boolean(q['pilihan' + k] && String(q['pilihan' + k]).trim());
+          return true;
+        });
+
+        const optionsHtml = optionKeys.map(k => {
+          const isPicked = studentChoices.includes(k);
+          const isKey = keyChoices.includes(k);
+          const optText = q['pilihan' + k] || '';
+
+          let rowStyle = 'border-[#e6e6e6] bg-white text-[#31302e]';
+          let tagsHtml = '';
+
+          if (isPicked && isKey) {
+            rowStyle = 'border-[#1aae39] bg-[#1aae39]/[0.06] text-[#000000]';
+            tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#1aae39]/40 text-[#000000] text-[11px]">Jawaban Peserta &bull; Kunci</span>`;
+          } else if (isPicked && !isKey) {
+            rowStyle = 'border-[#dd5b00] bg-[#dd5b00]/[0.06] text-[#000000]';
+            tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#dd5b00]/40 text-[#793400] text-[11px]">Dipilih Peserta</span>`;
+          } else if (!isPicked && isKey) {
+            rowStyle = 'border-[#0075de] bg-[#0075de]/[0.05] text-[#000000]';
+            tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#0075de]/40 text-[#0075de] text-[11px]">Kunci Jawaban</span>`;
+          }
+
+          return `
+            <div class="flex items-start justify-between gap-2 p-2.5 rounded-[8px] border text-[13px] ${rowStyle}">
+              <div><strong class="font-semibold text-[#000000]">${k}.</strong> ${escapeHtml(optText)}</div>
+              <div class="shrink-0">${tagsHtml}</div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="border border-[#e6e6e6] rounded-[12px] p-4 sm:p-5 space-y-3 bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#e6e6e6] pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="font-semibold text-[14px] text-[#000000]">Soal No. ${q.nomorSoal}</span>
+                <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">${escapeHtml(q.jenisSoal)}</span>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <span class="text-[13px] text-[#615d59]">Skor: <strong class="text-[#000000]">${earnedScore}</strong> / ${q.bobot}</span>
+                ${statusBadge}
+              </div>
+            </div>
+
+            <p class="text-[14px] text-[#000000] leading-relaxed whitespace-pre-line">${escapeHtml(q.teksSoal)}</p>
+
+            <div class="space-y-1.5">
+              ${optionsHtml}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] bg-[#f6f5f4] px-3.5 py-2 rounded-[8px] border border-[#e6e6e6]">
+              <span>Jawaban Peserta: <strong class="${isCorrect ? 'text-[#000000]' : 'text-[#793400]'}">${escapeHtml(studentAns || 'Tidak Dijawab')}</strong></span>
+              <span>Kunci Jawaban: <strong class="text-[#0075de]">${escapeHtml(q.kunciJawaban || '-')}</strong></span>
+            </div>
+
+            ${q.pembahasan ? `
+              <div class="text-[13px] text-[#31302e] bg-[#f6f5f4]/60 border border-[#e6e6e6] p-3 rounded-[8px]">
+                <strong class="font-semibold text-[#000000]">Pembahasan:</strong> ${escapeHtml(q.pembahasan)}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !document.getElementById('modal-result-detail').classList.contains('hidden')) {
+        closeStudentResultDetailModal();
+      }
+    });
+    
     function exportResultsToCsv() {
       const rows = getFilteredSortedResults();
       if (rows.length === 0) {
