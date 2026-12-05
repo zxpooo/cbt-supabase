@@ -886,18 +886,57 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     bobot: Number(q.bobot) || 0
   }));
 
-  // 3. Ambil seluruh akun mahasiswa
+// 3. Ambil seluruh akun mahasiswa & status sesi ujian aktif (Online/Offline)
   const { data: mhsRows } = await supabase
     .from('master_mahasiswa')
     .select('*')
     .order('nama_mahasiswa', { ascending: true });
 
-  const hasNimColumn = Array.isArray(mhsRows) && mhsRows.some(r => Object.prototype.hasOwnProperty.call(r, 'nim') && r.nim);
-  const students = (mhsRows || []).map(s => ({
-    namaMahasiswa: s.nama_mahasiswa,
-    kelas: s.kelas || '-',
-    nim: s.nim || ''
-  }));
+  const { data: runningSessions } = await supabase
+    .from('log_sesi_ujian')
+    .select('id_ujian, nama_mahasiswa, waktu_mulai, durasi_menit, status')
+    .eq('status', 'BERLANGSUNG');
+
+  const examMap = {};
+  exams.forEach(ex => {
+    examMap[ex.idUjian] = ex;
+  });
+
+  const nowMs = Date.now();
+  const activeStudentSessionMap = {};
+  (runningSessions || []).forEach(sess => {
+    const startMs = new Date(sess.waktu_mulai).getTime();
+    const examObj = examMap[sess.id_ujian];
+    const durMin = Number(sess.durasi_menit) || (examObj ? examObj.durasiMenit : 60);
+    const deadlineMs = startMs + durMin * 60 * 1000;
+
+    if (!Number.isNaN(startMs) && deadlineMs > nowMs) {
+      const keyName = String(sess.nama_mahasiswa || '').trim().toLowerCase();
+      if (keyName && !activeStudentSessionMap[keyName]) {
+        activeStudentSessionMap[keyName] = {
+          idUjian: sess.id_ujian,
+          kodeUjian: examObj ? examObj.kodeUjian : (sess.id_ujian || 'UJIAN'),
+          namaMapel: examObj ? examObj.namaMapel : 'Ujian Aktif'
+        };
+      }
+    }
+  });
+
+  const hasNimColumn = Array.isArray(mhsRows) && mhsRows.length > 0 &&
+    Object.prototype.hasOwnProperty.call(mhsRows[0], 'nim');
+
+  const students = (mhsRows || []).map(s => {
+    const keyName = String(s.nama_mahasiswa || '').trim().toLowerCase();
+    const activeSess = activeStudentSessionMap[keyName] || null;
+    return {
+      namaMahasiswa: s.nama_mahasiswa,
+      kelas: s.kelas || '-',
+      nim: s.nim || '',
+      isOnline: Boolean(activeSess),
+      activeKodeUjian: activeSess ? activeSess.kodeUjian : '',
+      activeNamaMapel: activeSess ? activeSess.namaMapel : ''
+    };
+  });
 
   // 4. Ambil rekap hasil khusus mata kuliah terpilih
   const { data: resRows } = await supabase
@@ -1197,29 +1236,57 @@ async function deleteQuestionsBatch(supabase, token, selectedIds, deleteAll, idU
 async function saveStudentAccount(supabase, token, payload) {
   requireAdmin(token);
   const p = payload || {};
+  const originalNama = String(p.originalNamaMahasiswa || '').trim();
   const nama = String(p.namaMahasiswa || '').trim();
   const kelas = String(p.kelas || '').trim();
+  const nim = String(p.nim || '').trim();
   const password = String(p.password || '');
 
   if (!nama || !kelas) {
     return { success: false, message: 'Nama lengkap dan kelas mahasiswa wajib diisi.' };
   }
 
+  // Cek apakah tabel master_mahasiswa memiliki kolom nim
+  const { data: sampleRows } = await supabase.from('master_mahasiswa').select('*').limit(1);
+  const tableHasNim = Array.isArray(sampleRows) && sampleRows.length > 0 &&
+    Object.prototype.hasOwnProperty.call(sampleRows[0], 'nim');
+
+  const lookupName = originalNama || nama;
   const { data: existing } = await supabase
     .from('master_mahasiswa')
     .select('*')
-    .ilike('nama_mahasiswa', nama)
+    .ilike('nama_mahasiswa', lookupName)
     .limit(1);
 
   if (existing && existing.length > 0) {
-    const updateObj = { kelas };
+    // Jika nama diubah, pastikan nama baru belum dipakai akun lain
+    if (originalNama && originalNama.toLowerCase() !== nama.toLowerCase()) {
+      const { data: dupCheck } = await supabase
+        .from('master_mahasiswa')
+        .select('nama_mahasiswa')
+        .ilike('nama_mahasiswa', nama)
+        .limit(1);
+      if (dupCheck && dupCheck.length > 0) {
+        return { success: false, message: `Nama mahasiswa "${nama}" sudah terdaftar.` };
+      }
+    }
+
+    const updateObj = {
+      nama_mahasiswa: nama,
+      kelas
+    };
+    if (tableHasNim) {
+      updateObj.nim = nim;
+    }
     if (password.trim()) {
       updateObj.password = password;
     }
+
     const { error } = await supabase
       .from('master_mahasiswa')
       .update(updateObj)
       .eq('nama_mahasiswa', existing[0].nama_mahasiswa);
+
     if (error) return { success: false, message: error.message };
     return { success: true, message: `Data akun "${nama}" berhasil diperbarui.` };
   }
@@ -1228,9 +1295,18 @@ async function saveStudentAccount(supabase, token, payload) {
     return { success: false, message: 'Password wajib diisi untuk akun mahasiswa baru.' };
   }
 
+  const insertObj = {
+    nama_mahasiswa: nama,
+    kelas,
+    password
+  };
+  if (tableHasNim && nim) {
+    insertObj.nim = nim;
+  }
+
   const { error } = await supabase
     .from('master_mahasiswa')
-    .insert([{ nama_mahasiswa: nama, kelas, password }]);
+    .insert([insertObj]);
 
   if (error) return { success: false, message: error.message };
   return { success: true, message: `Akun mahasiswa "${nama}" berhasil ditambahkan.` };
@@ -1252,13 +1328,23 @@ async function importStudentsBatch(supabase, token, rows) {
     return { success: false, message: 'Data mahasiswa dari file Excel kosong.' };
   }
 
+  const { data: sampleRows } = await supabase.from('master_mahasiswa').select('*').limit(1);
+  const tableHasNim = Array.isArray(sampleRows) && sampleRows.length > 0 &&
+    Object.prototype.hasOwnProperty.call(sampleRows[0], 'nim');
+
   const validRows = rows
     .filter(r => String(r.Nama_Mahasiswa || r.nama_mahasiswa || '').trim() !== '')
-    .map(r => ({
-      nama_mahasiswa: String(r.Nama_Mahasiswa || r.nama_mahasiswa || '').trim(),
-      kelas: String(r.Kelas || r.kelas || 'Kelas A').trim(),
-      password: String(r.Password || r.password || 'mhs123').trim()
-    }));
+    .map(r => {
+      const item = {
+        nama_mahasiswa: String(r.Nama_Mahasiswa || r.nama_mahasiswa || '').trim(),
+        kelas: String(r.Kelas || r.kelas || 'Kelas A').trim(),
+        password: String(r.Password || r.password || 'mhs123').trim()
+      };
+      if (tableHasNim) {
+        item.nim = String(r.NIM || r.nim || '').trim();
+      }
+      return item;
+    });
 
   if (validRows.length === 0) {
     return { success: false, message: 'Tidak ada baris mahasiswa valid.' };
