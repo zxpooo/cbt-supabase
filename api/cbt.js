@@ -1328,34 +1328,103 @@ async function importStudentsBatch(supabase, token, rows) {
     return { success: false, message: 'Data mahasiswa dari file Excel kosong.' };
   }
 
-  const { data: sampleRows } = await supabase.from('master_mahasiswa').select('*').limit(1);
-  const tableHasNim = Array.isArray(sampleRows) && sampleRows.length > 0 &&
-    Object.prototype.hasOwnProperty.call(sampleRows[0], 'nim');
+  // Ambil data existing untuk cek kolom 'nim' sekaligus pencocokan nama (tanpa ON CONFLICT)
+  const { data: existingRows, error: fetchErr } = await supabase
+    .from('master_mahasiswa')
+    .select('*');
 
-  const validRows = rows
-    .filter(r => String(r.Nama_Mahasiswa || r.nama_mahasiswa || '').trim() !== '')
-    .map(r => {
-      const item = {
-        nama_mahasiswa: String(r.Nama_Mahasiswa || r.nama_mahasiswa || '').trim(),
-        kelas: String(r.Kelas || r.kelas || 'Kelas A').trim(),
-        password: String(r.Password || r.password || 'mhs123').trim()
-      };
-      if (tableHasNim) {
-        item.nim = String(r.NIM || r.nim || '').trim();
-      }
-      return item;
+  if (fetchErr) {
+    return { success: false, message: 'Gagal membaca data mahasiswa: ' + fetchErr.message };
+  }
+
+  const tableHasNim = Array.isArray(existingRows) && existingRows.length > 0 &&
+    Object.prototype.hasOwnProperty.call(existingRows[0], 'nim');
+
+  // Petakan akun yang sudah ada di database berdasarkan nama_mahasiswa
+  const existingMap = new Map();
+  (existingRows || []).forEach(row => {
+    const key = String(row.nama_mahasiswa || '').trim().toLowerCase();
+    if (key && !existingMap.has(key)) {
+      existingMap.set(key, row);
+    }
+  });
+
+  // Deduplikasi jika ada nama ganda di dalam file Excel yang sama
+  const dedupedMap = new Map();
+  rows.forEach(r => {
+    const nama = String(r.Nama_Mahasiswa || r.nama_mahasiswa || '').trim();
+    if (!nama) return;
+    dedupedMap.set(nama.toLowerCase(), {
+      nama_mahasiswa: nama,
+      kelas: String(r.Kelas || r.kelas || 'Kelas A').trim(),
+      nim: String(r.NIM || r.nim || '').trim(),
+      rawPassword: String(r.Password || r.password || '').trim()
     });
+  });
 
-  if (validRows.length === 0) {
+  const dedupedRows = Array.from(dedupedMap.values());
+  if (dedupedRows.length === 0) {
     return { success: false, message: 'Tidak ada baris mahasiswa valid.' };
   }
 
-  const { error } = await supabase
-    .from('master_mahasiswa')
-    .upsert(validRows, { onConflict: 'nama_mahasiswa' });
+  const toInsert = [];
+  const toUpdate = [];
 
-  if (error) return { success: false, message: 'Gagal mengimpor akun mahasiswa: ' + error.message };
-  return { success: true, message: `Berhasil mengimpor ${validRows.length} akun mahasiswa.` };
+  dedupedRows.forEach(item => {
+    const existingRow = existingMap.get(item.nama_mahasiswa.toLowerCase());
+    if (existingRow) {
+      const updatePayload = {
+        nama_mahasiswa: item.nama_mahasiswa,
+        kelas: item.kelas
+      };
+      if (tableHasNim) {
+        updatePayload.nim = item.nim;
+      }
+      if (item.rawPassword) {
+        updatePayload.password = item.rawPassword;
+      }
+      toUpdate.push({ existingRow, payload: updatePayload });
+    } else {
+      const insertPayload = {
+        nama_mahasiswa: item.nama_mahasiswa,
+        kelas: item.kelas,
+        password: item.rawPassword || 'mhs123'
+      };
+      if (tableHasNim) {
+        insertPayload.nim = item.nim;
+      }
+      toInsert.push(insertPayload);
+    }
+  });
+
+  if (toInsert.length > 0) {
+    const { error: insertErr } = await supabase
+      .from('master_mahasiswa')
+      .insert(toInsert);
+    if (insertErr) {
+      return { success: false, message: 'Gagal menambahkan akun baru: ' + insertErr.message };
+    }
+  }
+
+  if (toUpdate.length > 0) {
+    const updateResults = await Promise.all(
+      toUpdate.map(({ existingRow, payload }) => {
+        const query = supabase.from('master_mahasiswa').update(payload);
+        return existingRow.id !== undefined && existingRow.id !== null
+          ? query.eq('id', existingRow.id)
+          : query.eq('nama_mahasiswa', existingRow.nama_mahasiswa);
+      })
+    );
+    const failedUpdate = updateResults.find(res => res && res.error);
+    if (failedUpdate) {
+      return { success: false, message: 'Gagal memperbarui akun lama: ' + failedUpdate.error.message };
+    }
+  }
+
+  return {
+    success: true,
+    message: `Berhasil mengimpor ${dedupedRows.length} akun mahasiswa (${toInsert.length} baru, ${toUpdate.length} diperbarui).`
+  };
 }
 
 async function deleteStudentsBatch(supabase, token, selectedNames, deleteAll) {
