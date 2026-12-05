@@ -1447,63 +1447,6 @@
           </div>
         </div>
       </div>
-
-        <!-- Manajemen Akun Mahasiswa (5 Kolom) -->
-        <div class="lg:col-span-5 notion-card p-6 space-y-4">
-          <h2 class="notion-title text-[#000000] border-b border-[#e6e6e6] pb-3.5 flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-[#d6b6f6]"></span>
-            <span>Akun Mahasiswa Terdaftar</span>
-          </h2>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="downloadExcelTemplate('mahasiswa')"
-              class="notion-btn-utility flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] shrink-0" aria-hidden="true"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg> Template Excel
-            </button>
-            <label class="notion-btn-primary py-2 px-4 text-[14px] cursor-pointer inline-flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 13h2" /> <path d="M14 13h2" /> <path d="M8 17h2" /> <path d="M14 17h2" /></svg> Impor Excel
-              <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event, 'mahasiswa')" />
-            </label>
-          </div>
-
-          <form onsubmit="handleSaveStudentAccount(event)" class="space-y-2.5 bg-[#f6f5f4] p-4 rounded-[8px] border border-[#e6e6e6]">
-            <div class="notion-eyebrow uppercase text-[#31302e]">Tambah / Perbarui Akun Mahasiswa</div>
-            <input type="text" id="mhs-nama" required placeholder="Nama Lengkap Mahasiswa"
-              class="notion-input w-full px-3 py-2" />
-            <div class="grid grid-cols-2 gap-2.5">
-              <input type="text" id="mhs-kelas" required placeholder="Kelas (misal: Kelas A)"
-                class="notion-input w-full px-3 py-2" />
-              <input type="password" id="mhs-password" placeholder="Password"
-                class="notion-input w-full px-3 py-2" />
-            </div>
-            <button type="submit"
-              class="notion-btn-primary w-full py-2 text-[14px]">
-              Simpan Akun Mahasiswa
-            </button>
-          </form>
-
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
-            <label class="min-h-[44px] inline-flex items-center gap-2 text-[14px] font-medium text-[#31302e] cursor-pointer">
-              <input type="checkbox" id="check-all-students" onchange="toggleSelectAll('mhs-row-check', this.checked)" class="w-4 h-4 rounded accent-[#0075de]" />
-              <span>Pilih Semua</span>
-            </label>
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="handleBatchDeleteStudents(false)"
-                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10">
-                Hapus Terpilih
-              </button>
-              <button type="button" onclick="handleBatchDeleteStudents(true)"
-                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10">
-                Hapus Semua
-              </button>
-            </div>
-          </div>
-
-          <div class="max-h-72 overflow-y-auto custom-scroll divide-y divide-[#e6e6e6] border border-[#e6e6e6] rounded-[8px] bg-white">
-            <div id="admin-students-list"></div>
-          </div>
-        </div>
-      </div>
-
     </div>
   </section>
 
