@@ -856,9 +856,13 @@
             class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M18 17V9" /> <path d="M13 17V5" /> <path d="M8 17v-3" /></svg> Analisis Butir Soal
           </button>
+          <button type="button" id="admin-tab-btn-students" onclick="switchAdminTab('students')"
+            class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg> Akun Mahasiswa
+          </button>
           <button type="button" id="admin-tab-btn-settings" onclick="switchAdminTab('settings')"
             class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></svg> Pengaturan &amp; Akun
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></svg> Pengaturan Ujian
           </button>
         </div>
       </div>
@@ -1277,11 +1281,92 @@
       </div>
 
       <!-- ================================================================= -->
-      <!-- TAB D: PENGATURAN UJIAN & AKUN MAHASISWA / ADMIN                  -->
+      <!-- TAB D: MANAJEMEN AKUN MAHASISWA (TERPISAH DARI PENGATURAN)        -->
       <!-- ================================================================= -->
-      <div id="admin-panel-settings" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <!-- Form Pengaturan Ujian (7 Kolom) -->
-        <div class="lg:col-span-7 notion-card p-6 space-y-5">
+      <div id="admin-panel-students" class="hidden space-y-6">
+        <!-- Ringkasan Status Akun -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#0075de]"></span> Total Akun Terdaftar
+            </span>
+            <div id="kpi-students-total" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
+          </div>
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Online (Sedang Ujian)
+            </span>
+            <div id="kpi-students-online" class="text-2xl font-bold text-[#1aae39] mt-1.5 tracking-tight">0</div>
+          </div>
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#a39e98]"></span> Offline (Tidak Ujian)
+            </span>
+            <div id="kpi-students-offline" class="text-2xl font-bold text-[#31302e] mt-1.5 tracking-tight">0</div>
+          </div>
+        </div>
+
+        <!-- Bilah Pencarian, Filter Kelas, & Aksi Akun -->
+        <div class="notion-card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5 flex-1">
+            <div class="relative min-w-[200px] flex-1 sm:flex-initial">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#a39e98] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none shrink-0" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>
+              <input type="text" id="filter-student-search" oninput="renderAdminStudentsTable()"
+                placeholder="Cari nama mahasiswa..."
+                class="notion-input w-full pl-9 pr-3 py-2" />
+            </div>
+
+            <select id="filter-student-class" onchange="renderAdminStudentsTable()"
+              class="notion-input px-3 py-2">
+              <option value="">Semua Kelas</option>
+            </select>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="openStudentAccountModal('add')"
+              title="Tambah akun mahasiswa secara manual"
+              class="notion-btn-primary py-2 px-4 text-[14px] inline-flex items-center gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              <span>Tambah Akun</span>
+            </button>
+            <button type="button" onclick="downloadExcelTemplate('mahasiswa')"
+              class="notion-btn-utility flex items-center gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] shrink-0" aria-hidden="true"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg> Template
+            </button>
+            <label class="notion-btn-utility cursor-pointer inline-flex items-center gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#0075de] shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 13h2" /> <path d="M14 13h2" /> <path d="M8 17h2" /> <path d="M14 17h2" /></svg> Impor Excel
+              <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event, 'mahasiswa')" />
+            </label>
+            <button type="button" onclick="handleBatchDeleteStudents(false)"
+              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Hapus Terpilih
+            </button>
+            <button type="button" onclick="handleBatchDeleteStudents(true)"
+              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Hapus Semua
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabel Daftar Akun Mahasiswa -->
+        <div class="notion-card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-[14px]">
+              <thead>
+                <tr id="students-table-head-row" class="bg-[#f6f5f4] border-b border-[#e6e6e6] notion-eyebrow uppercase text-[#615d59]"></tr>
+              </thead>
+              <tbody id="admin-students-tbody" class="divide-y divide-[#e6e6e6] bg-white"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- TAB E: PENGATURAN UJIAN & PASSWORD ADMINISTRATOR                  -->
+      <!-- ================================================================= -->
+      <div id="admin-panel-settings" class="hidden max-w-3xl mx-auto space-y-6">
+        <!-- Form Pengaturan Ujian -->
+        <div class="notion-card p-6 space-y-5">
           <h2 class="notion-title text-[#000000] border-b border-[#e6e6e6] pb-3.5 flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
             <span>Konfigurasi Mata Kuliah Terpilih</span>
@@ -1361,6 +1446,7 @@
             </form>
           </div>
         </div>
+      </div>
 
         <!-- Manajemen Akun Mahasiswa (5 Kolom) -->
         <div class="lg:col-span-5 notion-card p-6 space-y-4">
@@ -1560,6 +1646,76 @@
           Tutup
         </button>
       </div>
+    </div>
+  </div>
+  <!-- ===================================================================== -->
+  <!-- MODAL POP-UP TAMBAH / EDIT AKUN MAHASISWA                             -->
+  <!-- ===================================================================== -->
+  <div id="modal-student-account" onclick="if(event.target === this) closeStudentAccountModal()"
+    class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="notion-modal max-w-md w-full p-6 space-y-5">
+      <div class="flex items-center justify-between border-b border-[#e6e6e6] pb-3.5">
+        <h3 id="student-modal-title" class="notion-title text-[#000000] flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+          <span>Tambah Akun Mahasiswa</span>
+        </h3>
+        <button type="button" onclick="closeStudentAccountModal()" aria-label="Tutup modal akun mahasiswa"
+          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+
+      <form id="form-student-account-modal" onsubmit="handleSaveStudentAccount(event)" class="space-y-3.5">
+        <input type="hidden" id="mhs-original-nama" value="" />
+
+        <div>
+          <label for="mhs-nama" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+            Nama Lengkap Mahasiswa *
+          </label>
+          <input type="text" id="mhs-nama" required placeholder="Contoh: Nisa Putri"
+            class="notion-input w-full px-3 py-2" />
+        </div>
+
+        <div>
+          <label for="mhs-kelas" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+            Kelas *
+          </label>
+          <input type="text" id="mhs-kelas" required placeholder="Contoh: Kelas A"
+            class="notion-input w-full px-3 py-2" />
+        </div>
+
+        <div id="mhs-modal-nim-group" class="hidden">
+          <label for="mhs-nim" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+            NIM (Opsional)
+          </label>
+          <input type="text" id="mhs-nim" placeholder="Nomor Induk Mahasiswa"
+            class="notion-input w-full px-3 py-2" />
+        </div>
+
+        <div>
+          <label for="mhs-password" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+            Password <span id="mhs-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span>
+          </label>
+          <div class="relative">
+            <input type="password" id="mhs-password" placeholder="Masukkan password akun"
+              class="notion-input w-full pl-3 pr-11 py-2" />
+            <button type="button" onclick="togglePasswordVisibility('mhs-password', this)"
+              aria-label="Tampilkan atau sembunyikan password"
+              class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" onclick="closeStudentAccountModal()" class="notion-btn-secondary">
+            Batal
+          </button>
+          <button type="submit" id="btn-submit-student-modal" class="notion-btn-primary">
+            Simpan Akun
+          </button>
+        </div>
+      </form>
     </div>
   </div>
   <!-- ===================================================================== -->
@@ -2644,7 +2800,8 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
 
       renderAdminQuestionsTable();
       populateAdminConfigForm();
-      renderAdminStudentsList();
+      populateStudentsClassFilter();
+      renderAdminStudentsTable();
       populateResultsClassFilter();
       renderResultsTable();
       renderItemAnalysisTable();
@@ -2655,7 +2812,7 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
     }
 
     function switchAdminTab(tabName) {
-      ['questions', 'results', 'analysis', 'settings'].forEach(t => {
+      ['questions', 'results', 'analysis', 'students', 'settings'].forEach(t => {
         document.getElementById(`admin-panel-${t}`).classList.add('hidden');
         const btn = document.getElementById(`admin-tab-btn-${t}`);
         btn.className = 'admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors';
@@ -3410,55 +3567,161 @@ let CURRENT_FILTERED_RESULTS = [];
       }
     }
 
-    function renderAdminStudentsList() {
-      const list = APP_STATE.adminData.students;
-      const container = document.getElementById('admin-students-list');
+let CURRENT_FILTERED_STUDENTS = [];
 
-      if (list.length === 0) {
-        container.innerHTML = `<div class="p-4 text-center text-[14px] text-[#615d59]">Belum ada akun mahasiswa terdaftar.</div>`;
+    function populateStudentsClassFilter() {
+      const select = document.getElementById('filter-student-class');
+      if (!select) return;
+      const currentVal = select.value;
+      const classes = Array.from(new Set((APP_STATE.adminData.students || []).map(s => s.kelas).filter(Boolean))).sort();
+      select.innerHTML = '<option value="">Semua Kelas</option>' +
+        classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      if (classes.includes(currentVal)) {
+        select.value = currentVal;
+      }
+    }
+
+    function renderAdminStudentsTable() {
+      const allStudents = APP_STATE.adminData.students || [];
+      const searchInput = document.getElementById('filter-student-search');
+      const classSelect = document.getElementById('filter-student-class');
+      const search = searchInput ? searchInput.value.trim().toLowerCase() : '';
+      const kelasFilter = classSelect ? classSelect.value : '';
+      const hasNim = APP_STATE.adminData.hasNimColumn;
+
+      // Perbarui KPI Status Mahasiswa
+      const onlineTotal = allStudents.filter(s => s.isOnline).length;
+      const offlineTotal = allStudents.length - onlineTotal;
+      document.getElementById('kpi-students-total').textContent = allStudents.length;
+      document.getElementById('kpi-students-online').textContent = onlineTotal;
+      document.getElementById('kpi-students-offline').textContent = offlineTotal;
+
+      const filtered = allStudents.filter(s => {
+        const matchSearch = !search ||
+          s.namaMahasiswa.toLowerCase().includes(search) ||
+          s.kelas.toLowerCase().includes(search) ||
+          (s.nim && s.nim.toLowerCase().includes(search));
+        const matchKelas = !kelasFilter || s.kelas === kelasFilter;
+        return matchSearch && matchKelas;
+      });
+
+      CURRENT_FILTERED_STUDENTS = filtered;
+
+      const headRow = document.getElementById('students-table-head-row');
+      headRow.innerHTML = `
+        <th class="py-3 px-4 w-10">
+          <input type="checkbox" id="check-all-students" onchange="toggleSelectAll('mhs-row-check', this.checked)" class="w-4 h-4 rounded accent-[#0075de]" />
+        </th>
+        <th class="py-3 px-4">Nama Mahasiswa</th>
+        <th class="py-3 px-4">Kelas</th>
+        ${hasNim ? '<th class="py-3 px-4">NIM</th>' : ''}
+        <th class="py-3 px-4">Status</th>
+        <th class="py-3 px-4 text-right">Aksi</th>
+      `;
+
+      const tbody = document.getElementById('admin-students-tbody');
+      const colSpan = hasNim ? 6 : 5;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${colSpan}" class="py-10 text-center text-[#615d59]">Tidak ada akun mahasiswa yang sesuai filter.</td></tr>`;
         return;
       }
 
-      container.innerHTML = list.map(s => `
-        <div class="p-3 flex items-center justify-between gap-2 hover:bg-[#f6f5f4]/70 text-[14px] transition-colors">
-          <div class="flex items-start gap-2.5">
-            <input type="checkbox" class="mhs-row-check w-4 h-4 rounded mt-1 accent-[#0075de]" value="${escapeHtml(s.namaMahasiswa)}" />
-            <div>
-              <div class="font-medium text-[#000000]">${escapeHtml(s.namaMahasiswa)}</div>
-              <div class="text-[#615d59] text-[13px]">${escapeHtml(s.kelas)} ${s.nim ? '• NIM: ' + escapeHtml(s.nim) : ''}</div>
-            </div>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" onclick="fillStudentAccountForm('${escapeHtml(s.namaMahasiswa)}', '${escapeHtml(s.kelas)}')"
-              class="notion-btn-utility">
-              Edit
-            </button>
-            <button type="button" onclick="handleDeleteStudentAccount('${escapeHtml(s.namaMahasiswa)}')"
-              aria-label="Hapus akun ${escapeHtml(s.namaMahasiswa)}"
-              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
-            </button>
-          </div>
-        </div>
-      `).join('');
+      tbody.innerHTML = filtered.map((s, idx) => {
+        const statusBadge = s.isOnline
+          ? `<span class="notion-pill px-2.5 py-0.5 bg-[#1aae39]/[0.08] text-[#000000] border border-[#1aae39]/30 inline-flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#1aae39] animate-pulse"></span>
+              <span>Online</span>
+              <span class="text-[11px] font-mono text-[#0075de]">(${escapeHtml(s.activeKodeUjian)})</span>
+            </span>`
+          : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] inline-flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#a39e98]"></span>
+              <span>Offline</span>
+            </span>`;
+
+        return `
+          <tr class="hover:bg-[#f6f5f4]/70 transition-colors">
+            <td class="py-3.5 px-4">
+              <input type="checkbox" class="mhs-row-check w-4 h-4 rounded accent-[#0075de]" value="${escapeHtml(s.namaMahasiswa)}" />
+            </td>
+            <td class="py-3.5 px-4 font-semibold text-[#000000]">${escapeHtml(s.namaMahasiswa)}</td>
+            <td class="py-3.5 px-4">
+              <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(s.kelas)}</span>
+            </td>
+            ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(s.nim || '-')}</td>` : ''}
+            <td class="py-3.5 px-4">${statusBadge}</td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
+              <button type="button" onclick="openStudentAccountModal('edit', ${idx})"
+                class="notion-btn-utility inline-flex items-center gap-1.5">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] shrink-0" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /> <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" /></svg> Edit
+              </button>
+              <button type="button" onclick="handleDeleteStudentAccount('${escapeHtml(s.namaMahasiswa)}')"
+                aria-label="Hapus akun ${escapeHtml(s.namaMahasiswa)}"
+                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
     }
 
-    function fillStudentAccountForm(nama, kelas) {
-      document.getElementById('mhs-nama').value = nama;
-      document.getElementById('mhs-kelas').value = kelas;
-      document.getElementById('mhs-password').value = '';
-      document.getElementById('mhs-password').placeholder = 'Kosongkan jika tidak ubah pass';
+    function openStudentAccountModal(mode, filteredIdx) {
+      const form = document.getElementById('form-student-account-modal');
+      form.reset();
+
+      const nimGroup = document.getElementById('mhs-modal-nim-group');
+      if (APP_STATE.adminData.hasNimColumn) {
+        nimGroup.classList.remove('hidden');
+      } else {
+        nimGroup.classList.add('hidden');
+      }
+
+      const passInput = document.getElementById('mhs-password');
+      passInput.type = 'password';
+
+      if (mode === 'edit') {
+        const student = CURRENT_FILTERED_STUDENTS[filteredIdx];
+        if (!student) return;
+
+        document.getElementById('student-modal-title').innerHTML =
+          '<span class="w-2.5 h-2.5 rounded-full bg-[#dd5b00]"></span><span>Edit Akun Mahasiswa</span>';
+        document.getElementById('mhs-original-nama').value = student.namaMahasiswa;
+        document.getElementById('mhs-nama').value = student.namaMahasiswa;
+        document.getElementById('mhs-kelas').value = student.kelas;
+        document.getElementById('mhs-nim').value = student.nim || '';
+        document.getElementById('mhs-pass-label-hint').textContent = '(Opsional — kosongkan jika tidak diubah)';
+        passInput.required = false;
+        passInput.placeholder = 'Kosongkan jika tidak ganti sandi';
+        document.getElementById('btn-submit-student-modal').textContent = 'Simpan Perubahan';
+      } else {
+        document.getElementById('student-modal-title').innerHTML =
+          '<span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span><span>Tambah Akun Mahasiswa</span>';
+        document.getElementById('mhs-original-nama').value = '';
+        document.getElementById('mhs-pass-label-hint').textContent = '* (Wajib diisi)';
+        passInput.required = true;
+        passInput.placeholder = 'Masukkan password akun baru';
+        document.getElementById('btn-submit-student-modal').textContent = 'Tambah Akun';
+      }
+
+      document.getElementById('modal-student-account').classList.remove('hidden');
+    }
+
+    function closeStudentAccountModal() {
+      document.getElementById('modal-student-account').classList.add('hidden');
     }
 
     async function handleSaveStudentAccount(e) {
       e.preventDefault();
       const payload = {
+        originalNamaMahasiswa: document.getElementById('mhs-original-nama').value.trim(),
         namaMahasiswa: document.getElementById('mhs-nama').value.trim(),
         kelas: document.getElementById('mhs-kelas').value.trim(),
+        nim: document.getElementById('mhs-nim').value.trim(),
         password: document.getElementById('mhs-password').value
       };
 
-      showLoader('Menyimpan akun mahasiswa...');
+      showLoader('Menyimpan data akun mahasiswa...');
       try {
         const res = await runServer('saveStudentAccount', APP_STATE.token, payload);
         if (!res.success) {
@@ -3466,10 +3729,7 @@ let CURRENT_FILTERED_RESULTS = [];
           showToast(res.message, 'error');
           return;
         }
-        document.getElementById('mhs-nama').value = '';
-        document.getElementById('mhs-kelas').value = '';
-        document.getElementById('mhs-password').value = '';
-        document.getElementById('mhs-password').placeholder = 'Password';
+        closeStudentAccountModal();
         await loadAdminDashboard(false);
         hideLoader();
         showToast(res.message, 'success');
