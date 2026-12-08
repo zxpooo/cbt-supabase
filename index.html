@@ -2051,6 +2051,10 @@
         };
         localStorage.setItem(getLocalStorageKey(APP_STATE.idSesi), JSON.stringify(payload));
         APP_STATE.isDirty = true;
+        saveLocalExamBackup();
+        if (!navigator.onLine) {
+          updateExamSyncStatus('offline');
+        }
       } catch (e) {}
     }
 
@@ -2075,12 +2079,23 @@
             }
           }
         }
+
+        const localBackup = loadLocalExamBackup(APP_STATE.idSesi);
+        if (localBackup && typeof localBackup === 'object') {
+          if (localBackup.answers && typeof localBackup.answers === 'object') {
+            Object.assign(mergedAnswers, localBackup.answers);
+          }
+          if (Array.isArray(localBackup.doubtful)) {
+            mergedDoubtful = Array.from(new Set([...mergedDoubtful, ...localBackup.doubtful]));
+          }
+        }
       } catch (e) {}
 
       APP_STATE.answers = mergedAnswers;
       APP_STATE.doubtful = mergedDoubtful;
       APP_STATE.currentIndex = savedIndex;
       saveProgressToLocal();
+      updateExamSyncStatus(navigator.onLine ? 'synced' : 'offline');
     }
 
     function clearLocalExamStorage(idSesi) {
@@ -2091,14 +2106,23 @@
       } catch (e) {}
     }
 
-    async function syncProgressToServer() {
-      if (APP_STATE.role !== 'student' || !APP_STATE.token || APP_STATE.isSubmitting || !APP_STATE.isDirty) {
+    async function syncProgressToServer(forceSync = false) {
+      if (APP_STATE.role !== 'student' || !APP_STATE.token || APP_STATE.isSubmitting || (!APP_STATE.isDirty && !forceSync)) {
         return;
       }
+
+      saveLocalExamBackup();
+      if (!navigator.onLine) {
+        updateExamSyncStatus('offline');
+        return;
+      }
+
+      updateExamSyncStatus('syncing');
       try {
         const res = await runServer('syncStudentProgress', APP_STATE.token, APP_STATE.answers, APP_STATE.doubtful);
         if (res && res.success) {
           APP_STATE.isDirty = false;
+          updateExamSyncStatus('synced');
           if (typeof res.sisaDetik === 'number') {
             APP_STATE.serverDeadlineMs = Date.now() + res.sisaDetik * 1000;
           }
@@ -2109,7 +2133,10 @@
         } else if (res && res.timeExpired) {
           executeExamSubmission(true);
         }
-      } catch (e) {}
+      } catch (e) {
+        APP_STATE.isDirty = true;
+        updateExamSyncStatus('offline');
+      }
     }
 
     // =========================================================================
@@ -2561,8 +2588,10 @@ const optionsContainer = document.getElementById('options-container');
         }
 
         clearLocalExamStorage(APP_STATE.idSesi);
+        clearLocalExamBackup(APP_STATE.idSesi);
         APP_STATE.role = null;
         APP_STATE.token = null;
+        updateExamSyncStatus('done');
         renderStudentResultView(res.resultSummary);
       } catch (err) {
         hideLoader();
@@ -2642,6 +2671,7 @@ if (summary.tampilkanPembahasan && Array.isArray(summary.reviewSoal) && summary.
       APP_STATE.answers = {};
       APP_STATE.doubtful = [];
       APP_STATE.isSubmitting = false;
+      updateExamSyncStatus('done');
       document.getElementById('form-login-student').reset();
       document.getElementById('form-login-admin').reset();
       hideLoginAlert();
