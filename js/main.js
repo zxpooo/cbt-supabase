@@ -1,0 +1,270 @@
+import { APP_STATE, UI_STATE } from './state.js';
+import {
+  showLoader,
+  hideLoader,
+  showToast,
+  escapeHtml,
+  sanitizeStimulusHtml,
+  runServer,
+  switchView,
+  togglePasswordVisibility,
+  handleImageLoadError
+} from './api.js';
+import {
+  saveLocalExamBackup,
+  updateExamSyncStatus,
+  syncProgressToServer
+} from './storage.js';
+import {
+  loadPublicExamList,
+  fillExamCode,
+  switchLoginRole,
+  showLoginAlert,
+  hideLoginAlert,
+  triggerInitialSetup,
+  handleStudentLogin,
+  handleAdminLogin,
+  handleAdminLogout,
+  resetToLogin
+} from './auth.js';
+import {
+  startStudentExamSession,
+  startExamCountdownTimer,
+  renderCurrentQuestion,
+  selectAnswerOption,
+  toggleCurrentDoubtful,
+  navigateQuestion,
+  jumpToQuestion,
+  renderNavigationGrid,
+  toggleMobilePanel,
+  closeMobilePanels,
+  handleTabOrWindowViolation,
+  closeViolationModal,
+  openSubmitConfirmationModal,
+  closeSubmitConfirmationModal,
+  executeExamSubmission,
+  renderStudentResultView
+} from './exam-student.js';
+import {
+  refreshAdminData,
+  handleAdminExamSwitch,
+  openNewExamModal,
+  closeNewExamModal,
+  handleCreateNewExam,
+  handleDeleteCurrentExam,
+  loadAdminDashboard,
+  switchAdminTab,
+  populateAdminConfigForm,
+  handleSaveConfig,
+  handleChangeAdminPassword,
+  downloadExcelTemplate,
+  handleExcelImport,
+  toggleSelectAll,
+  getCheckedValues,
+  confirmDestructiveAction
+} from './admin-core.js';
+import {
+  resetQuestionForm,
+  onQuestionTypeChange,
+  getSelectedKunciArray,
+  insertSampleTableToStimulus,
+  updateLivePreview,
+  editQuestionInForm,
+  handleSaveQuestion,
+  handleDeleteQuestion,
+  handleBatchDeleteQuestions,
+  renderAdminQuestionsTable
+} from './admin-questions.js';
+import {
+  populateResultsClassFilter,
+  getFilteredSortedResults,
+  renderResultsTable,
+  openStudentResultDetailModal,
+  closeStudentResultDetailModal,
+  filterStudentResultDetailItems,
+  renderStudentResultDetailBody,
+  exportResultsToCsv,
+  handleBatchDeleteResults,
+  renderItemAnalysisTable
+} from './admin-results.js';
+import {
+  populateStudentsClassFilter,
+  renderAdminStudentsTable,
+  openStudentAccountModal,
+  closeStudentAccountModal,
+  handleSaveStudentAccount,
+  handleResetStudentSession,
+  handleForceSubmitStudentSession,
+  handleDeleteStudentAccount,
+  handleBatchDeleteStudents
+} from './admin-students.js';
+
+// =========================================================================
+// EKSPOS FUNGSI & STATE KE GLOBAL WINDOW (KOMPATIBILITAS INLINE HANDLER)
+// =========================================================================
+Object.assign(window, {
+  APP_STATE,
+  UI_STATE,
+  // api.js
+  showLoader,
+  hideLoader,
+  showToast,
+  escapeHtml,
+  sanitizeStimulusHtml,
+  runServer,
+  switchView,
+  togglePasswordVisibility,
+  handleImageLoadError,
+  // storage.js
+  saveLocalExamBackup,
+  updateExamSyncStatus,
+  syncProgressToServer,
+  // auth.js
+  loadPublicExamList,
+  fillExamCode,
+  switchLoginRole,
+  showLoginAlert,
+  hideLoginAlert,
+  triggerInitialSetup,
+  handleStudentLogin,
+  handleAdminLogin,
+  handleAdminLogout,
+  resetToLogin,
+  // exam-student.js
+  startStudentExamSession,
+  startExamCountdownTimer,
+  renderCurrentQuestion,
+  selectAnswerOption,
+  toggleCurrentDoubtful,
+  navigateQuestion,
+  jumpToQuestion,
+  renderNavigationGrid,
+  toggleMobilePanel,
+  closeMobilePanels,
+  handleTabOrWindowViolation,
+  closeViolationModal,
+  openSubmitConfirmationModal,
+  closeSubmitConfirmationModal,
+  executeExamSubmission,
+  renderStudentResultView,
+  // admin-core.js
+  refreshAdminData,
+  handleAdminExamSwitch,
+  openNewExamModal,
+  closeNewExamModal,
+  handleCreateNewExam,
+  handleDeleteCurrentExam,
+  loadAdminDashboard,
+  switchAdminTab,
+  populateAdminConfigForm,
+  handleSaveConfig,
+  handleChangeAdminPassword,
+  downloadExcelTemplate,
+  handleExcelImport,
+  toggleSelectAll,
+  getCheckedValues,
+  confirmDestructiveAction,
+  // admin-questions.js
+  resetQuestionForm,
+  onQuestionTypeChange,
+  getSelectedKunciArray,
+  insertSampleTableToStimulus,
+  updateLivePreview,
+  editQuestionInForm,
+  handleSaveQuestion,
+  handleDeleteQuestion,
+  handleBatchDeleteQuestions,
+  renderAdminQuestionsTable,
+  // admin-results.js
+  populateResultsClassFilter,
+  getFilteredSortedResults,
+  renderResultsTable,
+  openStudentResultDetailModal,
+  closeStudentResultDetailModal,
+  filterStudentResultDetailItems,
+  renderStudentResultDetailBody,
+  exportResultsToCsv,
+  handleBatchDeleteResults,
+  renderItemAnalysisTable,
+  // admin-students.js
+  populateStudentsClassFilter,
+  renderAdminStudentsTable,
+  openStudentAccountModal,
+  closeStudentAccountModal,
+  handleSaveStudentAccount,
+  handleResetStudentSession,
+  handleForceSubmitStudentSession,
+  handleDeleteStudentAccount,
+  handleBatchDeleteStudents
+});
+
+// =========================================================================
+// GLOBAL EVENT LISTENERS (JARINGAN, ANTI-KECURANGAN & INISIALISASI)
+// =========================================================================
+window.addEventListener('online', () => {
+  if (APP_STATE.role === 'student' && APP_STATE.idSesi) {
+    showToast('Koneksi internet kembali pulih. Menyinkronkan jawaban...', 'success');
+    updateExamSyncStatus('syncing');
+    syncProgressToServer(true);
+  }
+});
+
+window.addEventListener('offline', () => {
+  if (APP_STATE.role === 'student' && APP_STATE.idSesi) {
+    saveLocalExamBackup();
+    updateExamSyncStatus('offline');
+    showToast('Koneksi terputus. Jawaban Anda tetap disimpan aman di perangkat.', 'warning');
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    handleTabOrWindowViolation('Tab browser disembunyikan / berpindah tab');
+  }
+});
+
+window.addEventListener('blur', () => {
+  handleTabOrWindowViolation('Jendela browser kehilangan fokus');
+});
+
+document.addEventListener('contextmenu', e => {
+  if (APP_STATE.role === 'student' && !document.getElementById('view-exam').classList.contains('hidden')) {
+    e.preventDefault();
+  }
+});
+
+['copy', 'cut', 'paste'].forEach(evtName => {
+  document.addEventListener(evtName, e => {
+    if (APP_STATE.role === 'student' && !document.getElementById('view-exam').classList.contains('hidden')) {
+      e.preventDefault();
+      showToast('Fitur salin/tempel dinonaktifkan selama ujian.', 'warning');
+    }
+  });
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.getElementById('modal-result-detail').classList.contains('hidden')) {
+    closeStudentResultDetailModal();
+  }
+
+  if (APP_STATE.role !== 'student' || document.getElementById('view-exam').classList.contains('hidden')) {
+    return;
+  }
+  const key = e.key.toUpperCase();
+  if (
+    e.key === 'F12' ||
+    (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(key)) ||
+    (e.ctrlKey && ['U', 'S', 'P', 'C', 'V', 'X'].includes(key))
+  ) {
+    e.preventDefault();
+    showToast('Pintasan keyboard tersebut dibatasi selama ujian berlangsung.', 'warning');
+  }
+});
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => {
+    loadPublicExamList();
+  });
+} else {
+  loadPublicExamList();
+}

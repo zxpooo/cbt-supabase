@@ -1,0 +1,204 @@
+import { APP_STATE } from './state.js';
+import { showLoader, hideLoader, showToast, escapeHtml, runServer, switchView } from './api.js';
+import { restoreExamProgress, clearLocalExamStorage, updateExamSyncStatus } from './storage.js';
+import { startStudentExamSession, renderStudentResultView } from './exam-student.js';
+import { loadAdminDashboard, switchAdminTab } from './admin-core.js';
+
+// =========================================================================
+// LOGIN, LOGOUT & INISIALISASI DATABASE
+// =========================================================================
+export async function loadPublicExamList() {
+  try {
+    const res = await runServer('getActiveExamsPublic');
+    const container = document.getElementById('public-exams-chips');
+    if (!res || !res.success || !Array.isArray(res.exams)) return;
+    const activeExams = res.exams.filter(ex => ex.statusUjian === 'AKTIF');
+    if (activeExams.length === 0) {
+      container.classList.add('hidden');
+      return;
+    }
+    container.classList.remove('hidden');
+    container.innerHTML = activeExams.map(ex => `
+      <button type="button" onclick="fillExamCode('${escapeHtml(ex.kodeUjian)}')"
+        class="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] text-[13px] font-medium transition-colors inline-flex items-center gap-1.5">
+        <span class="font-mono font-semibold text-[#0075de]">${escapeHtml(ex.kodeUjian)}</span>
+        <span class="text-[#a39e98]">•</span>
+        <span>${escapeHtml(ex.namaMapel)}</span>
+      </button>
+    `).join('');
+  } catch (e) {}
+}
+
+export function fillExamCode(kode) {
+  document.getElementById('input-student-exam-code').value = kode;
+}
+
+export function switchLoginRole(role) {
+  const tabStudent = document.getElementById('tab-role-student');
+  const tabAdmin = document.getElementById('tab-role-admin');
+  const formStudent = document.getElementById('form-login-student');
+  const formAdmin = document.getElementById('form-login-admin');
+  hideLoginAlert();
+
+  if (role === 'student') {
+    tabStudent.className = 'min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
+    tabAdmin.className = 'min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
+    formStudent.classList.remove('hidden');
+    formAdmin.classList.add('hidden');
+  } else {
+    tabAdmin.className = 'min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
+    tabStudent.className = 'min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
+    formAdmin.classList.remove('hidden');
+    formStudent.classList.add('hidden');
+  }
+}
+
+export function showLoginAlert(message, isError) {
+  const box = document.getElementById('login-alert');
+  box.className = isError
+    ? 'mb-4 p-3 rounded-[8px] text-[14px] border bg-[#f6f5f4] border-[#dd5b00]/40 text-[#793400]'
+    : 'mb-4 p-3 rounded-[8px] text-[14px] border bg-[#f6f5f4] border-[#1aae39]/40 text-[#000000]';
+  box.textContent = message;
+  box.classList.remove('hidden');
+}
+
+export function hideLoginAlert() {
+  document.getElementById('login-alert').classList.add('hidden');
+}
+
+export async function triggerInitialSetup() {
+  showLoader('Memeriksa koneksi & konfigurasi database Supabase...');
+  try {
+    const res = await runServer('setupDatabase');
+    hideLoader();
+    if (res && res.success) {
+      showLoginAlert(res.message, false);
+      showToast(res.message, 'success');
+      loadPublicExamList();
+    } else {
+      showLoginAlert((res && res.message) || 'Gagal menghubungkan database.', true);
+    }
+  } catch (err) {
+    hideLoader();
+    showLoginAlert('Gagal setup database: ' + err.message, true);
+  }
+}
+
+export async function handleStudentLogin(e) {
+  e.preventDefault();
+  hideLoginAlert();
+  const nama = document.getElementById('input-student-name').value.trim();
+  const pass = document.getElementById('input-student-pass').value;
+  const kodeUjian = document.getElementById('input-student-exam-code').value.trim().toUpperCase();
+
+  showLoader('Memverifikasi akun dan kode mata kuliah...');
+  try {
+    const res = await runServer('verifyStudentLogin', nama, pass, kodeUjian);
+    if (!res.success) {
+      hideLoader();
+      showLoginAlert(res.message, true);
+      return;
+    }
+
+    APP_STATE.role = 'student';
+    APP_STATE.student = res.student;
+    APP_STATE.examInfo = res.examInfo;
+
+    if (res.alreadySubmitted) {
+      hideLoader();
+      clearLocalExamStorage(res.idSesi);
+      renderStudentResultView(res.resultSummary);
+      return;
+    }
+
+    APP_STATE.token = res.token;
+    APP_STATE.idSesi = res.idSesi;
+    APP_STATE.violationCount = res.examInfo.pelanggaranTab || 0;
+
+    // Ambil soal khusus mata kuliah tersebut dari server (tanpa kunci jawaban)
+    const qRes = await runServer('getQuestionsForStudent', APP_STATE.token);
+    hideLoader();
+
+    if (!qRes.success) {
+      showLoginAlert(qRes.message || 'Gagal memuat soal ujian.', true);
+      return;
+    }
+
+    if (qRes.timeExpired) {
+      clearLocalExamStorage(APP_STATE.idSesi);
+      renderStudentResultView(qRes.resultSummary);
+      return;
+    }
+
+    APP_STATE.questions = qRes.questions || [];
+    if (APP_STATE.questions.length === 0) {
+      showLoginAlert('Belum ada soal tersedia pada mata kuliah ini. Hubungi pengawas.', true);
+      return;
+    }
+
+    restoreExamProgress(qRes.savedProgress);
+
+    APP_STATE.serverDeadlineMs = Date.now() + (qRes.sisaDetik * 1000);
+    APP_STATE.violationCount = qRes.pelanggaranTab || 0;
+
+    startStudentExamSession();
+    showToast(res.message, 'success');
+  } catch (err) {
+    hideLoader();
+    showLoginAlert('Kesalahan jaringan: ' + err.message, true);
+  }
+}
+
+export async function handleAdminLogin(e) {
+  e.preventDefault();
+  hideLoginAlert();
+  const pass = document.getElementById('input-admin-pass').value;
+
+  showLoader('Memverifikasi kredensial Administrator...');
+  try {
+    const res = await runServer('verifyAdminLogin', pass);
+    if (!res.success) {
+      hideLoader();
+      showLoginAlert(res.message, true);
+      return;
+    }
+
+    APP_STATE.role = 'admin';
+    APP_STATE.token = res.token;
+    await loadAdminDashboard(true);
+    hideLoader();
+    switchView('view-admin');
+    switchAdminTab('questions');
+    showToast('Selamat datang di Dashboard Administrator.', 'success');
+  } catch (err) {
+    hideLoader();
+    showLoginAlert('Gagal login admin: ' + err.message, true);
+  }
+}
+
+export async function handleAdminLogout() {
+  try {
+    if (APP_STATE.token) {
+      await runServer('logoutSession', APP_STATE.token);
+    }
+  } catch (e) {}
+  resetToLogin();
+  showToast('Anda telah keluar dari sesi Admin.', 'info');
+}
+
+export function resetToLogin() {
+  APP_STATE.role = null;
+  APP_STATE.token = null;
+  APP_STATE.idSesi = null;
+  APP_STATE.student = null;
+  APP_STATE.questions = [];
+  APP_STATE.answers = {};
+  APP_STATE.doubtful = [];
+  APP_STATE.isSubmitting = false;
+  updateExamSyncStatus('done');
+  document.getElementById('form-login-student').reset();
+  document.getElementById('form-login-admin').reset();
+  hideLoginAlert();
+  switchView('view-login');
+  loadPublicExamList();
+}
