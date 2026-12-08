@@ -49,7 +49,40 @@ function verifyAdminToken(token) {
     return false;
   }
 }
+// =====================================================================
+// UTILITAS KEAMANAN PASSWORD & SANITASI KUERI
+// =====================================================================
+function escapeIlike(str) {
+  return String(str || '').replace(/[\\%_]/g, '\\$&');
+}
 
+function hashPassword(plainPassword) {
+  const raw = String(plainPassword || '');
+  if (!raw) return '';
+  if (raw.startsWith('scrypt$')) return raw;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedKey = crypto.scryptSync(raw, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derivedKey}`;
+}
+
+function verifyPassword(plainPassword, storedPassword) {
+  const input = String(plainPassword || '');
+  const stored = String(storedPassword || '');
+  if (!input || !stored) return false;
+
+  if (stored.startsWith('scrypt$')) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, keyHex] = parts;
+    const inputKeyBuf = crypto.scryptSync(input, salt, 64);
+    const storedKeyBuf = Buffer.from(keyHex, 'hex');
+    if (inputKeyBuf.length !== storedKeyBuf.length) return false;
+    return crypto.timingSafeEqual(inputKeyBuf, storedKeyBuf);
+  }
+
+  // Kompatibilitas mundur untuk akun teks biasa sebelum migrasi otomatis
+  return input === stored;
+}
 function generateRandomId(prefix) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
@@ -219,6 +252,12 @@ module.exports = async function handler(req, res) {
       case 'deleteStudentsBatch':
         result = await deleteStudentsBatch(supabase, args[0], args[1], args[2]);
         break;
+      case 'resetStudentSession':
+        result = await resetStudentSession(supabase, args[0], args[1]);
+        break;
+      case 'forceSubmitStudentSession':
+        result = await forceSubmitStudentSession(supabase, args[0], args[1]);
+        break;
 
       // --- MANAJEMEN REKAP HASIL (PER MATA KULIAH) ---
       case 'deleteExamResultsBatch':
@@ -343,11 +382,11 @@ async function verifyStudentLogin(supabase, namaInput, passwordInput, kodeUjianI
 
   const examInfo = mapExamRow(examRow);
 
-  // 2. Verifikasi akun mahasiswa di master_mahasiswa
+// 2. Verifikasi akun mahasiswa di master_mahasiswa (dengan auto-migrasi hash)
   const { data: mhsRows, error: mhsErr } = await supabase
     .from('master_mahasiswa')
     .select('*')
-    .ilike('nama_mahasiswa', namaClean);
+    .ilike('nama_mahasiswa', escapeIlike(namaClean));
 
   if (mhsErr) {
     return { success: false, message: 'Gagal memeriksa data peserta: ' + mhsErr.message };
@@ -357,15 +396,20 @@ async function verifyStudentLogin(supabase, namaInput, passwordInput, kodeUjianI
     r => String(r.nama_mahasiswa || '').trim().toLowerCase() === namaClean.toLowerCase()
   );
 
-  if (!studentRow || String(studentRow.password || '') !== passClean) {
+  if (!studentRow || !verifyPassword(passClean, studentRow.password)) {
     return { success: false, message: 'Nama mahasiswa atau password tidak sesuai.' };
   }
 
-  const student = {
-    nama: studentRow.nama_mahasiswa,
-    kelas: studentRow.kelas || '-',
-    nim: studentRow.nim || ''
-  };
+  // Migrasi otomatis password teks biasa ke format scrypt saat login berhasil
+  if (!String(studentRow.password || '').startsWith('scrypt$')) {
+    const hashed = hashPassword(passClean);
+    const updateQuery = supabase.from('master_mahasiswa').update({ password: hashed });
+    if (studentRow.id !== undefined && studentRow.id !== null) {
+      await updateQuery.eq('id', studentRow.id);
+    } else {
+      await updateQuery.eq('nama_mahasiswa', studentRow.nama_mahasiswa);
+    }
+  }
 
   // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI (id_ujian)
   const { data: existingResults } = await supabase
@@ -610,7 +654,7 @@ async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit)
   return { success: true, resultSummary: summary };
 }
 
-async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswersObj, isAutoSubmit) {
+async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswersObj, isAutoSubmit, customStatus) {
   // Cek idempoten: jika sudah pernah dikumpulkan, kembalikan hasil yang sudah ada
   const { data: existingResults } = await supabase
     .from('hasil_ujian')
@@ -690,7 +734,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
 
   const nilaiAkhir = skorMaksimal > 0 ? Math.round((skorDiperoleh / skorMaksimal) * 100 * 100) / 100 : 0;
   const pelanggaranTab = Number(session.pelanggaran_tab) || 0;
-  const statusPengumpulan = isAutoSubmit ? 'Otomatis (Waktu Habis)' : 'Dikumpulkan Peserta';
+  const statusPengumpulan = customStatus || (isAutoSubmit ? 'Otomatis (Waktu Habis)' : 'Dikumpulkan Peserta');
   const nowIso = new Date().toISOString();
 
   await supabase
@@ -894,7 +938,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
 
   const { data: runningSessions } = await supabase
     .from('log_sesi_ujian')
-    .select('id_ujian, nama_mahasiswa, waktu_mulai, durasi_menit, status')
+    .select('*')
     .eq('status', 'BERLANGSUNG');
 
   const examMap = {};
@@ -914,6 +958,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       const keyName = String(sess.nama_mahasiswa || '').trim().toLowerCase();
       if (keyName && !activeStudentSessionMap[keyName]) {
         activeStudentSessionMap[keyName] = {
+          idSesi: sess.id_sesi || sess.id || '',
           idUjian: sess.id_ujian,
           kodeUjian: examObj ? examObj.kodeUjian : (sess.id_ujian || 'UJIAN'),
           namaMapel: examObj ? examObj.namaMapel : 'Ujian Aktif'
@@ -933,6 +978,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       kelas: s.kelas || '-',
       nim: s.nim || '',
       isOnline: Boolean(activeSess),
+      activeIdSesi: activeSess ? activeSess.idSesi : '',
       activeKodeUjian: activeSess ? activeSess.kodeUjian : '',
       activeNamaMapel: activeSess ? activeSess.namaMapel : ''
     };
@@ -1246,7 +1292,6 @@ async function saveStudentAccount(supabase, token, payload) {
     return { success: false, message: 'Nama lengkap dan kelas mahasiswa wajib diisi.' };
   }
 
-  // Cek apakah tabel master_mahasiswa memiliki kolom nim
   const { data: sampleRows } = await supabase.from('master_mahasiswa').select('*').limit(1);
   const tableHasNim = Array.isArray(sampleRows) && sampleRows.length > 0 &&
     Object.prototype.hasOwnProperty.call(sampleRows[0], 'nim');
@@ -1255,16 +1300,15 @@ async function saveStudentAccount(supabase, token, payload) {
   const { data: existing } = await supabase
     .from('master_mahasiswa')
     .select('*')
-    .ilike('nama_mahasiswa', lookupName)
+    .ilike('nama_mahasiswa', escapeIlike(lookupName))
     .limit(1);
 
   if (existing && existing.length > 0) {
-    // Jika nama diubah, pastikan nama baru belum dipakai akun lain
     if (originalNama && originalNama.toLowerCase() !== nama.toLowerCase()) {
       const { data: dupCheck } = await supabase
         .from('master_mahasiswa')
         .select('nama_mahasiswa')
-        .ilike('nama_mahasiswa', nama)
+        .ilike('nama_mahasiswa', escapeIlike(nama))
         .limit(1);
       if (dupCheck && dupCheck.length > 0) {
         return { success: false, message: `Nama mahasiswa "${nama}" sudah terdaftar.` };
@@ -1279,7 +1323,7 @@ async function saveStudentAccount(supabase, token, payload) {
       updateObj.nim = nim;
     }
     if (password.trim()) {
-      updateObj.password = password;
+      updateObj.password = hashPassword(password.trim());
     }
 
     const { error } = await supabase
@@ -1298,7 +1342,7 @@ async function saveStudentAccount(supabase, token, payload) {
   const insertObj = {
     nama_mahasiswa: nama,
     kelas,
-    password
+    password: hashPassword(password.trim())
   };
   if (tableHasNim && nim) {
     insertObj.nim = nim;
@@ -1370,7 +1414,7 @@ async function importStudentsBatch(supabase, token, rows) {
   const toInsert = [];
   const toUpdate = [];
 
-  dedupedRows.forEach(item => {
+dedupedRows.forEach(item => {
     const existingRow = existingMap.get(item.nama_mahasiswa.toLowerCase());
     if (existingRow) {
       const updatePayload = {
@@ -1381,14 +1425,14 @@ async function importStudentsBatch(supabase, token, rows) {
         updatePayload.nim = item.nim;
       }
       if (item.rawPassword) {
-        updatePayload.password = item.rawPassword;
+        updatePayload.password = hashPassword(item.rawPassword);
       }
       toUpdate.push({ existingRow, payload: updatePayload });
     } else {
       const insertPayload = {
         nama_mahasiswa: item.nama_mahasiswa,
         kelas: item.kelas,
-        password: item.rawPassword || 'mhs123'
+        password: hashPassword(item.rawPassword || 'mhs123')
       };
       if (tableHasNim) {
         insertPayload.nim = item.nim;
@@ -1396,7 +1440,7 @@ async function importStudentsBatch(supabase, token, rows) {
       toInsert.push(insertPayload);
     }
   });
-
+  
   if (toInsert.length > 0) {
     const { error: insertErr } = await supabase
       .from('master_mahasiswa')
@@ -1450,7 +1494,91 @@ async function deleteStudentsBatch(supabase, token, selectedNames, deleteAll) {
   if (error) return { success: false, message: error.message };
   return { success: true, message: `${selectedNames.length} akun mahasiswa terpilih berhasil dihapus.` };
 }
+async function resetStudentSession(supabase, token, idSesi) {
+  requireAdmin(token);
+  const cleanId = String(idSesi || '').trim();
+  if (!cleanId) {
+    return { success: false, message: 'ID sesi ujian tidak valid.' };
+  }
 
+  const { data: sessions, error: fetchErr } = await supabase
+    .from('log_sesi_ujian')
+    .select('*')
+    .eq('id_sesi', cleanId)
+    .limit(1);
+
+  if (fetchErr || !sessions || sessions.length === 0) {
+    return { success: false, message: 'Sesi ujian aktif tidak ditemukan atau sudah berakhir.' };
+  }
+
+  const sess = sessions[0];
+  if (sess.status === 'SELESAI') {
+    return { success: false, message: 'Sesi ini sudah selesai dan dikumpulkan.' };
+  }
+
+  const { error: delErr } = await supabase
+    .from('log_sesi_ujian')
+    .delete()
+    .eq('id_sesi', cleanId);
+
+  if (delErr) {
+    return { success: false, message: 'Gagal mereset sesi: ' + delErr.message };
+  }
+
+  return {
+    success: true,
+    message: `Sesi aktif milik "${sess.nama_mahasiswa}" berhasil direset. Peserta dapat login ulang untuk memulai sesi baru.`
+  };
+}
+
+async function forceSubmitStudentSession(supabase, token, idSesi) {
+  requireAdmin(token);
+  const cleanId = String(idSesi || '').trim();
+  if (!cleanId) {
+    return { success: false, message: 'ID sesi ujian tidak valid.' };
+  }
+
+  const { data: sessions, error: fetchErr } = await supabase
+    .from('log_sesi_ujian')
+    .select('*')
+    .eq('id_sesi', cleanId)
+    .limit(1);
+
+  if (fetchErr || !sessions || sessions.length === 0) {
+    return { success: false, message: 'Sesi ujian tidak ditemukan.' };
+  }
+
+  const sess = sessions[0];
+  const { data: exams } = await supabase
+    .from('daftar_ujian')
+    .select('*')
+    .eq('id_ujian', sess.id_ujian)
+    .limit(1);
+
+  const examInfo = exams && exams.length > 0
+    ? mapExamRow(exams[0])
+    : {
+        idUjian: sess.id_ujian,
+        kodeUjian: sess.id_ujian || 'UJIAN',
+        namaMapel: 'Mata Kuliah',
+        durasiMenit: Number(sess.durasi_menit) || 60,
+        tampilkanPembahasan: 'TIDAK'
+      };
+
+  const summary = await finalizeSessionSubmission(
+    supabase,
+    sess,
+    examInfo,
+    {},
+    true,
+    'Dihentikan Pengawas (Force Submit)'
+  );
+
+  return {
+    success: true,
+    message: `Ujian "${sess.nama_mahasiswa}" berhasil dihentikan paksa dengan nilai akhir ${summary.nilaiAkhir}.`
+  };
+}
 // =========================================================================
 // 7. PENGHAPUSAN REKAP HASIL (TERISOLASI PER id_ujian)
 // =========================================================================
