@@ -411,6 +411,13 @@ async function verifyStudentLogin(supabase, namaInput, passwordInput, kodeUjianI
     }
   }
 
+  const student = {
+    nama: studentRow.nama_mahasiswa,
+    namaMahasiswa: studentRow.nama_mahasiswa,
+    kelas: studentRow.kelas || '-',
+    nim: studentRow.nim || ''
+  };
+
   // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI (id_ujian)
   const { data: existingResults } = await supabase
     .from('hasil_ujian')
