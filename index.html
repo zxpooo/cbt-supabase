@@ -1697,7 +1697,90 @@
         analysis: null
       }
     };
+    // =====================================================================
+    // CADANGAN JAWABAN LOKAL (OFFLINE RESILIENCE VIA LOCALSTORAGE)
+    // =====================================================================
+    function getExamBackupKey(idSesi) {
+      const sid = idSesi || APP_STATE.idSesi;
+      return sid ? `cbt_exam_backup_${sid}` : null;
+    }
 
+    function saveLocalExamBackup() {
+      const key = getExamBackupKey();
+      if (!key) return;
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          idSesi: APP_STATE.idSesi,
+          answers: APP_STATE.answers || {},
+          doubtful: Array.isArray(APP_STATE.doubtful) ? APP_STATE.doubtful : [],
+          updatedAt: Date.now()
+        }));
+      } catch (e) {}
+    }
+
+    function loadLocalExamBackup(idSesi) {
+      const key = getExamBackupKey(idSesi);
+      if (!key) return null;
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function clearLocalExamBackup(idSesi) {
+      const key = getExamBackupKey(idSesi);
+      if (!key) return;
+      try {
+        localStorage.removeItem(key);
+      } catch (e) {}
+    }
+
+    function updateExamSyncStatus(status) {
+      if (APP_STATE.role !== 'student' || !APP_STATE.idSesi) {
+        const existingPill = document.getElementById('exam-floating-sync-pill');
+        if (existingPill) existingPill.remove();
+        return;
+      }
+
+      let pill = document.getElementById('exam-floating-sync-pill');
+      if (!pill) {
+        pill = document.createElement('div');
+        pill.id = 'exam-floating-sync-pill';
+        pill.className = 'fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-full text-[12px] font-medium border shadow-xs flex items-center gap-2 transition-colors';
+        document.body.appendChild(pill);
+      }
+
+      if (status === 'offline') {
+        pill.className = 'fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#fff8f3] text-[#793400] border border-[#dd5b00]/40 shadow-xs flex items-center gap-2';
+        pill.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#dd5b00] animate-pulse"></span><span>Offline — Jawaban tersimpan di perangkat</span>';
+      } else if (status === 'syncing') {
+        pill.className = 'fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6] shadow-xs flex items-center gap-2';
+        pill.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#0075de] animate-ping"></span><span>Menyinkronkan jawaban...</span>';
+      } else {
+        pill.className = 'fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-full text-[12px] font-medium bg-white text-[#615d59] border border-[#e6e6e6] shadow-xs flex items-center gap-2';
+        pill.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#1aae39]"></span><span>Tersinkron ke server</span>';
+      }
+    }
+
+    window.addEventListener('online', () => {
+      if (APP_STATE.role === 'student' && APP_STATE.idSesi) {
+        showToast('Koneksi internet kembali pulih. Menyinkronkan jawaban...', 'success');
+        updateExamSyncStatus('syncing');
+        if (typeof syncProgressToServer === 'function') {
+          syncProgressToServer(true);
+        }
+      }
+    });
+
+    window.addEventListener('offline', () => {
+      if (APP_STATE.role === 'student' && APP_STATE.idSesi) {
+        saveLocalExamBackup();
+        updateExamSyncStatus('offline');
+        showToast('Koneksi terputus. Jawaban Anda tetap disimpan aman di perangkat.', 'warning');
+      }
+    });
     // =========================================================================
     // UTILITAS UI, SANITASI & KOMUNIKASI SERVER (VERCEL API -> SUPABASE)
     // =========================================================================
@@ -3581,7 +3664,23 @@ let CURRENT_FILTERED_STUDENTS = [];
               <span class="w-2 h-2 rounded-full bg-[#a39e98]"></span>
               <span>Offline</span>
             </span>`;
-
+        const sessionControls = (s.isOnline && s.activeIdSesi)
+          ? `
+            <button type="button" onclick="handleResetStudentSession(${idx})"
+              title="Reset sesi aktif agar peserta dapat login dan memulai ulang"
+              class="notion-btn-utility inline-flex items-center justify-center gap-1 text-[#0075de] hover:bg-[#0075de]/10">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Reset Sesi</span>
+            </button>
+            <button type="button" onclick="handleForceSubmitStudentSession(${idx})"
+              title="Hentikan paksa ujian dan hitung nilai dari jawaban terakhir"
+              class="notion-btn-utility inline-flex items-center justify-center gap-1 text-[#793400] hover:bg-[#dd5b00]/10">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6"/></svg>
+              <span>Paksa Selesai</span>
+            </button>
+          `
+          : '';
+        
         return `
           <tr class="hover:bg-[#f6f5f4]/70 transition-colors">
             <td class="py-3.5 px-4">
@@ -3595,6 +3694,7 @@ let CURRENT_FILTERED_STUDENTS = [];
             <td class="py-3.5 px-4">${statusBadge}</td>
             <td class="py-3.5 px-4 text-right whitespace-nowrap">
               <div class="inline-flex items-center justify-end gap-1.5">
+                ${sessionControls}
                 <button type="button" onclick="openStudentAccountModal('edit', ${idx})"
                   class="notion-btn-utility inline-flex items-center justify-center gap-1.5">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] shrink-0" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /> <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" /></svg>
@@ -3684,7 +3784,60 @@ let CURRENT_FILTERED_STUDENTS = [];
         showToast('Gagal menyimpan akun mahasiswa: ' + err.message, 'error');
       }
     }
+    async function handleResetStudentSession(filteredIdx) {
+      const student = CURRENT_FILTERED_STUDENTS[filteredIdx];
+      if (!student || !student.activeIdSesi) return;
 
+      const confirmed = confirm(
+        `Reset sesi ujian aktif milik "${student.namaMahasiswa}" (${student.activeKodeUjian})?\n\n` +
+        `Sesi yang sedang berjalan akan dihapus sehingga peserta dapat login kembali dari awal.`
+      );
+      if (!confirmed) return;
+
+      showLoader('Mereset sesi ujian peserta...');
+      try {
+        const res = await runServer('resetStudentSession', APP_STATE.token, student.activeIdSesi);
+        if (!res.success) {
+          hideLoader();
+          showToast(res.message, 'error');
+          return;
+        }
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message, 'success');
+      } catch (err) {
+        hideLoader();
+        showToast('Gagal mereset sesi: ' + err.message, 'error');
+      }
+    }
+
+    async function handleForceSubmitStudentSession(filteredIdx) {
+      const student = CURRENT_FILTERED_STUDENTS[filteredIdx];
+      if (!student || !student.activeIdSesi) return;
+
+      const confirmed = confirm(
+        `Hentikan paksa ujian milik "${student.namaMahasiswa}" (${student.activeKodeUjian}) sekarang?\n\n` +
+        `Sistem akan langsung menghitung nilai berdasarkan jawaban terakhir yang tersimpan.`
+      );
+      if (!confirmed) return;
+
+      showLoader('Menghentikan paksa & menghitung nilai...');
+      try {
+        const res = await runServer('forceSubmitStudentSession', APP_STATE.token, student.activeIdSesi);
+        if (!res.success) {
+          hideLoader();
+          showToast(res.message, 'error');
+          return;
+        }
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message, 'success');
+      } catch (err) {
+        hideLoader();
+        showToast('Gagal menghentikan sesi: ' + err.message, 'error');
+      }
+    }
+    
     async function handleDeleteStudentAccount(namaMahasiswa) {
       if (!confirm(`Hapus akun mahasiswa "${namaMahasiswa}"?`)) return;
       showLoader('Menghapus akun mahasiswa...');
