@@ -7,6 +7,19 @@ import { populateResultsClassFilter, renderResultsTable, renderItemAnalysisTable
 // =========================================================================
 // DASHBOARD ADMIN: PENGENDALI UTAMA, MULTI-MATA KULIAH & KONFIGURASI
 // =========================================================================
+function toLocalDatetimeInput(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  const offsetMs = d.getTimezoneOffset() * 60 * 1000;
+  return new Date(d.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function toIsoFromLocalInput(inputVal) {
+  if (!inputVal || !String(inputVal).trim()) return '';
+  const d = new Date(inputVal);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+}
 export async function refreshAdminData() {
   showLoader('Memuat ulang data terbaru dari database...');
   try {
@@ -52,6 +65,8 @@ export async function handleCreateNewExam(e) {
     jenisUjian: document.getElementById('new-exam-jenis').value.trim(),
     namaKelas: document.getElementById('new-exam-kelas').value.trim(),
     namaUniversitas: document.getElementById('new-exam-univ').value.trim(),
+    waktuBuka: toIsoFromLocalInput(document.getElementById('new-exam-waktu-buka').value),
+    waktuTutup: toIsoFromLocalInput(document.getElementById('new-exam-waktu-tutup').value),
     statusUjian: 'AKTIF',
     tampilkanPembahasan: 'TIDAK'
   };
@@ -130,13 +145,14 @@ export async function loadAdminDashboard(resetFormAfter) {
       [${escapeHtml(ex.kodeUjian)}] ${escapeHtml(ex.namaMapel)} — ${escapeHtml(ex.jenisUjian)} (${escapeHtml(ex.statusUjian)})
     </option>
   `).join('');
-
-  const statusBadge = document.getElementById('admin-exam-status-badge');
-  const isAktif = res.config.statusUjian === 'AKTIF';
-  statusBadge.innerHTML = isAktif
-    ? '<span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF'
-    : '<span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> DITUTUP';
-
+const statusBadge = document.getElementById('admin-exam-status-badge');
+  if (res.config.statusUjian === 'AKTIF') {
+    statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF';
+  } else if (res.config.statusUjian === 'BELUM_DIBUKA') {
+    statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> TERJADWAL (BELUM DIBUKA)';
+  } else {
+    statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> DITUTUP';
+  }
   document.getElementById('admin-header-subtitle').textContent =
     `[${res.config.kodeUjian}] ${res.config.jenisUjian} • ${res.config.namaMapel}`;
   document.getElementById('admin-questions-mapel-label').textContent =
@@ -178,8 +194,10 @@ export function populateAdminConfigForm() {
   document.getElementById('cfg-nama-kelas').value = cfg.namaKelas || '';
   document.getElementById('cfg-durasi').value = cfg.durasiMenit || 60;
   document.getElementById('cfg-kode-sesi').value = cfg.kodeUjian || cfg.kodeSesi || 'MK-01';
-  document.getElementById('cfg-status-ujian').value = cfg.statusUjian || 'AKTIF';
+  document.getElementById('cfg-status-ujian').value = cfg.statusManual || (cfg.statusUjian === 'DITUTUP' ? 'DITUTUP' : 'AKTIF');
   document.getElementById('cfg-tampilkan-pembahasan').value = cfg.tampilkanPembahasan || 'TIDAK';
+  document.getElementById('cfg-waktu-buka').value = toLocalDatetimeInput(cfg.waktuBuka);
+  document.getElementById('cfg-waktu-tutup').value = toLocalDatetimeInput(cfg.waktuTutup);
 }
 
 export async function handleSaveConfig(e) {
@@ -193,7 +211,9 @@ export async function handleSaveConfig(e) {
     durasiMenit: Number(document.getElementById('cfg-durasi').value),
     kodeUjian: document.getElementById('cfg-kode-sesi').value.trim().toUpperCase(),
     statusUjian: document.getElementById('cfg-status-ujian').value,
-    tampilkanPembahasan: document.getElementById('cfg-tampilkan-pembahasan').value
+    tampilkanPembahasan: document.getElementById('cfg-tampilkan-pembahasan').value,
+    waktuBuka: toIsoFromLocalInput(document.getElementById('cfg-waktu-buka').value),
+    waktuTutup: toIsoFromLocalInput(document.getElementById('cfg-waktu-tutup').value)
   };
 
   showLoader('Menyimpan konfigurasi mata kuliah...');
