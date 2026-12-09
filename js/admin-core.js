@@ -67,6 +67,9 @@ export async function handleCreateNewExam(e) {
     namaUniversitas: document.getElementById('new-exam-univ').value.trim(),
     waktuBuka: toIsoFromLocalInput(document.getElementById('new-exam-waktu-buka').value),
     waktuTutup: toIsoFromLocalInput(document.getElementById('new-exam-waktu-tutup').value),
+    acakSoal: document.getElementById('new-exam-acak-soal')?.value === 'YA',
+    acakOpsi: document.getElementById('new-exam-acak-opsi')?.value === 'YA',
+    jumlahSoalTampil: Math.max(0, Number(document.getElementById('new-exam-jumlah-tampil')?.value || 0)),
     statusUjian: 'AKTIF',
     tampilkanPembahasan: 'TIDAK'
   };
@@ -198,6 +201,13 @@ export function populateAdminConfigForm() {
   document.getElementById('cfg-tampilkan-pembahasan').value = cfg.tampilkanPembahasan || 'TIDAK';
   document.getElementById('cfg-waktu-buka').value = toLocalDatetimeInput(cfg.waktuBuka);
   document.getElementById('cfg-waktu-tutup').value = toLocalDatetimeInput(cfg.waktuTutup);
+
+  const elAcakSoal = document.getElementById('cfg-acak-soal');
+  const elAcakOpsi = document.getElementById('cfg-acak-opsi');
+  const elJumlahTampil = document.getElementById('cfg-jumlah-tampil');
+  if (elAcakSoal) elAcakSoal.value = cfg.acakSoal ? 'YA' : 'TIDAK';
+  if (elAcakOpsi) elAcakOpsi.value = cfg.acakOpsi ? 'YA' : 'TIDAK';
+  if (elJumlahTampil) elJumlahTampil.value = Number(cfg.jumlahSoalTampil) > 0 ? Number(cfg.jumlahSoalTampil) : 0;
 }
 
 export async function handleSaveConfig(e) {
@@ -213,7 +223,10 @@ export async function handleSaveConfig(e) {
     statusUjian: document.getElementById('cfg-status-ujian').value,
     tampilkanPembahasan: document.getElementById('cfg-tampilkan-pembahasan').value,
     waktuBuka: toIsoFromLocalInput(document.getElementById('cfg-waktu-buka').value),
-    waktuTutup: toIsoFromLocalInput(document.getElementById('cfg-waktu-tutup').value)
+    waktuTutup: toIsoFromLocalInput(document.getElementById('cfg-waktu-tutup').value),
+    acakSoal: document.getElementById('cfg-acak-soal')?.value === 'YA',
+    acakOpsi: document.getElementById('cfg-acak-opsi')?.value === 'YA',
+    jumlahSoalTampil: Math.max(0, Number(document.getElementById('cfg-jumlah-tampil')?.value || 0))
   };
 
   showLoader('Menyimpan konfigurasi mata kuliah...');
