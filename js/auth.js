@@ -250,3 +250,23 @@ export function resetToLogin() {
   switchView('view-login');
   loadPublicExamList();
 }
+
+export function forceLogoutKickedSession(reasonMessage) {
+  if (APP_STATE.timerIntervalId) {
+    clearInterval(APP_STATE.timerIntervalId);
+    APP_STATE.timerIntervalId = null;
+  }
+  if (APP_STATE.syncIntervalId) {
+    clearInterval(APP_STATE.syncIntervalId);
+    APP_STATE.syncIntervalId = null;
+  }
+  const modalViolation = document.getElementById('modal-violation');
+  const modalSubmit = document.getElementById('modal-confirm-submit');
+  if (modalViolation) modalViolation.classList.add('hidden');
+  if (modalSubmit) modalSubmit.classList.add('hidden');
+
+  const msg = reasonMessage || 'Sesi Anda dihentikan otomatis karena akun ini login di perangkat lain.';
+  resetToLogin();
+  showLoginAlert(msg, true);
+  showToast(msg, 'error');
+}
