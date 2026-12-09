@@ -1,6 +1,7 @@
 import { APP_STATE } from './state.js';
 import { showLoader, hideLoader, showToast, escapeHtml, sanitizeStimulusHtml, runServer, switchView } from './api.js';
 import { saveProgressToLocal, clearLocalExamStorage, clearLocalExamBackup, updateExamSyncStatus, syncProgressToServer } from './storage.js';
+import { forceLogoutKickedSession } from './auth.js';
 
 // =========================================================================
 // SESI UJIAN MAHASISWA: RENDER TIGA PANEL, TIMER, & NAVIGASI
@@ -313,25 +314,46 @@ export function closeMobilePanels() {
 // =========================================================================
 // DETEKSI PERPINDAHAN TAB / JENDELA & PEMBATASAN BROWSER
 // =========================================================================
-export function handleTabOrWindowViolation(reason) {
+export function handleTabOrWindowViolation(reasonOrPayload) {
   if (APP_STATE.role !== 'student' || APP_STATE.isSubmitting) return;
   if (document.getElementById('view-exam').classList.contains('hidden')) return;
 
   const now = Date.now();
-  if (now - APP_STATE.lastViolationTimestamp < 2500) {
+  if (now - APP_STATE.lastViolationTimestamp < 3000) {
     return;
   }
   APP_STATE.lastViolationTimestamp = now;
+
+  const currentQ = APP_STATE.questions[APP_STATE.currentIndex];
+  const soalInfo = currentQ ? ` (saat membuka Soal No. ${currentQ.nomorSoal})` : '';
+
+  let jenisKejadian = 'Pindah Tab / Jendela';
+  let keteranganKejadian = `Peserta terdeteksi meninggalkan layar ujian${soalInfo}`;
+
+  if (reasonOrPayload && typeof reasonOrPayload === 'object') {
+    jenisKejadian = String(reasonOrPayload.jenis || jenisKejadian).trim();
+    keteranganKejadian = String(reasonOrPayload.keterangan || keteranganKejadian).trim();
+  } else if (typeof reasonOrPayload === 'string' && reasonOrPayload.trim()) {
+    jenisKejadian = reasonOrPayload.trim();
+    keteranganKejadian = `${jenisKejadian}${soalInfo}`;
+  }
 
   APP_STATE.violationCount += 1;
   document.getElementById('exam-violation-count').textContent = APP_STATE.violationCount;
   document.getElementById('modal-violation-total').textContent = APP_STATE.violationCount;
   document.getElementById('modal-violation-message').textContent =
-    `Pelanggaran terdeteksi (${reason}). Tetap berada di halaman ujian selama waktu berlangsung.`;
+    `Pelanggaran terdeteksi (${jenisKejadian}). Tetap berada di halaman ujian selama waktu berlangsung.`;
   document.getElementById('modal-violation').classList.remove('hidden');
 
-  runServer('recordTabViolation', APP_STATE.token, reason)
+  runServer('recordTabViolation', APP_STATE.token, {
+    jenis: jenisKejadian,
+    keterangan: keteranganKejadian
+  })
     .then(res => {
+      if (res && res.sessionKicked) {
+        forceLogoutKickedSession(res.message);
+        return;
+      }
       if (res && res.success && typeof res.pelanggaranTab === 'number') {
         APP_STATE.violationCount = res.pelanggaranTab;
         document.getElementById('exam-violation-count').textContent = res.pelanggaranTab;
@@ -394,6 +416,10 @@ export async function executeExamSubmission(isAutoSubmit) {
 
     if (!res.success) {
       APP_STATE.isSubmitting = false;
+      if (res.sessionKicked) {
+        forceLogoutKickedSession(res.message);
+        return;
+      }
       showToast(res.message || 'Gagal mengumpulkan ujian. Silakan coba lagi.', 'error');
       return;
     }
