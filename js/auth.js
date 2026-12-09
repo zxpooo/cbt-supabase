@@ -7,30 +7,78 @@ import { loadAdminDashboard, switchAdminTab } from './admin-core.js';
 // =========================================================================
 // LOGIN, LOGOUT & INISIALISASI DATABASE
 // =========================================================================
+let cachedPublicExams = [];
+
+function formatJadwalLokal(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }) + ' WIB';
+}
+
 export async function loadPublicExamList() {
   try {
     const res = await runServer('getActiveExamsPublic');
     const container = document.getElementById('public-exams-chips');
     if (!res || !res.success || !Array.isArray(res.exams)) return;
-    const activeExams = res.exams.filter(ex => ex.statusUjian === 'AKTIF');
-    if (activeExams.length === 0) {
+
+    cachedPublicExams = res.exams;
+    // Tampilkan ujian yang AKTIF maupun yang terjadwal (BELUM_DIBUKA)
+    const visibleExams = res.exams.filter(ex => ex.statusUjian !== 'DITUTUP');
+    if (visibleExams.length === 0) {
       container.classList.add('hidden');
       return;
     }
+
     container.classList.remove('hidden');
-    container.innerHTML = activeExams.map(ex => `
-      <button type="button" onclick="fillExamCode('${escapeHtml(ex.kodeUjian)}')"
-        class="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] text-[13px] font-medium transition-colors inline-flex items-center gap-1.5">
-        <span class="font-mono font-semibold text-[#0075de]">${escapeHtml(ex.kodeUjian)}</span>
-        <span class="text-[#a39e98]">•</span>
-        <span>${escapeHtml(ex.namaMapel)}</span>
-      </button>
-    `).join('');
+    container.innerHTML = visibleExams.map(ex => {
+      if (ex.statusUjian === 'BELUM_DIBUKA') {
+        const jadwalText = formatJadwalLokal(ex.waktuBuka);
+        return `
+          <button type="button" onclick="fillExamCode('${escapeHtml(ex.kodeUjian)}')"
+            class="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f6f5f4] hover:bg-[#e6e6e6]/60 text-[#31302e] border border-[#dd5b00]/40 text-[13px] font-medium transition-colors inline-flex items-center gap-1.5 flex-wrap text-left">
+            <span class="w-2 h-2 rounded-full bg-[#dd5b00] shrink-0"></span>
+            <span class="font-mono font-semibold text-[#793400]">${escapeHtml(ex.kodeUjian)}</span>
+            <span class="text-[#a39e98]">•</span>
+            <span>${escapeHtml(ex.namaMapel)}</span>
+            ${jadwalText ? `<span class="text-[12px] text-[#793400] font-normal">(Dibuka ${escapeHtml(jadwalText)})</span>` : ''}
+          </button>
+        `;
+      }
+
+      return `
+        <button type="button" onclick="fillExamCode('${escapeHtml(ex.kodeUjian)}')"
+          class="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] text-[13px] font-medium transition-colors inline-flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#1aae39] shrink-0"></span>
+          <span class="font-mono font-semibold text-[#0075de]">${escapeHtml(ex.kodeUjian)}</span>
+          <span class="text-[#a39e98]">•</span>
+          <span>${escapeHtml(ex.namaMapel)}</span>
+        </button>
+      `;
+    }).join('');
   } catch (e) {}
 }
 
 export function fillExamCode(kode) {
   document.getElementById('input-student-exam-code').value = kode;
+  const matched = cachedPublicExams.find(
+    ex => String(ex.kodeUjian || '').toUpperCase() === String(kode || '').toUpperCase()
+  );
+  if (matched && matched.statusUjian === 'BELUM_DIBUKA') {
+    const waktuStr = formatJadwalLokal(matched.waktuBuka);
+    showLoginAlert(
+      `Ujian "${matched.namaMapel}" (${matched.kodeUjian}) dijadwalkan dibuka pada ${waktuStr || 'waktu yang ditentukan pengawas'}.`,
+      true
+    );
+  } else {
+    hideLoginAlert();
+  }
 }
 
 export function switchLoginRole(role) {
