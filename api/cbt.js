@@ -21,7 +21,126 @@ function getSupabaseClient() {
 }
 
 // =========================================================================
-// UTILITAS TOKEN ADMIN (STATELESS HMAC-SHA256) & FORMATTER
+// KEBIJAKAN CORS WHITELIST DINAMIS
+// =========================================================================
+function getAllowedOrigins() {
+  const defaultOrigins = ['https://cbt-supabase-gilt.vercel.app'];
+  const envOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(o => o.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+  return Array.from(new Set([...defaultOrigins, ...envOrigins]));
+}
+
+function applyCorsHeaders(req, res) {
+  const origin = String(req.headers.origin || '').trim().replace(/\/$/, '');
+  const allowedOrigins = getAllowedOrigins();
+
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Vary', 'Origin');
+
+  if (!origin) {
+    return true;
+  }
+
+  if (allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    return true;
+  }
+
+  return false;
+}
+
+// =========================================================================
+// RATE LIMITER LOGIN (TAHAN COLD START VERCEL & PER-AKUN)
+// =========================================================================
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // Kunci sementara 5 menit
+
+async function checkLoginRateLimit(supabase, rateKey) {
+  if (!rateKey) return { allowed: true };
+  try {
+    const { data, error } = await supabase
+      .from('login_rate_limits')
+      .select('failed_count, locked_until')
+      .eq('identifier', rateKey)
+      .limit(1);
+
+    if (error || !data || data.length === 0) {
+      return { allowed: true };
+    }
+
+    const row = data[0];
+    if (row.locked_until) {
+      const lockMs = new Date(row.locked_until).getTime();
+      const nowMs = Date.now();
+      if (!Number.isNaN(lockMs) && lockMs > nowMs) {
+        const sisaDetik = Math.ceil((lockMs - nowMs) / 1000);
+        const menit = Math.floor(sisaDetik / 60);
+        const detik = sisaDetik % 60;
+        const waktuTunggu = menit > 0 ? `${menit} menit ${detik} detik` : `${detik} detik`;
+        return {
+          allowed: false,
+          message: `Terlalu banyak percobaan login gagal. Akun dikunci sementara selama ${waktuTunggu}.`
+        };
+      }
+    }
+
+    return { allowed: true };
+  } catch (e) {
+    return { allowed: true };
+  }
+}
+
+async function recordFailedLoginAttempt(supabase, rateKey) {
+  if (!rateKey) return { remaining: MAX_LOGIN_ATTEMPTS };
+  try {
+    const nowMs = Date.now();
+    const { data } = await supabase
+      .from('login_rate_limits')
+      .select('failed_count, locked_until')
+      .eq('identifier', rateKey)
+      .limit(1);
+
+    let prevCount = 0;
+    if (data && data.length > 0) {
+      const row = data[0];
+      const lockMs = row.locked_until ? new Date(row.locked_until).getTime() : 0;
+      prevCount = lockMs && lockMs <= nowMs ? 0 : (Number(row.failed_count) || 0);
+    }
+
+    const nextCount = prevCount + 1;
+    const isNowLocked = nextCount >= MAX_LOGIN_ATTEMPTS;
+    const lockedUntil = isNowLocked ? new Date(nowMs + LOCKOUT_DURATION_MS).toISOString() : null;
+
+    await supabase
+      .from('login_rate_limits')
+      .upsert([{
+        identifier: rateKey,
+        failed_count: nextCount,
+        locked_until: lockedUntil,
+        updated_at: new Date(nowMs).toISOString()
+      }], { onConflict: 'identifier' });
+
+    return {
+      locked: isNowLocked,
+      remaining: Math.max(0, MAX_LOGIN_ATTEMPTS - nextCount)
+    };
+  } catch (e) {
+    return { locked: false, remaining: MAX_LOGIN_ATTEMPTS };
+  }
+}
+
+async function clearLoginRateLimit(supabase, rateKey) {
+  if (!rateKey) return;
+  try {
+    await supabase.from('login_rate_limits').delete().eq('identifier', rateKey);
+  } catch (e) {}
+}
+
+// =========================================================================
+// UTILITAS TOKEN ADMIN & TOKEN SESI TUNGGAL (SINGLE-DEVICE LOCK)
 // =========================================================================
 function getSigningSecret() {
   return process.env.SUPABASE_SERVICE_ROLE_KEY || 'cbt-fallback-secret-key';
@@ -48,6 +167,10 @@ function verifyAdminToken(token) {
   } catch (e) {
     return false;
   }
+}
+
+function createSessionToken(idSesi) {
+  return `${idSesi}.${crypto.randomBytes(20).toString('hex')}`;
 }
 
 // =========================================================================
@@ -140,7 +263,6 @@ function formatDateTimeId(isoStr) {
   }
 }
 
-// Helper pencocokan relasi mahasiswa (Prioritas: id -> nim -> nama_mahasiswa)
 function isSameStudentRecord(row, studentObj) {
   if (!row || !studentObj) return false;
 
@@ -161,20 +283,6 @@ function isSameStudentRecord(row, studentObj) {
   return Boolean(rowNama && targetNama && rowNama === targetNama);
 }
 
-function buildStudentIdentityKey(row) {
-  if (row.mahasiswa_id && String(row.mahasiswa_id).trim()) {
-    return `ID:${String(row.mahasiswa_id).trim()}`;
-  }
-  if (row.id && String(row.id).trim()) {
-    return `ID:${String(row.id).trim()}`;
-  }
-  if (row.nim && String(row.nim).trim()) {
-    return `NIM:${String(row.nim).trim().toLowerCase()}`;
-  }
-  return `NAMA:${String(row.nama_mahasiswa || '').trim().toLowerCase()}`;
-}
-
-// Evaluasi status ujian otomatis berdasarkan waktu_buka & waktu_tutup
 function evaluateEffectiveExamStatus(row) {
   const manualStatus = row.status_ujian === 'DITUTUP' ? 'DITUTUP' : 'AKTIF';
   if (manualStatus === 'DITUTUP') {
@@ -222,9 +330,14 @@ function mapExamRow(row) {
 // HANDLER UTAMA SERVERLESS VERCEL (/api/cbt)
 // =========================================================================
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  const isOriginAllowed = applyCorsHeaders(req, res);
+
+  if (!isOriginAllowed) {
+    return res.status(403).json({
+      success: false,
+      message: 'Akses ditolak: Origin tidak diizinkan oleh kebijakan keamanan CORS.'
+    });
+  }
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -404,7 +517,7 @@ async function getActiveExamsPublic(supabase) {
 }
 
 // =========================================================================
-// 2. LOGIN & ALUR UJIAN MAHASISWA (RELASI ID/NIM + PENJADWALAN + HEARTBEAT)
+// 2. LOGIN & ALUR UJIAN MAHASISWA (RATE LIMIT + SINGLE-DEVICE + AUDIT LOG)
 // =========================================================================
 async function verifyStudentLogin(supabase, identifierInput, passwordInput, kodeUjianInput) {
   const identifierClean = String(identifierInput || '').trim();
@@ -413,6 +526,12 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
 
   if (!identifierClean || !passClean) {
     return { success: false, message: 'Nama lengkap / NIM dan password wajib diisi.' };
+  }
+
+  const rateKey = `student:${identifierClean.toLowerCase()}`;
+  const rateCheck = await checkLoginRateLimit(supabase, rateKey);
+  if (!rateCheck.allowed) {
+    return { success: false, message: rateCheck.message };
   }
 
   // 1. Cari paket mata kuliah berdasarkan kode_ujian
@@ -455,7 +574,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
 
   const examInfo = mapExamRow(examRow);
 
-  // 2. Verifikasi akun mahasiswa (Mendukung pencarian berdasarkan NIM atau Nama Lengkap)
+  // 2. Verifikasi akun mahasiswa (Mendukung NIM atau Nama Lengkap)
   const escapedId = escapeIlike(identifierClean);
   const { data: mhsRows, error: mhsErr } = await supabase
     .from('master_mahasiswa')
@@ -474,10 +593,20 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   });
 
   if (!studentRow || !verifyPassword(passClean, studentRow.password)) {
-    return { success: false, message: 'Identitas peserta (Nama/NIM) atau password tidak sesuai.' };
+    const failInfo = await recordFailedLoginAttempt(supabase, rateKey);
+    const suffix = failInfo.locked
+      ? ' Akun dikunci selama 5 menit karena 5 kali percobaan gagal.'
+      : ` (Sisa percobaan: ${failInfo.remaining} kali)`;
+    return {
+      success: false,
+      message: `Identitas peserta (Nama/NIM) atau password tidak sesuai.${suffix}`
+    };
   }
 
-  // Migrasi otomatis password teks biasa ke format scrypt saat login berhasil
+  // Berhasil login -> reset penghitung gagal login
+  await clearLoginRateLimit(supabase, rateKey);
+
+  // Migrasi otomatis password teks biasa ke scrypt
   if (!String(studentRow.password || '').startsWith('scrypt$')) {
     const hashed = hashPassword(passClean);
     const updateQuery = supabase.from('master_mahasiswa').update({ password: hashed });
@@ -496,7 +625,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     kelas: studentRow.kelas || '-'
   };
 
-  // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI (Relasi ID -> NIM -> Nama)
+  // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI
   const { data: examResults } = await supabase
     .from('hasil_ujian')
     .select('*')
@@ -534,7 +663,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     };
   }
 
-  // 5. Cek apakah sudah ada sesi BERLANGSUNG (Relasi ID -> NIM -> Nama)
+  // 5. Cek apakah sudah ada sesi BERLANGSUNG -> terapkan Single-Device Lock (Last-Login Wins)
   const { data: activeSessions } = await supabase
     .from('log_sesi_ujian')
     .select('*')
@@ -561,10 +690,17 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
       };
     }
 
-    // Perbarui heartbeat saat peserta melanjutkan sesi
+    // Rotasi active_token agar sesi di perangkat lama otomatis tertendang (Last-Login Wins)
+    const rotatedToken = createSessionToken(sess.id_sesi);
+    const nowIso = new Date().toISOString();
+
     await supabase
       .from('log_sesi_ujian')
-      .update({ last_ping_at: new Date().toISOString() })
+      .update({
+        token: rotatedToken,
+        active_token: rotatedToken,
+        last_ping_at: nowIso
+      })
       .eq('id_sesi', sess.id_sesi);
 
     examInfo.pelanggaranTab = Number(sess.pelanggaran_tab) || 0;
@@ -572,16 +708,16 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
       success: true,
       alreadySubmitted: false,
       message: `Melanjutkan sesi ujian ${examInfo.namaMapel} (${examInfo.kodeUjian})...`,
-      token: sess.token,
+      token: rotatedToken,
       idSesi: sess.id_sesi,
       student,
       examInfo
     };
   }
 
-  // 6. Buat sesi ujian baru pada log_sesi_ujian dengan relasi mahasiswa_id & nim
+  // 6. Buat sesi ujian baru pada log_sesi_ujian dengan active_token tunggal
   const newIdSesi = generateRandomId('SESI');
-  const newToken = crypto.randomBytes(24).toString('hex');
+  const newToken = createSessionToken(newIdSesi);
   const nowIso = new Date().toISOString();
 
   const { error: insErr } = await supabase.from('log_sesi_ujian').insert([{
@@ -592,13 +728,15 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     nama_mahasiswa: student.nama,
     kelas: student.kelas,
     token: newToken,
+    active_token: newToken,
     waktu_mulai: nowIso,
     last_ping_at: nowIso,
     durasi_menit: examInfo.durasiMenit,
     status: 'BERLANGSUNG',
     jawaban_sementara: {},
     ragu_ragu: [],
-    pelanggaran_tab: 0
+    pelanggaran_tab: 0,
+    log_pelanggaran: []
   }]);
 
   if (insErr) {
@@ -618,18 +756,44 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
 }
 
 async function getSessionAndExamByToken(supabase, token) {
-  if (!token) throw new Error('Token sesi tidak valid.');
-  const { data: sessions, error } = await supabase
-    .from('log_sesi_ujian')
-    .select('*')
-    .eq('token', token)
-    .limit(1);
+  if (!token || typeof token !== 'string') {
+    throw new Error('Token sesi tidak valid.');
+  }
+
+  let sessions = null;
+  let error = null;
+
+  if (token.includes('.')) {
+    const idSesiPart = token.split('.')[0];
+    const resById = await supabase
+      .from('log_sesi_ujian')
+      .select('*')
+      .eq('id_sesi', idSesiPart)
+      .limit(1);
+    sessions = resById.data;
+    error = resById.error;
+  } else {
+    const resLegacy = await supabase
+      .from('log_sesi_ujian')
+      .select('*')
+      .or(`token.eq.${token},active_token.eq.${token}`)
+      .limit(1);
+    sessions = resLegacy.data;
+    error = resLegacy.error;
+  }
 
   if (error || !sessions || sessions.length === 0) {
-    throw new Error('Sesi ujian tidak ditemukan atau telah berakhir.');
+    throw new Error('Sesi ujian tidak ditemukan atau telah direset oleh pengawas.');
   }
 
   const session = sessions[0];
+  const currentActiveToken = session.active_token || session.token;
+  const sessionKicked = Boolean(
+    session.status === 'BERLANGSUNG' &&
+    currentActiveToken &&
+    currentActiveToken !== token
+  );
+
   const { data: exams } = await supabase
     .from('daftar_ujian')
     .select('*')
@@ -650,11 +814,19 @@ async function getSessionAndExamByToken(supabase, token) {
         tampilkanPembahasan: 'TIDAK'
       };
 
-  return { session, examInfo };
+  return { session, examInfo, sessionKicked };
 }
 
 async function getQuestionsForStudent(supabase, token) {
-  const { session, examInfo } = await getSessionAndExamByToken(supabase, token);
+  const { session, examInfo, sessionKicked } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionKicked) {
+    return {
+      success: false,
+      sessionKicked: true,
+      message: 'Sesi Anda dihentikan karena akun ini login di perangkat lain.'
+    };
+  }
 
   const startMs = new Date(session.waktu_mulai).getTime();
   const durationMs = (Number(session.durasi_menit) || examInfo.durasiMenit) * 60 * 1000;
@@ -669,7 +841,6 @@ async function getQuestionsForStudent(supabase, token) {
     };
   }
 
-  // Perbarui heartbeat saat soal dimuat
   await supabase
     .from('log_sesi_ujian')
     .update({ last_ping_at: new Date().toISOString() })
@@ -717,7 +888,15 @@ async function getQuestionsForStudent(supabase, token) {
 }
 
 async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
-  const { session, examInfo } = await getSessionAndExamByToken(supabase, token);
+  const { session, examInfo, sessionKicked } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionKicked) {
+    return {
+      success: false,
+      sessionKicked: true,
+      message: 'Sesi Anda telah dialihkan karena akun ini login di perangkat lain.'
+    };
+  }
 
   const startMs = new Date(session.waktu_mulai).getTime();
   const durationMs = (Number(session.durasi_menit) || examInfo.durasiMenit) * 60 * 1000;
@@ -743,26 +922,71 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
   return { success: true, sisaDetik, lastPingAt: nowIso };
 }
 
-async function recordTabViolation(supabase, token, reason) {
-  const { session } = await getSessionAndExamByToken(supabase, token);
+async function recordTabViolation(supabase, token, reasonOrPayload) {
+  const { session, sessionKicked } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionKicked) {
+    return {
+      success: false,
+      sessionKicked: true,
+      message: 'Sesi Anda telah dialihkan ke perangkat lain.'
+    };
+  }
+
   if (session.status === 'SELESAI') {
     return { success: true, pelanggaranTab: Number(session.pelanggaran_tab) || 0 };
   }
 
   const nextCount = (Number(session.pelanggaran_tab) || 0) + 1;
+  const nowIso = new Date().toISOString();
+  const existingLogs = parseJsonSafe(session.log_pelanggaran, []);
+  const logsArray = Array.isArray(existingLogs) ? existingLogs.slice() : [];
+
+  let jenisKejadian = 'Pindah Tab / Jendela';
+  let keteranganKejadian = 'Peserta terdeteksi meninggalkan layar ujian';
+
+  if (reasonOrPayload && typeof reasonOrPayload === 'object') {
+    jenisKejadian = String(reasonOrPayload.jenis || reasonOrPayload.type || jenisKejadian).trim();
+    keteranganKejadian = String(reasonOrPayload.keterangan || reasonOrPayload.detail || keteranganKejadian).trim();
+  } else if (typeof reasonOrPayload === 'string' && reasonOrPayload.trim()) {
+    jenisKejadian = reasonOrPayload.trim();
+  }
+
+  logsArray.push({
+    no: nextCount,
+    waktu: formatDateTimeId(nowIso),
+    timestampIso: nowIso,
+    jenis: jenisKejadian,
+    keterangan: keteranganKejadian
+  });
+
   await supabase
     .from('log_sesi_ujian')
     .update({
       pelanggaran_tab: nextCount,
-      last_ping_at: new Date().toISOString()
+      log_pelanggaran: logsArray,
+      last_ping_at: nowIso
     })
     .eq('id_sesi', session.id_sesi);
 
-  return { success: true, pelanggaranTab: nextCount };
+  return {
+    success: true,
+    pelanggaranTab: nextCount,
+    logPelanggaran: logsArray
+  };
 }
 
 async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit) {
-  const { session, examInfo } = await getSessionAndExamByToken(supabase, token);
+  const { session, examInfo, sessionKicked } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionKicked) {
+    return {
+      success: false,
+      sessionKicked: true,
+      message: 'Sesi Anda telah dialihkan ke perangkat lain. Pengumpulan dari perangkat lama dibatalkan.'
+    };
+  }
+
   const summary = await finalizeSessionSubmission(supabase, session, examInfo, finalAnswersObj, Boolean(isAutoSubmit));
   return { success: true, resultSummary: summary };
 }
@@ -774,7 +998,6 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     nama: session.nama_mahasiswa || ''
   };
 
-  // Cek idempoten berbasis relasi (mahasiswa_id -> nim -> nama_mahasiswa)
   const { data: examResults } = await supabase
     .from('hasil_ujian')
     .select('*')
@@ -794,6 +1017,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
 
   const savedAnswers = parseJsonSafe(session.jawaban_sementara, {});
   const mergedAnswers = Object.assign({}, savedAnswers, finalAnswersObj && typeof finalAnswersObj === 'object' ? finalAnswersObj : {});
+  const sessionViolationsLog = parseJsonSafe(session.log_pelanggaran, []);
 
   const { data: soalRows } = await supabase
     .from('master_soal')
@@ -879,6 +1103,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
       total_benar: totalBenar,
       total_salah: totalSalah,
       pelanggaran_tab: pelanggaranTab,
+      log_pelanggaran: Array.isArray(sessionViolationsLog) ? sessionViolationsLog : [],
       status_pengumpulan: statusPengumpulan,
       detail_jawaban: detailJawaban
     }])
@@ -945,7 +1170,7 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
 }
 
 // =========================================================================
-// 3. AUTENTIKASI ADMIN & DATA DASHBOARD MULTI-UJIAN
+// 3. AUTENTIKASI ADMIN (DENGAN RATE LIMITING) & DATA DASHBOARD
 // =========================================================================
 function requireAdmin(token) {
   if (!verifyAdminToken(token)) {
@@ -967,10 +1192,25 @@ async function verifyAdminLogin(supabase, passwordInput) {
     return { success: false, message: 'Password administrator wajib diisi.' };
   }
 
+  const adminRateKey = 'admin:account';
+  const rateCheck = await checkLoginRateLimit(supabase, adminRateKey);
+  if (!rateCheck.allowed) {
+    return { success: false, message: rateCheck.message };
+  }
+
   const storedPass = await getStoredAdminPassword(supabase);
   if (passClean !== storedPass) {
-    return { success: false, message: 'Password administrator tidak sesuai.' };
+    const failInfo = await recordFailedLoginAttempt(supabase, adminRateKey);
+    const suffix = failInfo.locked
+      ? ' Akses login admin dikunci selama 5 menit karena 5 kali percobaan gagal.'
+      : ` (Sisa percobaan: ${failInfo.remaining} kali)`;
+    return {
+      success: false,
+      message: `Password administrator tidak sesuai.${suffix}`
+    };
   }
+
+  await clearLoginRateLimit(supabase, adminRateKey);
 
   return {
     success: true,
@@ -1049,7 +1289,6 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     bobot: Number(q.bobot) || 0
   }));
 
-  // 3. Ambil seluruh akun mahasiswa & evaluasi status online via heartbeat (last_ping_at)
   const { data: mhsRows } = await supabase
     .from('master_mahasiswa')
     .select('*')
@@ -1066,7 +1305,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   });
 
   const nowMs = Date.now();
-  const ONLINE_HEARTBEAT_TTL_MS = 90 * 1000; // Aktif jika ping terakhir <= 90 detik lalu
+  const ONLINE_HEARTBEAT_TTL_MS = 90 * 1000;
   const activeStudentSessionMap = {};
 
   (runningSessions || []).forEach(sess => {
@@ -1134,7 +1373,6 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     };
   });
 
-  // 4. Ambil rekap hasil khusus mata kuliah terpilih
   const { data: resRows } = await supabase
     .from('hasil_ujian')
     .select('*')
@@ -1146,24 +1384,28 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     return tB - tA;
   });
 
-  const results = sortedResRows.map(r => ({
-    id: r.id || '',
-    idUjian: r.id_ujian || activeExamId,
-    idSesi: r.id_sesi || '',
-    kodeSesi: r.kode_sesi || (targetExam ? targetExam.kodeUjian : ''),
-    timestampIso: r.timestamp || r.created_at || '',
-    timestamp: formatDateTimeId(r.timestamp || r.created_at),
-    mahasiswaId: r.mahasiswa_id || '',
-    namaMahasiswa: r.nama_mahasiswa || '-',
-    nim: r.nim || '',
-    kelas: r.kelas || '-',
-    nilaiAkhir: Number(r.nilai_akhir) || 0,
-    totalBenar: Number(r.total_benar) || 0,
-    totalSalah: Number(r.total_salah) || 0,
-    pelanggaranTab: Number(r.pelanggaran_tab) || 0,
-    statusPengumpulan: r.status_pengumpulan || 'Selesai',
-    detailJawaban: parseJsonSafe(r.detail_jawaban, {})
-  }));
+  const results = sortedResRows.map(r => {
+    const rawLogs = parseJsonSafe(r.log_pelanggaran, []);
+    return {
+      id: r.id || '',
+      idUjian: r.id_ujian || activeExamId,
+      idSesi: r.id_sesi || '',
+      kodeSesi: r.kode_sesi || (targetExam ? targetExam.kodeUjian : ''),
+      timestampIso: r.timestamp || r.created_at || '',
+      timestamp: formatDateTimeId(r.timestamp || r.created_at),
+      mahasiswaId: r.mahasiswa_id || '',
+      namaMahasiswa: r.nama_mahasiswa || '-',
+      nim: r.nim || '',
+      kelas: r.kelas || '-',
+      nilaiAkhir: Number(r.nilai_akhir) || 0,
+      totalBenar: Number(r.total_benar) || 0,
+      totalSalah: Number(r.total_salah) || 0,
+      pelanggaranTab: Number(r.pelanggaran_tab) || 0,
+      logPelanggaran: Array.isArray(rawLogs) ? rawLogs : [],
+      statusPengumpulan: r.status_pengumpulan || 'Selesai',
+      detailJawaban: parseJsonSafe(r.detail_jawaban, {})
+    };
+  });
 
   const analysis = computeItemAnalysis(questions, sortedResRows);
 
@@ -1181,7 +1423,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
 }
 
 // =========================================================================
-// 4. MANAJEMEN DAFTAR UJIAN / MATA KULIAH (TERMASUK PENJADWALAN OTOMATIS)
+// 4. MANAJEMEN DAFTAR UJIAN / MATA KULIAH
 // =========================================================================
 async function createNewExam(supabase, token, payload) {
   requireAdmin(token);
@@ -1446,7 +1688,7 @@ async function deleteQuestionsBatch(supabase, token, selectedIds, deleteAll, idU
 }
 
 // =========================================================================
-// 6. MANAJEMEN AKUN MAHASISWA (RELASI KUNCI ID / NIM)
+// 6. MANAJEMEN AKUN MAHASISWA
 // =========================================================================
 async function saveStudentAccount(supabase, token, payload) {
   requireAdmin(token);
@@ -1467,7 +1709,6 @@ async function saveStudentAccount(supabase, token, payload) {
   const rowsList = Array.isArray(allRows) ? allRows : [];
   const tableHasNim = rowsList.length > 0 && Object.prototype.hasOwnProperty.call(rowsList[0], 'nim');
 
-  // Cari record eksisting berdasarkan prioritas: id -> originalNim -> originalNama -> nama
   let existingRow = null;
   if (targetId) {
     existingRow = rowsList.find(r => String(r.id || '') === targetId);
@@ -1480,7 +1721,6 @@ async function saveStudentAccount(supabase, token, payload) {
     existingRow = rowsList.find(r => String(r.nama_mahasiswa || '').trim().toLowerCase() === lookupName);
   }
 
-  // Validasi duplikasi NIM jika diisi
   if (nim) {
     const dupNim = rowsList.find(r => {
       if (existingRow && r === existingRow) return false;
