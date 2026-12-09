@@ -87,9 +87,14 @@ export function renderResultsTable() {
 
   tbody.innerHTML = filtered.map((r, idx) => {
     const violBadge = r.pelanggaranTab > 0
-      ? `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#793400] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#dd5b00]"></span> ${r.pelanggaranTab}x</span>`
+      ? `<button type="button" onclick="event.stopPropagation(); openViolationLogModal(${idx})"
+          title="Klik untuk melihat linimasa kronologi pelanggaran peserta"
+          class="notion-pill px-2.5 py-1 bg-[#dd5b00]/[0.08] hover:bg-[#dd5b00]/[0.16] text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#dd5b00]"></span>
+          <span>${r.pelanggaranTab}x</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 text-[#dd5b00] shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </button>`
       : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0</span>`;
-
     return `
       <tr onclick="openStudentResultDetailModal(${idx})"
         title="Klik untuk melihat rincian jawaban per soal"
@@ -157,6 +162,66 @@ export function closeStudentResultDetailModal() {
   document.getElementById('modal-result-detail').classList.add('hidden');
   UI_STATE.activeDetailResult = null;
 }
+export function openViolationLogModal(filteredIdx) {
+  const record = typeof filteredIdx === 'number'
+    ? UI_STATE.currentFilteredResults[filteredIdx]
+    : UI_STATE.activeDetailResult;
+  if (!record) return;
+
+  const cfg = APP_STATE.adminData.config || {};
+  const logs = Array.isArray(record.logPelanggaran) ? record.logPelanggaran : [];
+
+  document.getElementById('vlog-modal-total-badge').textContent = `${record.pelanggaranTab}x Pelanggaran`;
+  document.getElementById('vlog-modal-student-info').textContent =
+    `${record.namaMahasiswa}${record.nim ? ` (NIM: ${record.nim})` : ''} • ${record.kelas} • [${cfg.kodeUjian || record.kodeSesi || '-'}] ${cfg.namaMapel || ''}`;
+
+  const bodyEl = document.getElementById('vlog-modal-body');
+
+  if (logs.length === 0) {
+    bodyEl.innerHTML = record.pelanggaranTab > 0
+      ? `<div class="p-4 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[14px] text-[#793400]">
+          Tercatat <strong>${record.pelanggaranTab}x</strong> pelanggaran tab/jendela pada sesi ini, namun rincian stempel waktu tidak tersedia (data direkam sebelum fitur audit log diaktifkan).
+        </div>`
+      : `<div class="py-8 text-center text-[14px] text-[#615d59]">Tidak ada pelanggaran yang tercatat pada sesi ini.</div>`;
+  } else {
+    bodyEl.innerHTML = logs.map((item, idx) => {
+      const nomor = item.no || (idx + 1);
+      const waktu = item.waktu || (item.timestampIso ? new Date(item.timestampIso).toLocaleString('id-ID') : '-');
+      const jenis = item.jenis || 'Pindah Tab / Jendela';
+      const keterangan = item.keterangan || 'Peserta terdeteksi meninggalkan layar ujian';
+
+      return `
+        <div class="flex items-start gap-3.5 p-3.5 rounded-[10px] border border-[#e6e6e6] bg-[#f6f5f4]/50">
+          <div class="w-7 h-7 rounded-full bg-[#dd5b00]/10 border border-[#dd5b00]/30 text-[#793400] font-semibold text-[12px] flex items-center justify-center shrink-0 mt-0.5">
+            #${nomor}
+          </div>
+          <div class="flex-1 min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="notion-pill px-2.5 py-0.5 bg-white text-[#793400] border border-[#dd5b00]/30">
+                ${escapeHtml(jenis)}
+              </span>
+              <span class="text-[12px] font-mono text-[#615d59]">
+                ${escapeHtml(waktu)}
+              </span>
+            </div>
+            <p class="text-[14px] text-[#31302e] leading-snug">
+              ${escapeHtml(keterangan)}
+            </p>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('modal-violation-log').classList.remove('hidden');
+}
+
+export function closeViolationLogModal() {
+  document.getElementById('modal-violation-log').classList.add('hidden');
+}
+
+window.openViolationLogModal = openViolationLogModal;
+window.closeViolationLogModal = closeViolationLogModal;
 
 export function filterStudentResultDetailItems(filterMode) {
   UI_STATE.activeDetailFilter = filterMode;
