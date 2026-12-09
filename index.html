@@ -307,14 +307,14 @@
         <form id="form-login-student" onsubmit="handleStudentLogin(event)" class="space-y-4">
           <div>
             <label for="input-student-name" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Nama Lengkap Mahasiswa
+              Nama Lengkap atau NIM
             </label>
             <div class="relative">
               <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg>
               </span>
               <input type="text" id="input-student-name" required autocomplete="username"
-                placeholder="Contoh: Nisa Putri"
+                placeholder="Masukkan Nama Lengkap atau NIM"
                 class="notion-input w-full pl-9 pr-3 py-2" />
             </div>
           </div>
@@ -1421,6 +1421,22 @@
                   <option value="YA">YA (Tampilkan Setelah Selesai)</option>
                 </select>
               </div>
+              <div>
+                <label for="cfg-waktu-buka" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Jadwal Buka Otomatis (Opsional)
+                </label>
+                <input type="datetime-local" id="cfg-waktu-buka"
+                  class="notion-input w-full px-3 py-2" />
+                <p class="text-[12px] text-[#615d59] mt-1">Kosongkan jika ujian langsung dibuka.</p>
+              </div>
+              <div>
+                <label for="cfg-waktu-tutup" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Jadwal Tutup Otomatis (Opsional)
+                </label>
+                <input type="datetime-local" id="cfg-waktu-tutup"
+                  class="notion-input w-full px-3 py-2" />
+                <p class="text-[12px] text-[#615d59] mt-1">Akses login terkunci otomatis lewat jam ini.</p>
+              </div>
             </div>
 
             <div class="pt-2 flex justify-end">
@@ -1504,7 +1520,22 @@
           <input type="text" id="new-exam-univ" value="Poltekkes Kemenkes Surakarta" required
             class="notion-input w-full px-3 py-2" />
         </div>
-
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="new-exam-waktu-buka" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+              Jadwal Buka (Opsional)
+            </label>
+            <input type="datetime-local" id="new-exam-waktu-buka"
+              class="notion-input w-full px-3 py-2" />
+          </div>
+          <div>
+            <label for="new-exam-waktu-tutup" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+              Jadwal Tutup (Opsional)
+            </label>
+            <input type="datetime-local" id="new-exam-waktu-tutup"
+              class="notion-input w-full px-3 py-2" />
+          </div>
+        </div>
         <div class="flex items-center justify-end gap-2.5 pt-2">
           <button type="button" onclick="closeNewExamModal()"
             class="notion-btn-secondary">
