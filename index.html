@@ -1693,6 +1693,43 @@
     </div>
   </div>
   <!-- ===================================================================== -->
+  <!-- MODAL AUDIT LOG KRONOLOGI PELANGGARAN TAB / JENDELA (PENGAWAS)        -->
+  <!-- ===================================================================== -->
+  <div id="modal-violation-log" onclick="if(event.target === this) closeViolationLogModal()"
+    class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+    <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <!-- Header Modal -->
+      <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#dd5b00]"></span>
+            <h3 class="notion-title text-[#000000]">Audit Log Pelanggaran Ujian</h3>
+            <span id="vlog-modal-total-badge" class="notion-pill px-2.5 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30">0x</span>
+          </div>
+          <p id="vlog-modal-student-info" class="text-[13px] text-[#615d59] mt-1">-</p>
+        </div>
+        <button type="button" onclick="closeViolationLogModal()" aria-label="Tutup modal audit log pelanggaran"
+          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px] shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Linimasa Kronologi Kejadian -->
+      <div id="vlog-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-3 flex-1 bg-white">
+        <!-- Diisi dinamis oleh JS -->
+      </div>
+
+      <!-- Footer Modal -->
+      <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex items-center justify-between gap-3 shrink-0">
+        <span class="text-[12px] text-[#615d59]">Catatan waktu memakai zona waktu server (WIB).</span>
+        <button type="button" onclick="closeViolationLogModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
   <!-- JAVASCRIPT UTAMA APLIKASI SPA (TERHUBUNG KE /api/cbt -> SUPABASE)      -->
   <!-- ===================================================================== -->
   <script type="module" src="./js/main.js"></script>
