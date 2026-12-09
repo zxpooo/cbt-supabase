@@ -64,17 +64,27 @@ export function renderAdminStudentsTable() {
   }
 
   tbody.innerHTML = filtered.map((s, idx) => {
-    const statusBadge = s.isOnline
-      ? `<span class="notion-pill px-2.5 py-0.5 bg-[#1aae39]/[0.08] text-[#000000] border border-[#1aae39]/30 inline-flex items-center gap-1.5">
+    let statusBadge = `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] inline-flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-[#a39e98]"></span>
+        <span>Offline</span>
+      </span>`;
+
+    if (s.isOnline) {
+      statusBadge = `<span class="notion-pill px-2.5 py-0.5 bg-[#1aae39]/[0.08] text-[#000000] border border-[#1aae39]/30 inline-flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-[#1aae39] animate-pulse"></span>
           <span>Online</span>
           <span class="text-[11px] font-mono text-[#0075de]">(${escapeHtml(s.activeKodeUjian)})</span>
-        </span>`
-      : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] inline-flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full bg-[#a39e98]"></span>
-          <span>Offline</span>
         </span>`;
-    const sessionControls = (s.isOnline && s.activeIdSesi)
+    } else if (s.hasActiveSession) {
+      statusBadge = `<span title="Koneksi peserta terputus atau tidak mengirim pembaruan > 90 detik"
+          class="notion-pill px-2.5 py-0.5 bg-[#dd5b00]/[0.08] text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
+          <span>Terputus</span>
+          <span class="text-[11px] font-mono text-[#793400]">(${escapeHtml(s.activeKodeUjian)})</span>
+        </span>`;
+    }
+
+    const sessionControls = ((s.hasActiveSession || s.isOnline) && s.activeIdSesi)
       ? `
         <button type="button" onclick="handleResetStudentSession(${idx})"
           title="Reset sesi aktif agar peserta dapat login dan memulai ulang"
