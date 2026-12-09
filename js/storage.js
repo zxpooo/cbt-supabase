@@ -1,6 +1,7 @@
 import { APP_STATE } from './state.js';
 import { runServer } from './api.js';
 import { executeExamSubmission } from './exam-student.js';
+import { forceLogoutKickedSession } from './auth.js';
 
 // =========================================================================
 // CADANGAN JAWABAN LOKAL (OFFLINE RESILIENCE VIA LOCALSTORAGE)
@@ -143,7 +144,7 @@ export function clearLocalExamStorage(idSesi) {
 }
 
 export async function syncProgressToServer(forceSync = false) {
-  if (APP_STATE.role !== 'student' || !APP_STATE.token || APP_STATE.isSubmitting || (!APP_STATE.isDirty && !forceSync)) {
+  if (APP_STATE.role !== 'student' || !APP_STATE.token || APP_STATE.isSubmitting) {
     return;
   }
 
@@ -156,6 +157,10 @@ export async function syncProgressToServer(forceSync = false) {
   updateExamSyncStatus('syncing');
   try {
     const res = await runServer('syncStudentProgress', APP_STATE.token, APP_STATE.answers, APP_STATE.doubtful);
+    if (res && res.sessionKicked) {
+      forceLogoutKickedSession(res.message);
+      return;
+    }
     if (res && res.success) {
       APP_STATE.isDirty = false;
       updateExamSyncStatus('synced');
