@@ -322,8 +322,80 @@ function mapExamRow(row) {
     statusManual: row.status_ujian || 'AKTIF',
     waktuBuka: row.waktu_buka || '',
     waktuTutup: row.waktu_tutup || '',
-    tampilkanPembahasan: row.tampilkan_pembahasan || 'TIDAK'
+    tampilkanPembahasan: row.tampilkan_pembahasan || 'TIDAK',
+    acakSoal: Boolean(row.acak_soal),
+    acakOpsi: Boolean(row.acak_opsi),
+    jumlahSoalTampil: Math.max(0, Number(row.jumlah_soal_tampil) || 0)
   };
+}
+
+function hashSeedString(str) {
+  let h = 2166136261;
+  const s = String(str || 'default-seed');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function createMulberry32(seedInt) {
+  let a = seedInt >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function seededShuffle(items, seedStr) {
+  const arr = items.slice();
+  const rng = createMulberry32(hashSeedString(seedStr));
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+function getAssignedQuestionsForSession(soalRows, session, examInfo) {
+  const rows = Array.isArray(soalRows) ? soalRows.slice() : [];
+  if (rows.length === 0) return [];
+
+  const sessionId = session && session.id_sesi ? String(session.id_sesi) : 'DEFAULT-SESI';
+  const poolLimit = Math.max(0, Number(examInfo && examInfo.jumlahSoalTampil) || 0);
+  const shuffleQuestions = Boolean(examInfo && examInfo.acakSoal);
+
+  let selected = rows;
+  if (poolLimit > 0 && poolLimit < rows.length) {
+    selected = seededShuffle(rows, `${sessionId}:POOL`).slice(0, poolLimit);
+    if (!shuffleQuestions) {
+      selected.sort((a, b) => Number(a.nomor_soal) - Number(b.nomor_soal));
+    }
+  } else if (shuffleQuestions) {
+    selected = seededShuffle(rows, `${sessionId}:ORDER`);
+  }
+
+  return selected;
+}
+
+function buildQuestionOptionOrder(row, sessionId, shouldShuffleOptions) {
+  const allCodes = ['A', 'B', 'C', 'D', 'E'];
+  if (!shouldShuffleOptions) return allCodes;
+
+  const filledCodes = allCodes.filter(code => {
+    const val = row[`pilihan_${code.toLowerCase()}`];
+    return val !== null && val !== undefined && String(val).trim() !== '';
+  });
+  const emptyCodes = allCodes.filter(code => !filledCodes.includes(code));
+
+  if (filledCodes.length <= 1) return allCodes;
+  const shuffledFilled = seededShuffle(filledCodes, `${sessionId}:${row.id_soal}:OPTS`);
+  return [...shuffledFilled, ...emptyCodes];
 }
 
 // =========================================================================
@@ -856,7 +928,10 @@ async function getQuestionsForStudent(supabase, token) {
     return { success: false, message: 'Gagal memuat butir soal: ' + soalErr.message };
   }
 
-  const questions = (soalRows || []).map(row => ({
+  const assignedRows = getAssignedQuestionsForSession(soalRows || [], session, examInfo);
+  const shouldShuffleOpts = Boolean(examInfo.acakOpsi);
+
+  const questions = assignedRows.map(row => ({
     idSoal: row.id_soal,
     nomorSoal: Number(row.nomor_soal),
     jenisSoal: row.jenis_soal || 'Pilihan Ganda',
@@ -864,6 +939,7 @@ async function getQuestionsForStudent(supabase, token) {
     gambarStimulusUrl: row.gambar_stimulus_url || '',
     teksSoal: row.teks_soal || '',
     gambarSoalUrl: row.gambar_soal_url || '',
+    optionOrder: buildQuestionOptionOrder(row, session.id_sesi, shouldShuffleOpts),
     pilihan: {
       A: row.pilihan_a || '',
       B: row.pilihan_b || '',
@@ -1025,7 +1101,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     .eq('id_ujian', examInfo.idUjian)
     .order('nomor_soal', { ascending: true });
 
-  const questions = soalRows || [];
+  const questions = getAssignedQuestionsForSession(soalRows || [], session, examInfo);
   let totalBenar = 0;
   let totalSalah = 0;
   let skorDiperoleh = 0;
@@ -1136,10 +1212,14 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
       .eq('id_ujian', examInfo.idUjian)
       .order('nomor_soal', { ascending: true });
 
-    reviewSoal = (soalRows || []).map(q => {
+    const assignedSoal = resRow.id_sesi
+      ? getAssignedQuestionsForSession(soalRows || [], { id_sesi: resRow.id_sesi }, examInfo)
+      : (soalRows || []).filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
+
+    reviewSoal = assignedSoal.map((q, idx) => {
       const det = detailJawaban[q.id_soal] || {};
       return {
-        nomorSoal: Number(q.nomor_soal),
+        nomorSoal: idx + 1,
         jenisSoal: q.jenis_soal || 'Pilihan Ganda',
         teksSoal: q.teks_soal || '',
         pilihan: {
@@ -1270,7 +1350,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     .eq('id_ujian', activeExamId)
     .order('nomor_soal', { ascending: true });
 
-  const questions = (soalRows || []).map(q => ({
+   || []).map(q => ({
     idSoal: q.id_soal,
     idUjian: q.id_ujian,
     nomorSoal: Number(q.nomor_soal),
@@ -1463,7 +1543,10 @@ async function createNewExam(supabase, token, payload) {
     status_ujian: p.statusUjian === 'DITUTUP' ? 'DITUTUP' : 'AKTIF',
     waktu_buka: waktuBuka,
     waktu_tutup: waktuTutup,
-    tampilkan_pembahasan: p.tampilkanPembahasan === 'YA' ? 'YA' : 'TIDAK'
+    tampilkan_pembahasan: p.tampilkanPembahasan === 'YA' ? 'YA' : 'TIDAK',
+    acak_soal: Boolean(p.acakSoal),
+    acak_opsi: Boolean(p.acakOpsi),
+    jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0)
   };
 
   const { error } = await supabase.from('daftar_ujian').insert([rowToInsert]);
@@ -1534,7 +1617,10 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
     nama_kelas: String(p.namaKelas || '').trim(),
     durasi_menit: Number(p.durasiMenit) || 60,
     status_ujian: p.statusUjian === 'DITUTUP' ? 'DITUTUP' : 'AKTIF',
-    tampilkan_pembahasan: p.tampilkanPembahasan === 'YA' ? 'YA' : 'TIDAK'
+    tampilkan_pembahasan: p.tampilkanPembahasan === 'YA' ? 'YA' : 'TIDAK',
+    acak_soal: Boolean(p.acakSoal),
+    acak_opsi: Boolean(p.acakOpsi),
+    jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0)
   };
 
   if (Object.prototype.hasOwnProperty.call(p, 'waktuBuka')) {
@@ -2134,7 +2220,11 @@ function computeItemAnalysis(questions, resultRows) {
       });
     });
 
-    const P = correctCount / N;
+    const itemRespondents = parsedParticipants.filter(
+      pt => pt.detail && Object.prototype.hasOwnProperty.call(pt.detail, q.idSoal)
+    ).length;
+    const denomP = itemRespondents > 0 ? itemRespondents : N;
+    const P = correctCount / denomP;
     let kategoriKesukaran = 'Sedang (Ideal)';
     if (P > 0.7) kategoriKesukaran = 'Mudah';
     else if (P < 0.3) kategoriKesukaran = 'Sukar';
