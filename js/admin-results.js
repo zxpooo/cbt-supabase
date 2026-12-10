@@ -201,7 +201,7 @@ export function renderResultsTable() {
           </div>
         </td>
         ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(nimVal || '-')}</td>` : ''}
-        <td class="py-3.5 px-4"><span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(r.kelas)}</span></td>
+        <td class="py-3.5 px-4 whitespace-nowrap"><span class="notion-pill whitespace-nowrap inline-block px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(r.kelas)}</span></td>
         <td class="py-3.5 px-4 font-bold text-[#0075de] text-[15px]">${r.nilaiAkhir}</td>
         <td class="py-3.5 px-4 text-[13px]">
           <span class="text-[#000000] font-medium">${r.totalBenar} Benar</span>
