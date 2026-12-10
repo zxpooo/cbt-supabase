@@ -421,9 +421,297 @@ export async function handleBatchDeleteResults(deleteAll) {
 }
 
 // -------------------------------------------------------------------------
-// C. ANALISIS BUTIR SOAL
+// C. ANALISIS BUTIR SOAL & GRAFIK DIAGNOSTIK PER SOAL (FASE 1)
 // -------------------------------------------------------------------------
+let ANALYSIS_FILTER_STATUS = 'all';
+let ANALYSIS_SEARCH_QUERY = '';
+let ANALYSIS_ACTIVE_MODAL_INDEX = 0;
+
+function parseOptionDistributionString(distStr) {
+  const counts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+  const raw = String(distStr || '');
+  const regex = /([A-E])\s*:\s*(\d+)/gi;
+  let match;
+  while ((match = regex.exec(raw)) !== null) {
+    const key = match[1].toUpperCase();
+    if (counts[key] !== undefined) {
+      counts[key] = Number(match[2]) || 0;
+    }
+  }
+  return counts;
+}
+
+function getQuestionMetaById(idSoal) {
+  const questions = APP_STATE.adminData.questions || [];
+  return questions.find(q => q.idSoal === idSoal) || null;
+}
+
+function extractKeyList(item, questionMeta) {
+  if (questionMeta && questionMeta.kunciJawaban) {
+    return String(questionMeta.kunciJawaban)
+      .toUpperCase()
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+  const qual = String(item.analisisKualitatif || '');
+  const m = qual.match(/Kunci\s*:\s*([A-E,\s]+)/i);
+  if (!m) return [];
+  return m[1]
+    .toUpperCase()
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+function computeDetailedDistractorMetrics(item, questionMeta, totalParticipantsFallback) {
+  const results = Array.isArray(APP_STATE.adminData.results) ? APP_STATE.adminData.results : [];
+  const counts = parseOptionDistributionString(item.distribusiOpsi);
+  const keys = extractKeyList(item, questionMeta);
+
+  const upperCounts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+  const lowerCounts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+  let itemRespondents = 0;
+  let blankCount = 0;
+
+  const N = results.length;
+  if (N > 0 && item.idSoal) {
+    const sorted = results.slice().sort((a, b) => {
+      if ((b.totalBenar || 0) !== (a.totalBenar || 0)) {
+        return (b.totalBenar || 0) - (a.totalBenar || 0);
+      }
+      return (b.nilaiAkhir || 0) - (a.nilaiAkhir || 0);
+    });
+
+    const groupSize = N >= 10 ? Math.max(1, Math.round(N * 0.27)) : Math.max(1, Math.floor(N / 2));
+    const upperSet = new Set(sorted.slice(0, groupSize));
+    const lowerSet = N >= 2 ? new Set(sorted.slice(N - groupSize)) : new Set();
+
+    results.forEach(r => {
+      const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
+      const hasItem = Object.prototype.hasOwnProperty.call(detMap, item.idSoal);
+      if (!hasItem) return;
+
+      itemRespondents += 1;
+      const ansRaw = String((detMap[item.idSoal] && detMap[item.idSoal].jawaban) || '').trim().toUpperCase();
+      if (!ansRaw || ansRaw === '-') {
+        blankCount += 1;
+        return;
+      }
+
+      const picks = ansRaw.split(',').map(s => s.trim()).filter(Boolean);
+      picks.forEach(opt => {
+        if (upperSet.has(r) && upperCounts[opt] !== undefined) upperCounts[opt] += 1;
+        if (lowerSet.has(r) && lowerCounts[opt] !== undefined) lowerCounts[opt] += 1;
+      });
+    });
+  }
+
+  const totalOptSum = counts.A + counts.B + counts.C + counts.D + counts.E;
+  const denom = itemRespondents > 0
+    ? itemRespondents
+    : Math.max(totalParticipantsFallback || 0, totalOptSum);
+
+  const visibleOptionKeys = ['A', 'B', 'C', 'D', 'E'].filter(k => {
+    if (k !== 'E') return true;
+    const hasOptText = Boolean(questionMeta && questionMeta.pilihanE && String(questionMeta.pilihanE).trim());
+    return hasOptText || counts.E > 0 || keys.includes('E');
+  });
+
+  const options = visibleOptionKeys.map(k => {
+    const count = counts[k] || 0;
+    const pct = denom > 0 ? Math.round((count / denom) * 1000) / 10 : 0;
+    const isKey = keys.includes(k);
+    const isDeadDistractor = !isKey && denom >= 5 && pct < 5;
+    const isMisleadingUpper = !isKey && denom >= 6 && upperCounts[k] > lowerCounts[k] && count >= 2;
+    const optText = questionMeta ? (questionMeta['pilihan' + k] || '') : '';
+
+    return {
+      key: k,
+      text: optText,
+      count,
+      pct,
+      isKey,
+      isDeadDistractor,
+      isMisleadingUpper,
+      upperCount: upperCounts[k] || 0,
+      lowerCount: lowerCounts[k] || 0
+    };
+  });
+
+  return {
+    denom,
+    blankCount,
+    keys,
+    options,
+    hasUpperLowerData: N >= 2 && itemRespondents >= 2
+  };
+}
+
+function buildInlineOptionBarsHtml(metrics) {
+  return `
+    <div class="space-y-1.5 pt-1">
+      ${metrics.options.map(opt => {
+        const barWidth = Math.min(100, Math.max(opt.count > 0 ? 4 : 0, opt.pct));
+        let barColor = 'bg-[#62aef0]';
+        let labelBadge = '';
+
+        if (opt.isKey) {
+          barColor = 'bg-[#1aae39]';
+          labelBadge = '<span class="text-[10px] font-semibold text-[#1aae39] ml-1">✓ Kunci</span>';
+        } else if (opt.isDeadDistractor) {
+          barColor = 'bg-[#dd5b00]';
+          labelBadge = '<span class="text-[10px] font-medium text-[#793400] ml-1">&lt;5%</span>';
+        }
+
+        return `
+          <div class="flex items-center gap-2 text-[12px]">
+            <span class="w-4 font-mono font-semibold ${opt.isKey ? 'text-[#1aae39]' : 'text-[#31302e]'} shrink-0">${opt.key}</span>
+            <div class="flex-1 h-2 bg-[#f6f5f4] border border-[#e6e6e6] rounded-full overflow-hidden">
+              <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${barWidth}%;"></div>
+            </div>
+            <span class="w-20 text-right font-mono text-[11px] text-[#615d59] shrink-0">
+              ${opt.count} (${opt.pct.toFixed(0)}%)${labelBadge}
+            </span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function buildPsychometricMeterHtml(value, type) {
+  if (typeof value !== 'number' || Number.isNaN(value)) return '';
+
+  let pct = 0;
+  let fillColor = 'bg-[#0075de]';
+  let idealNote = '';
+
+  if (type === 'P') {
+    pct = Math.max(0, Math.min(100, value * 100));
+    fillColor = value >= 0.3 && value <= 0.7 ? 'bg-[#1aae39]' : 'bg-[#dd5b00]';
+    idealNote = 'Ideal 0,30–0,70';
+  } else if (type === 'D') {
+    pct = Math.max(0, Math.min(100, ((value + 1) / 2) * 100));
+    fillColor = value >= 0.3 ? 'bg-[#1aae39]' : (value >= 0.2 ? 'bg-[#dd5b00]' : 'bg-[#ff64c8]');
+    idealNote = 'Baik ≥ 0,30';
+  } else if (type === 'r') {
+    pct = Math.max(0, Math.min(100, ((value + 1) / 2) * 100));
+    fillColor = value >= 0.3 ? 'bg-[#1aae39]' : (value >= 0.15 ? 'bg-[#dd5b00]' : 'bg-[#ff64c8]');
+    idealNote = 'Valid ≥ 0,30';
+  }
+
+  return `
+    <div class="mt-1.5 space-y-1">
+      <div class="w-full h-1.5 bg-[#f6f5f4] border border-[#e6e6e6] rounded-full overflow-hidden">
+        <div class="h-full ${fillColor} rounded-full" style="width: ${pct}%;"></div>
+      </div>
+      <span class="block text-[11px] text-[#a39e98]">${idealNote}</span>
+    </div>
+  `;
+}
+
+function ensureItemAnalysisEnhancementsUi() {
+  const panel = document.getElementById('admin-panel-analysis');
+  const tbody = document.getElementById('admin-analysis-tbody');
+  const tableCard = tbody ? tbody.closest('.notion-card') : null;
+
+  if (panel && tableCard && !document.getElementById('analysis-visual-summary-card')) {
+    const summaryCard = document.createElement('div');
+    summaryCard.id = 'analysis-visual-summary-card';
+    summaryCard.className = 'notion-card p-5 space-y-4';
+    summaryCard.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="notion-eyebrow uppercase text-[#31302e] flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#0075de]"></span>
+            <span>Distribusi Kualitas &amp; Filter Butir Soal</span>
+          </h3>
+          <p class="text-[12px] text-[#615d59] mt-0.5">
+            Batang hijau pada grafik soal menandai <strong>Kunci Jawaban</strong>, biru menandai pengecoh aktif, dan oranye menandai pengecoh pasif (&lt;5%).
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="text" id="filter-analysis-search" oninput="filterItemAnalysisList()"
+            placeholder="Cari no. atau teks soal..."
+            class="notion-input px-3 py-1.5 text-[13px] min-h-[38px] w-48 sm:w-56" />
+          <select id="filter-analysis-status" onchange="filterItemAnalysisList()"
+            class="notion-input px-3 py-1.5 text-[13px] min-h-[38px]">
+            <option value="all">Semua Status Butir</option>
+            <option value="diterima">Diterima</option>
+            <option value="revisi">Perlu Revisi</option>
+            <option value="ditolak">Ditolak</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Stacked Bar Sebaran Status Butir -->
+      <div class="space-y-2">
+        <div id="analysis-status-stacked-bar" class="w-full h-3 bg-[#f6f5f4] border border-[#e6e6e6] rounded-full overflow-hidden flex"></div>
+        <div id="analysis-status-legend" class="flex flex-wrap items-center gap-3 text-[12px] text-[#31302e]"></div>
+      </div>
+    `;
+    panel.insertBefore(summaryCard, tableCard);
+  }
+
+  if (!document.getElementById('modal-item-analysis-chart')) {
+    const modalWrap = document.createElement('div');
+    modalWrap.innerHTML = `
+      <div id="modal-item-analysis-chart" onclick="if(event.target === this) closeItemAnalysisChartModal()"
+        class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="notion-modal max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden bg-white">
+          <!-- Header Modal -->
+          <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+                <h3 id="ichart-modal-title" class="notion-title text-[#000000]">Grafik Analisis Butir Soal</h3>
+                <span id="ichart-modal-status-pill" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] border border-[#e6e6e6] text-[#000000]">-</span>
+              </div>
+              <p id="ichart-modal-subtitle" class="text-[13px] text-[#615d59] mt-0.5">-</p>
+            </div>
+            <button type="button" onclick="closeItemAnalysisChartModal()"
+              class="notion-btn-utility px-2.5 py-1.5 text-[13px] shrink-0">Tutup</button>
+          </div>
+
+          <!-- Body Modal -->
+          <div id="ichart-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-5 flex-1"></div>
+
+          <!-- Footer Navigasi Antar Soal -->
+          <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-2">
+              <button type="button" id="ichart-btn-prev" onclick="navigateItemAnalysisChartModal(-1)"
+                class="notion-btn-utility px-3 py-1.5 text-[13px] disabled:opacity-40">
+                &larr; Soal Sebelumnya
+              </button>
+              <button type="button" id="ichart-btn-next" onclick="navigateItemAnalysisChartModal(1)"
+                class="notion-btn-utility px-3 py-1.5 text-[13px] disabled:opacity-40">
+                Soal Berikutnya &rarr;
+              </button>
+            </div>
+            <button type="button" onclick="closeItemAnalysisChartModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modalWrap.firstElementChild);
+  }
+}
+
+export function filterItemAnalysisList() {
+  const searchEl = document.getElementById('filter-analysis-search');
+  const statusEl = document.getElementById('filter-analysis-status');
+  ANALYSIS_SEARCH_QUERY = searchEl ? searchEl.value.trim().toLowerCase() : '';
+  ANALYSIS_FILTER_STATUS = statusEl ? statusEl.value : 'all';
+  renderItemAnalysisTable();
+}
+
 export function renderItemAnalysisTable() {
+  ensureItemAnalysisEnhancementsUi();
+
   const analysis = APP_STATE.adminData.analysis;
   const tbody = document.getElementById('admin-analysis-tbody');
 
@@ -449,20 +737,83 @@ export function renderItemAnalysisTable() {
     warnBox.classList.add('hidden');
   }
 
-  if (!analysis.items || analysis.items.length === 0) {
+  const allItems = Array.isArray(analysis.items) ? analysis.items : [];
+
+  // Perbarui Stacked Bar Ringkasan Status Butir
+  const countDiterima = allItems.filter(it => String(it.statusButir).includes('Diterima')).length;
+  const countRevisi = allItems.filter(it => String(it.statusButir).includes('Revisi')).length;
+  const countDitolak = allItems.filter(it => String(it.statusButir).includes('Ditolak')).length;
+  const countLainnya = Math.max(0, allItems.length - countDiterima - countRevisi - countDitolak);
+
+  const stackedBarEl = document.getElementById('analysis-status-stacked-bar');
+  const legendEl = document.getElementById('analysis-status-legend');
+  if (stackedBarEl && legendEl) {
+    if (allItems.length === 0) {
+      stackedBarEl.innerHTML = '';
+      legendEl.innerHTML = '<span class="text-[#615d59]">Belum ada butir soal.</span>';
+    } else {
+      const total = allItems.length;
+      const pctOk = (countDiterima / total) * 100;
+      const pctRev = (countRevisi / total) * 100;
+      const pctRej = (countDitolak / total) * 100;
+      const pctOther = (countLainnya / total) * 100;
+
+      stackedBarEl.innerHTML = `
+        ${pctOk > 0 ? `<div class="h-full bg-[#1aae39]" style="width:${pctOk}%" title="Diterima: ${countDiterima}"></div>` : ''}
+        ${pctRev > 0 ? `<div class="h-full bg-[#dd5b00]" style="width:${pctRev}%" title="Revisi: ${countRevisi}"></div>` : ''}
+        ${pctRej > 0 ? `<div class="h-full bg-[#ff64c8]" style="width:${pctRej}%" title="Ditolak: ${countDitolak}"></div>` : ''}
+        ${pctOther > 0 ? `<div class="h-full bg-[#a39e98]" style="width:${pctOther}%" title="Indikatif/Menunggu: ${countLainnya}"></div>` : ''}
+      `;
+
+      legendEl.innerHTML = `
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#1aae39]"></span> Diterima: <strong>${countDiterima}</strong></span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#dd5b00]"></span> Revisi: <strong>${countRevisi}</strong></span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ff64c8]"></span> Ditolak: <strong>${countDitolak}</strong></span>
+        ${countLainnya > 0 ? `<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#a39e98]"></span> Indikatif / Menunggu: <strong>${countLainnya}</strong></span>` : ''}
+      `;
+    }
+  }
+
+  if (allItems.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-[#615d59]">Belum ada butir soal untuk dianalisis.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = analysis.items.map(item => {
+  const filteredItems = allItems
+    .map((item, originalIdx) => ({ item, originalIdx }))
+    .filter(({ item }) => {
+      const statusLower = String(item.statusButir || '').toLowerCase();
+      if (ANALYSIS_FILTER_STATUS === 'diterima' && !statusLower.includes('diterima')) return false;
+      if (ANALYSIS_FILTER_STATUS === 'revisi' && !statusLower.includes('revisi')) return false;
+      if (ANALYSIS_FILTER_STATUS === 'ditolak' && !statusLower.includes('ditolak')) return false;
+
+      if (ANALYSIS_SEARCH_QUERY) {
+        const qMeta = getQuestionMetaById(item.idSoal);
+        const hay = `${item.nomorSoal} ${item.idSoal} ${item.analisisKualitatif} ${qMeta ? qMeta.teksSoal : ''}`.toLowerCase();
+        if (!hay.includes(ANALYSIS_SEARCH_QUERY)) return false;
+      }
+      return true;
+    });
+
+  if (filteredItems.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-[#615d59]">Tidak ada butir soal yang sesuai dengan filter pencarian.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filteredItems.map(({ item, originalIdx }) => {
+    const qMeta = getQuestionMetaById(item.idSoal);
+    const metrics = computeDetailedDistractorMetrics(item, qMeta, analysis.jumlahPeserta);
+
     const pDisplay = isValidNum(item.tingkatKesukaran)
-      ? `<strong class="font-semibold text-[#000000]">${item.tingkatKesukaran.toFixed(3)}</strong><br><span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriKesukaran)}</span>`
+      ? `<strong class="font-semibold text-[#000000]">${item.tingkatKesukaran.toFixed(3)}</strong><br><span class="text-[#615d59] text-[12px]">${escapeHtml(item.kategoriKesukaran)}</span>${buildPsychometricMeterHtml(item.tingkatKesukaran, 'P')}`
       : `<span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriKesukaran || 'Belum Cukup Data')}</span>`;
+
     const dDisplay = isValidNum(item.dayaPembeda)
-      ? `<strong class="font-semibold text-[#000000]">${item.dayaPembeda.toFixed(3)}</strong><br><span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriDayaPembeda)}</span>`
+      ? `<strong class="font-semibold text-[#000000]">${item.dayaPembeda.toFixed(3)}</strong><br><span class="text-[#615d59] text-[12px]">${escapeHtml(item.kategoriDayaPembeda)}</span>${buildPsychometricMeterHtml(item.dayaPembeda, 'D')}`
       : `<span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriDayaPembeda || 'Belum Cukup Data')}</span>`;
+
     const rDisplay = isValidNum(item.validitasR)
-      ? `<strong class="font-semibold text-[#000000]">${item.validitasR.toFixed(3)}</strong><br><span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriValiditas)}</span>`
+      ? `<strong class="font-semibold text-[#000000]">${item.validitasR.toFixed(3)}</strong><br><span class="text-[#615d59] text-[12px]">${escapeHtml(item.kategoriValiditas)}</span>${buildPsychometricMeterHtml(item.validitasR, 'r')}`
       : `<span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriValiditas || 'Belum Cukup Data')}</span>`;
 
     const statusText = String(item.statusButir || 'Menunggu Data');
@@ -471,20 +822,30 @@ export function renderItemAnalysisTable() {
     else if (statusText.includes('Ditolak')) dotColor = 'bg-[#ff64c8]';
     else if (statusText.includes('Revisi') || statusText.includes('Indikatif')) dotColor = 'bg-[#dd5b00]';
 
+    const stemPreview = qMeta && qMeta.teksSoal
+      ? `<p class="text-[12px] text-[#615d59] line-clamp-2">${escapeHtml(qMeta.teksSoal)}</p>`
+      : '';
+
     return `
       <tr class="hover:bg-[#f6f5f4]/70 align-top transition-colors">
         <td class="py-3.5 px-4 font-semibold text-[#000000]">${item.nomorSoal}</td>
-        <td class="py-3.5 px-4 space-y-1.5 max-w-xs">
-          <div class="text-[#000000]">${escapeHtml(item.analisisKualitatif)}</div>
-          <div class="text-[12px] font-mono text-[#615d59] bg-[#f6f5f4] border border-[#e6e6e6] px-2 py-0.5 rounded-[4px] inline-block">
-            Sebaran: ${escapeHtml(item.distribusiOpsi)}
+        <td class="py-3.5 px-4 space-y-1.5 min-w-[240px] max-w-sm">
+          <div class="text-[13px] font-medium text-[#000000]">${escapeHtml(item.analisisKualitatif)}</div>
+          ${stemPreview}
+          ${buildInlineOptionBarsHtml(metrics)}
+          <div class="pt-1">
+            <button type="button" onclick="openItemAnalysisChartModal(${originalIdx})"
+              class="notion-btn-utility min-h-[34px] py-1 px-2.5 text-[12px] text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1] inline-flex items-center gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+              <span>Detail Grafik</span>
+            </button>
           </div>
         </td>
-        <td class="py-3.5 px-4">${pDisplay}</td>
-        <td class="py-3.5 px-4">${dDisplay}</td>
-        <td class="py-3.5 px-4">${rDisplay}</td>
+        <td class="py-3.5 px-4 min-w-[125px]">${pDisplay}</td>
+        <td class="py-3.5 px-4 min-w-[125px]">${dDisplay}</td>
+        <td class="py-3.5 px-4 min-w-[125px]">${rDisplay}</td>
         <td class="py-3.5 px-4">
-          <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5">
+          <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5 whitespace-nowrap">
             <span class="w-2 h-2 rounded-full ${dotColor}"></span>
             <span>${escapeHtml(statusText)}</span>
           </span>
@@ -494,3 +855,174 @@ export function renderItemAnalysisTable() {
     `;
   }).join('');
 }
+
+export function openItemAnalysisChartModal(itemIdx) {
+  ensureItemAnalysisEnhancementsUi();
+  const analysis = APP_STATE.adminData.analysis;
+  if (!analysis || !Array.isArray(analysis.items) || !analysis.items[itemIdx]) return;
+
+  ANALYSIS_ACTIVE_MODAL_INDEX = itemIdx;
+  const item = analysis.items[itemIdx];
+  const qMeta = getQuestionMetaById(item.idSoal);
+  const metrics = computeDetailedDistractorMetrics(item, qMeta, analysis.jumlahPeserta);
+  const isValidNum = (v) => typeof v === 'number' && !Number.isNaN(v);
+
+  document.getElementById('ichart-modal-title').textContent = `Grafik Analisis Soal No. ${item.nomorSoal}`;
+  document.getElementById('ichart-modal-subtitle').textContent =
+    `ID: ${item.idSoal} • Responden Butir: ${metrics.denom} peserta${metrics.blankCount > 0 ? ` (${metrics.blankCount} tidak menjawab)` : ''}`;
+
+  const statusPill = document.getElementById('ichart-modal-status-pill');
+  statusPill.textContent = item.statusButir || 'Menunggu Data';
+
+  const prevBtn = document.getElementById('ichart-btn-prev');
+  const nextBtn = document.getElementById('ichart-btn-next');
+  if (prevBtn) prevBtn.disabled = itemIdx <= 0;
+  if (nextBtn) nextBtn.disabled = itemIdx >= analysis.items.length - 1;
+
+  // Deteksi otomatis pengecoh mati atau mengecoh kelompok atas
+  const distractorAlerts = [];
+  metrics.options.forEach(opt => {
+    if (opt.isDeadDistractor) {
+      distractorAlerts.push(`Opsi <strong>${opt.key}</strong> hanya dipilih oleh ${opt.count} peserta (${opt.pct.toFixed(1)}%) — pengecoh kurang berfungsi (&lt;5%).`);
+    }
+    if (opt.isMisleadingUpper) {
+      distractorAlerts.push(`Opsi <strong>${opt.key}</strong> lebih banyak dipilih kelompok atas (${opt.upperCount}) dibanding kelompok bawah (${opt.lowerCount}) — periksa potensi ambiguitas redaksi.`);
+    }
+  });
+
+  const bodyEl = document.getElementById('ichart-modal-body');
+  bodyEl.innerHTML = `
+    <!-- Teks Pokok Soal -->
+    <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[10px] p-4 space-y-1.5">
+      <span class="notion-eyebrow uppercase text-[#615d59] block">${escapeHtml(item.analisisKualitatif)}</span>
+      <p class="text-[14px] text-[#000000] leading-relaxed whitespace-pre-line">
+        ${escapeHtml(qMeta && qMeta.teksSoal ? qMeta.teksSoal : '(Teks pertanyaan tidak tersedia)')}
+      </p>
+    </div>
+
+    <!-- Grafik Batang Distribusi Jawaban & Perbandingan Kelompok Atas vs Bawah -->
+    <div class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h4 class="notion-eyebrow uppercase text-[#31302e]">Distribusi Jawaban &amp; Efektivitas Pengecoh</h4>
+        ${metrics.hasUpperLowerData ? `
+          <div class="flex items-center gap-3 text-[12px] text-[#615d59]">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#0075de]"></span> Kelompok Atas</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#a39e98]"></span> Kelompok Bawah</span>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="space-y-2.5">
+        ${metrics.options.map(opt => {
+          const totalWidth = Math.min(100, Math.max(opt.count > 0 ? 3 : 0, opt.pct));
+          let barColor = 'bg-[#62aef0]';
+          let badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] text-[11px]">Pengecoh</span>';
+
+          if (opt.isKey) {
+            barColor = 'bg-[#1aae39]';
+            badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#1aae39]/10 text-[#1aae39] border border-[#1aae39]/30 text-[11px]">Kunci Jawaban</span>';
+          } else if (opt.isMisleadingUpper) {
+            barColor = 'bg-[#ff64c8]';
+            badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#ff64c8]/10 text-[#793400] border border-[#ff64c8]/40 text-[11px]">Menjebak Kelompok Atas</span>';
+          } else if (opt.isDeadDistractor) {
+            barColor = 'bg-[#dd5b00]';
+            badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 text-[11px]">Pengecoh Pasif (&lt;5%)</span>';
+          }
+
+          return `
+            <div class="p-3.5 rounded-[10px] border ${opt.isKey ? 'border-[#1aae39]/50 bg-[#1aae39]/[0.03]' : 'border-[#e6e6e6] bg-white'} space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-[4px] border ${opt.isKey ? 'bg-[#1aae39] text-white border-[#1aae39]' : 'bg-[#f6f5f4] text-[#000000] border-[#e6e6e6]'} font-semibold text-[12px] flex items-center justify-center">
+                    ${opt.key}
+                  </span>
+                  ${badgeHtml}
+                </div>
+                <div class="flex items-center gap-3 text-[12px]">
+                  ${metrics.hasUpperLowerData ? `
+                    <span class="text-[#615d59]">
+                      Atas: <strong class="text-[#0075de]">${opt.upperCount}</strong> &bull;
+                      Bawah: <strong class="text-[#31302e]">${opt.lowerCount}</strong>
+                    </span>
+                  ` : ''}
+                  <span class="font-mono font-semibold text-[#000000]">${opt.count} peserta (${opt.pct.toFixed(1)}%)</span>
+                </div>
+              </div>
+
+              ${opt.text ? `<p class="text-[13px] text-[#31302e] leading-snug">${escapeHtml(opt.text)}</p>` : ''}
+
+              <div class="w-full h-3 bg-[#f6f5f4] border border-[#e6e6e6] rounded-full overflow-hidden">
+                <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${totalWidth}%;"></div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    ${distractorAlerts.length > 0 ? `
+      <div class="p-3.5 rounded-[10px] bg-[#dd5b00]/[0.06] border border-[#dd5b00]/30 space-y-1 text-[13px] text-[#793400]">
+        <div class="font-semibold">Catatan Diagnostik Pengecoh:</div>
+        <ul class="list-disc list-inside space-y-0.5">
+          ${distractorAlerts.map(msg => `<li>${msg}</li>`).join('')}
+        </ul>
+      </div>
+    ` : ''}
+
+    <!-- 3 Kartu Metrik Psikometri -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="p-3.5 rounded-[10px] border border-[#e6e6e6] bg-[#f6f5f4]/50">
+        <span class="notion-eyebrow uppercase text-[#615d59] block">Tingkat Kesukaran (P)</span>
+        <div class="text-xl font-bold text-[#000000] mt-1">
+          ${isValidNum(item.tingkatKesukaran) ? item.tingkatKesukaran.toFixed(3) : '-'}
+        </div>
+        <span class="text-[12px] text-[#615d59]">${escapeHtml(item.kategoriKesukaran || '-')}</span>
+        ${buildPsychometricMeterHtml(item.tingkatKesukaran, 'P')}
+      </div>
+
+      <div class="p-3.5 rounded-[10px] border border-[#e6e6e6] bg-[#f6f5f4]/50">
+        <span class="notion-eyebrow uppercase text-[#615d59] block">Daya Pembeda (D)</span>
+        <div class="text-xl font-bold text-[#000000] mt-1">
+          ${isValidNum(item.dayaPembeda) ? item.dayaPembeda.toFixed(3) : '-'}
+        </div>
+        <span class="text-[12px] text-[#615d59]">${escapeHtml(item.kategoriDayaPembeda || '-')}</span>
+        ${buildPsychometricMeterHtml(item.dayaPembeda, 'D')}
+      </div>
+
+      <div class="p-3.5 rounded-[10px] border border-[#e6e6e6] bg-[#f6f5f4]/50">
+        <span class="notion-eyebrow uppercase text-[#615d59] block">Validitas Butir (r)</span>
+        <div class="text-xl font-bold text-[#000000] mt-1">
+          ${isValidNum(item.validitasR) ? item.validitasR.toFixed(3) : '-'}
+        </div>
+        <span class="text-[12px] text-[#615d59]">${escapeHtml(item.kategoriValiditas || '-')}</span>
+        ${buildPsychometricMeterHtml(item.validitasR, 'r')}
+      </div>
+    </div>
+
+    <!-- Rekomendasi Tindak Lanjut -->
+    <div class="p-3.5 rounded-[10px] border border-[#e6e6e6] bg-white text-[13px] text-[#31302e]">
+      <strong class="font-semibold text-[#000000]">Rekomendasi Tindak Lanjut:</strong> ${escapeHtml(item.tindakLanjut || '-')}
+    </div>
+  `;
+
+  document.getElementById('modal-item-analysis-chart').classList.remove('hidden');
+}
+
+export function navigateItemAnalysisChartModal(delta) {
+  const analysis = APP_STATE.adminData.analysis;
+  if (!analysis || !Array.isArray(analysis.items)) return;
+  const nextIdx = ANALYSIS_ACTIVE_MODAL_INDEX + delta;
+  if (nextIdx >= 0 && nextIdx < analysis.items.length) {
+    openItemAnalysisChartModal(nextIdx);
+  }
+}
+
+export function closeItemAnalysisChartModal() {
+  const modal = document.getElementById('modal-item-analysis-chart');
+  if (modal) modal.classList.add('hidden');
+}
+
+window.filterItemAnalysisList = filterItemAnalysisList;
+window.openItemAnalysisChartModal = openItemAnalysisChartModal;
+window.navigateItemAnalysisChartModal = navigateItemAnalysisChartModal;
+window.closeItemAnalysisChartModal = closeItemAnalysisChartModal;
