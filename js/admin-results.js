@@ -43,6 +43,7 @@ export function getFilteredSortedResults() {
 
 export function renderResultsTable() {
   ensureResultsExcelExportUi();
+  ensureExamReportPrintUi();
   const allResults = APP_STATE.adminData.results;
   const filtered = getFilteredSortedResults();
   const hasNim = APP_STATE.adminData.hasNimColumn;
@@ -1335,3 +1336,525 @@ window.filterItemAnalysisList = filterItemAnalysisList;
 window.openItemAnalysisChartModal = openItemAnalysisChartModal;
 window.navigateItemAnalysisChartModal = navigateItemAnalysisChartModal;
 window.closeItemAnalysisChartModal = closeItemAnalysisChartModal;
+
+// -------------------------------------------------------------------------
+// D. CETAK BERITA ACARA PELAKSANAAN UJIAN & LAMPIRAN NILAI (FORMAT A4)
+// -------------------------------------------------------------------------
+function ensureExamReportPrintUi() {
+  const csvBtn = document.querySelector('#admin-panel-results button[onclick="exportResultsToCsv()"]');
+  if (!csvBtn || document.getElementById('btn-print-exam-report')) return;
+
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button';
+  printBtn.id = 'btn-print-exam-report';
+  printBtn.setAttribute('onclick', 'openExamReportPrintModal()');
+  printBtn.className = 'notion-btn-utility flex items-center gap-1.5 text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1]';
+  printBtn.innerHTML = `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+      <polyline points="6 9 6 2 18 2 18 9"/>
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+      <rect width="12" height="8" x="6" y="14"/>
+    </svg>
+    <span>Cetak Berita Acara</span>
+  `;
+
+  csvBtn.parentNode.insertBefore(printBtn, csvBtn);
+
+  if (!document.getElementById('modal-print-exam-report')) {
+    const modalWrap = document.createElement('div');
+    modalWrap.innerHTML = `
+      <div id="modal-print-exam-report" onclick="if(event.target === this) closeExamReportPrintModal()"
+        class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="notion-modal max-w-xl w-full p-6 space-y-5 bg-white">
+          <div class="flex items-center justify-between border-b border-[#e6e6e6] pb-3.5">
+            <h3 class="notion-title text-[#000000] flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+              <span>Cetak Berita Acara Pelaksanaan Ujian (A4)</span>
+            </h3>
+            <button type="button" onclick="closeExamReportPrintModal()"
+              class="notion-btn-utility px-2.5 py-1 text-[13px]">Tutup</button>
+          </div>
+
+          <form onsubmit="executePrintExamReport(event)" class="space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="ba-hari-tanggal" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Hari &amp; Tanggal Ujian *
+                </label>
+                <input type="text" id="ba-hari-tanggal" required
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+              <div>
+                <label for="ba-waktu" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Waktu Pelaksanaan *
+                </label>
+                <input type="text" id="ba-waktu" required
+                  placeholder="Contoh: 08.00 – 09.30 WIB"
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="ba-ruang" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Ruang / Media Pelaksanaan
+                </label>
+                <input type="text" id="ba-ruang" value="Ruang CBT / Daring Terawas"
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+              <div>
+                <label for="ba-terdaftar" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Jumlah Peserta Terdaftar *
+                </label>
+                <input type="number" id="ba-terdaftar" min="0" required
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="ba-pengawas" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Nama Pengawas Ujian
+                </label>
+                <input type="text" id="ba-pengawas" placeholder="Nama lengkap & gelar"
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+              <div>
+                <label for="ba-nip-pengawas" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  NIP / NIDN Pengawas
+                </label>
+                <input type="text" id="ba-nip-pengawas" placeholder="Opsional"
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="ba-koordinator" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Dosen Pengampu / Koordinator MK
+                </label>
+                <input type="text" id="ba-koordinator" placeholder="Nama lengkap & gelar"
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+              <div>
+                <label for="ba-nip-koordinator" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  NIP / NIDN Dosen Pengampu
+                </label>
+                <input type="text" id="ba-nip-koordinator" placeholder="Opsional"
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+            </div>
+
+            <div>
+              <label for="ba-catatan" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                Catatan Kejadian Selama Ujian
+              </label>
+              <textarea id="ba-catatan" rows="2"
+                class="notion-input w-full px-3 py-2"></textarea>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onclick="closeExamReportPrintModal()" class="notion-btn-secondary">
+                Batal
+              </button>
+              <button type="submit" class="notion-btn-primary">
+                Buka Berita Acara (A4)
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modalWrap.firstElementChild);
+  }
+}
+
+export function openExamReportPrintModal() {
+  ensureExamReportPrintUi();
+
+  const cfg = APP_STATE.adminData.config || {};
+  const results = getFilteredSortedResults();
+  const students = APP_STATE.adminData.students || [];
+  const kelasFilter = document.getElementById('filter-result-class').value;
+
+  const now = new Date();
+  const dateFormatted = now.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+
+  const registeredCount = kelasFilter
+    ? students.filter(s => s.kelas === kelasFilter).length
+    : students.length;
+
+  const violators = results.filter(r => (Number(r.pelanggaranTab) || 0) > 0);
+  const defaultNote = violators.length > 0
+    ? `Ujian berlangsung tertib. Tercatat ${violators.length} peserta mengalami peringatan perpindahan tab/jendela oleh sistem (rincian terlampir).`
+    : 'Ujian berlangsung dengan tertib, lancar, dan tidak terdapat kendala teknis maupun pelanggaran tata tertib.';
+
+  document.getElementById('ba-hari-tanggal').value = dateFormatted;
+  document.getElementById('ba-waktu').value = `Sesuai Jadwal (${cfg.durasi || 60} Menit)`;
+  document.getElementById('ba-terdaftar').value = Math.max(registeredCount, results.length);
+  document.getElementById('ba-catatan').value = defaultNote;
+
+  document.getElementById('modal-print-exam-report').classList.remove('hidden');
+}
+
+export function closeExamReportPrintModal() {
+  const modal = document.getElementById('modal-print-exam-report');
+  if (modal) modal.classList.add('hidden');
+}
+
+export function executePrintExamReport(e) {
+  if (e) e.preventDefault();
+
+  const cfg = APP_STATE.adminData.config || {};
+  const questions = APP_STATE.adminData.questions || [];
+  const rows = getFilteredSortedResults();
+  const hasNim = Boolean(APP_STATE.adminData.hasNimColumn);
+  const kelasFilter = document.getElementById('filter-result-class').value;
+
+  const hariTanggal = document.getElementById('ba-hari-tanggal').value.trim();
+  const waktu = document.getElementById('ba-waktu').value.trim();
+  const ruang = document.getElementById('ba-ruang').value.trim() || '-';
+  const terdaftar = Math.max(0, Number(document.getElementById('ba-terdaftar').value) || 0);
+  const pengawas = document.getElementById('ba-pengawas').value.trim() || '........................................';
+  const nipPengawas = document.getElementById('ba-nip-pengawas').value.trim();
+  const koordinator = document.getElementById('ba-koordinator').value.trim() || '........................................';
+  const nipKoordinator = document.getElementById('ba-nip-koordinator').value.trim();
+  const catatan = document.getElementById('ba-catatan').value.trim() || '-';
+
+  const hadir = rows.length;
+  const tidakHadir = Math.max(0, terdaftar - hadir);
+  const scores = rows.map(r => Number(r.nilaiAkhir) || 0);
+  const avgScore = hadir > 0 ? (scores.reduce((a, b) => a + b, 0) / hadir).toFixed(2) : '0.00';
+  const maxScore = hadir > 0 ? Math.max(...scores) : 0;
+  const minScore = hadir > 0 ? Math.min(...scores) : 0;
+  const totalTabViolations = rows.reduce((a, r) => a + (Number(r.pelanggaranTab) || 0), 0);
+
+  const participantRowsHtml = rows.length > 0
+    ? rows.map((r, idx) => `
+      <tr>
+        <td class="c">${idx + 1}</td>
+        <td>${escapeHtml(r.namaMahasiswa || '-')}</td>
+        ${hasNim ? `<td class="c mono">${escapeHtml(r.nim || '-')}</td>` : ''}
+        <td class="c">${escapeHtml(r.kelas || '-')}</td>
+        <td class="c">${escapeHtml(r.timestamp || '-')}</td>
+        <td class="c"><strong>${r.nilaiAkhir}</strong></td>
+        <td class="c">${r.totalBenar} / ${r.totalSalah}</td>
+        <td class="c">${r.pelanggaranTab > 0 ? `${r.pelanggaranTab}x Tab` : 'Tertib'}</td>
+      </tr>
+    `).join('')
+    : `<tr><td colspan="${hasNim ? 8 : 7}" class="c">Belum ada data peserta yang mengumpulkan ujian.</td></tr>`;
+
+  const printWin = window.open('', '_blank', 'width=960,height=760');
+  if (!printWin) {
+    showToast('Pop-up diblokir browser. Izinkan pop-up untuk membuka Berita Acara.', 'warning');
+    return;
+  }
+
+  printWin.document.open();
+  printWin.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Berita Acara Ujian - ${escapeHtml(cfg.kodeUjian || 'CBT')}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 15mm 18mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 11.5pt;
+      line-height: 1.45;
+      color: #000000;
+      background: #f3f4f6;
+    }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #1e293b;
+      color: #ffffff;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: Arial, sans-serif;
+      font-size: 13px;
+    }
+    .toolbar button {
+      background: #0075de;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .page-sheet {
+      max-width: 210mm;
+      margin: 14px auto;
+      background: #ffffff;
+      padding: 14mm 16mm;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+    .kop {
+      text-align: center;
+      border-bottom: 3px double #000000;
+      padding-bottom: 3mm;
+      margin-bottom: 5mm;
+    }
+    .kop h1 {
+      margin: 0;
+      font-size: 14pt;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .kop p {
+      margin: 1mm 0 0;
+      font-size: 10.5pt;
+    }
+    .doc-title {
+      text-align: center;
+      margin: 4mm 0 5mm;
+    }
+    .doc-title h2 {
+      margin: 0;
+      font-size: 12.5pt;
+      text-decoration: underline;
+      text-transform: uppercase;
+    }
+    .doc-title span {
+      font-size: 10.5pt;
+    }
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 3mm 0 4mm;
+    }
+    .meta-table td {
+      padding: 1mm 1.5mm;
+      vertical-align: top;
+    }
+    .meta-table td.lbl {
+      width: 48mm;
+    }
+    .meta-table td.sep {
+      width: 4mm;
+    }
+    .grid-stats {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 3mm 0 4mm;
+      font-size: 10.5pt;
+    }
+    .grid-stats th, .grid-stats td {
+      border: 1px solid #000000;
+      padding: 2mm 3mm;
+      text-align: center;
+    }
+    .grid-stats th {
+      background: #f1f5f9;
+    }
+    .note-box {
+      border: 1px solid #000000;
+      padding: 2.5mm 3.5mm;
+      min-height: 18mm;
+      margin: 2mm 0 5mm;
+    }
+    .sign-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 6mm;
+      page-break-inside: avoid;
+    }
+    .sign-grid td {
+      width: 50%;
+      text-align: center;
+      vertical-align: top;
+      padding: 0 4mm;
+    }
+    .sign-space {
+      height: 18mm;
+    }
+    .appendix-break {
+      page-break-before: always;
+      break-before: page;
+      margin-top: 8mm;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 9.5pt;
+      margin-top: 3mm;
+    }
+    .data-table th, .data-table td {
+      border: 1px solid #000000;
+      padding: 1.6mm 2mm;
+    }
+    .data-table th {
+      background: #f1f5f9;
+      text-align: center;
+    }
+    .c { text-align: center; }
+    .mono { font-family: "Courier New", Courier, monospace; }
+    @media print {
+      body { background: #ffffff; }
+      .toolbar { display: none !important; }
+      .page-sheet {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span>Pratinjau Berita Acara Ujian &amp; Lampiran Nilai (A4)</span>
+    <button type="button" onclick="window.print()">Cetak / Simpan PDF (A4)</button>
+  </div>
+
+  <div class="page-sheet">
+    <!-- HALAMAN 1: BERITA ACARA -->
+    <div class="kop">
+      <h1>${escapeHtml(cfg.namaUniv || 'INSTITUSI PENDIDIKAN TINGGI')}</h1>
+      <p>PANITIA PENYELENGGARA UJIAN BERBASIS KOMPUTER (CBT)</p>
+    </div>
+
+    <div class="doc-title">
+      <h2>BERITA ACARA PELAKSANAAN UJIAN</h2>
+      <span>${escapeHtml(cfg.jenisUjian || 'Evaluasi Pembelajaran')}</span>
+    </div>
+
+    <p>
+      Pada hari ini, <strong>${escapeHtml(hariTanggal)}</strong>, telah diselenggarakan Ujian Berbasis Komputer (CBT) dengan rincian pelaksanaan sebagai berikut:
+    </p>
+
+    <table class="meta-table">
+      <tr>
+        <td class="lbl">Mata Kuliah / Pelajaran</td>
+        <td class="sep">:</td>
+        <td><strong>[${escapeHtml(cfg.kodeUjian || '-')}] ${escapeHtml(cfg.namaMapel || '-')}</strong></td>
+      </tr>
+      <tr>
+        <td class="lbl">Kelas / Kelompok Peserta</td>
+        <td class="sep">:</td>
+        <td>${escapeHtml(kelasFilter || cfg.namaKelas || 'Semua Kelas')}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Waktu &amp; Durasi Ujian</td>
+        <td class="sep">:</td>
+        <td>${escapeHtml(waktu)} (${escapeHtml(String(cfg.durasi || 60))} Menit)</td>
+      </tr>
+      <tr>
+        <td class="lbl">Ruang / Media Ujian</td>
+        <td class="sep">:</td>
+        <td>${escapeHtml(ruang)}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Jumlah Butir Soal</td>
+        <td class="sep">:</td>
+        <td>${questions.length} Butir Soal</td>
+      </tr>
+    </table>
+
+    <p><strong>Rekapitulasi Kehadiran &amp; Capaian Hasil Peserta:</strong></p>
+    <table class="grid-stats">
+      <thead>
+        <tr>
+          <th>Peserta Terdaftar</th>
+          <th>Peserta Hadir / Selesai</th>
+          <th>Tidak Hadir</th>
+          <th>Nilai Tertinggi</th>
+          <th>Nilai Terendah</th>
+          <th>Rata-Rata Nilai</th>
+          <th>Peringatan Tab</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>${terdaftar}</strong></td>
+          <td><strong>${hadir}</strong></td>
+          <td>${tidakHadir}</td>
+          <td>${maxScore}</td>
+          <td>${minScore}</td>
+          <td><strong>${avgScore}</strong></td>
+          <td>${totalTabViolations}x</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>Catatan Kejadian Khusus Selama Ujian Berlangsung:</strong></p>
+    <div class="note-box">${escapeHtml(catatan)}</div>
+
+    <p>
+      Demikian berita acara ini dibuat dengan sesungguhnya untuk dipergunakan sebagaimana mestinya.
+    </p>
+
+    <table class="sign-grid">
+      <tr>
+        <td>
+          <div>Mengetahui,</div>
+          <div>Dosen Pengampu / Koordinator Mata Kuliah</div>
+          <div class="sign-space"></div>
+          <div><strong><u>${escapeHtml(koordinator)}</u></strong></div>
+          <div>${nipKoordinator ? 'NIP/NIDN. ' + escapeHtml(nipKoordinator) : '&nbsp;'}</div>
+        </td>
+        <td>
+          <div>${escapeHtml(hariTanggal)}</div>
+          <div>Pengawas Ujian CBT</div>
+          <div class="sign-space"></div>
+          <div><strong><u>${escapeHtml(pengawas)}</u></strong></div>
+          <div>${nipPengawas ? 'NIP/NIDN. ' + escapeHtml(nipPengawas) : '&nbsp;'}</div>
+        </td>
+      </tr>
+    </table>
+
+    <!-- HALAMAN 2: LAMPIRAN DAFTAR HADIR & REKAP NILAI -->
+    <div class="appendix-break">
+      <div class="kop">
+        <h1>LAMPIRAN BERITA ACARA UJIAN CBT</h1>
+        <p>[${escapeHtml(cfg.kodeUjian || '-')}] ${escapeHtml(cfg.namaMapel || '-')} &bull; ${escapeHtml(hariTanggal)}</p>
+      </div>
+
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th style="width: 9mm;">No</th>
+            <th>Nama Mahasiswa</th>
+            ${hasNim ? '<th style="width: 28mm;">NIM</th>' : ''}
+            <th style="width: 24mm;">Kelas</th>
+            <th style="width: 34mm;">Waktu Kumpul</th>
+            <th style="width: 18mm;">Nilai</th>
+            <th style="width: 22mm;">Benar/Salah</th>
+            <th style="width: 22mm;">Keterangan</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${participantRowsHtml}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>`);
+  printWin.document.close();
+  closeExamReportPrintModal();
+}
+
+window.openExamReportPrintModal = openExamReportPrintModal;
+window.closeExamReportPrintModal = closeExamReportPrintModal;
+window.executePrintExamReport = executePrintExamReport;
