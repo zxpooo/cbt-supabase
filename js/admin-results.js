@@ -5,7 +5,82 @@ import { loadAdminDashboard, confirmDestructiveAction } from './admin-core.js';
 // =========================================================================
 // B. REKAP HASIL UJIAN & INSPEKSI JAWABAN PER BUTIR
 // =========================================================================
+function buildStudentNimLookup() {
+  const students = Array.isArray(APP_STATE.adminData?.students) ? APP_STATE.adminData.students : [];
+  const byNameClass = new Map();
+  const byNameOnly = new Map();
+
+  students.forEach(s => {
+    const nimVal = String(
+      s?.nim ?? s?.NIM ?? s?.nimMahasiswa ?? s?.nim_mahasiswa ?? s?.nomorInduk ?? ''
+    ).trim();
+    if (!nimVal) return;
+
+    const nameKey = String(s?.namaMahasiswa ?? s?.nama_mahasiswa ?? s?.nama ?? '').trim().toLowerCase();
+    const classKey = String(s?.kelas ?? s?.namaKelas ?? s?.nama_kelas ?? '').trim().toLowerCase();
+
+    if (nameKey && classKey) {
+      byNameClass.set(`${nameKey}|||${classKey}`, nimVal);
+    }
+    if (nameKey && !byNameOnly.has(nameKey)) {
+      byNameOnly.set(nameKey, nimVal);
+    }
+  });
+
+  return { byNameClass, byNameOnly };
+}
+
+export function resolveStudentNim(record) {
+  if (!record || typeof record !== 'object') return '';
+
+  const directNim = String(
+    record.nim ??
+    record.NIM ??
+    record.nimMahasiswa ??
+    record.nim_mahasiswa ??
+    record.nomorInduk ??
+    ''
+  ).trim();
+  if (directNim && directNim !== '-') return directNim;
+
+  const { byNameClass, byNameOnly } = buildStudentNimLookup();
+  const nameKey = String(record.namaMahasiswa ?? record.nama_mahasiswa ?? record.nama ?? '').trim().toLowerCase();
+  const classKey = String(record.kelas ?? record.namaKelas ?? record.nama_kelas ?? '').trim().toLowerCase();
+
+  if (nameKey && classKey && byNameClass.has(`${nameKey}|||${classKey}`)) {
+    return byNameClass.get(`${nameKey}|||${classKey}`);
+  }
+  if (nameKey && byNameOnly.has(nameKey)) {
+    return byNameOnly.get(nameKey);
+  }
+  return '';
+}
+
+function shouldShowNimColumn(rows) {
+  if (APP_STATE.adminData?.hasNimColumn) return true;
+  const list = Array.isArray(rows) ? rows : (APP_STATE.adminData?.results || []);
+  return list.some(r => Boolean(resolveStudentNim(r)));
+}
+
+function ensureDoubleClassNimFilterUi() {
+  const classSelect = document.getElementById('filter-result-class');
+  if (!classSelect || document.getElementById('filter-result-nim')) return;
+
+  const nimInput = document.createElement('input');
+  nimInput.type = 'text';
+  nimInput.id = 'filter-result-nim';
+  nimInput.placeholder = 'Filter NIM...';
+  nimInput.setAttribute('aria-label', 'Filter NIM Mahasiswa');
+  nimInput.className = 'notion-input px-3 py-2 text-[14px] w-full sm:w-44 bg-white';
+  nimInput.addEventListener('input', () => {
+    renderResultsTable();
+  });
+
+  classSelect.parentNode.insertBefore(nimInput, classSelect.nextSibling);
+}
+
 export function populateResultsClassFilter() {
+  ensureDoubleClassNimFilterUi();
   const select = document.getElementById('filter-result-class');
   const currentVal = select.value;
   const classes = Array.from(new Set(APP_STATE.adminData.results.map(r => r.kelas).filter(Boolean))).sort();
@@ -17,17 +92,26 @@ export function populateResultsClassFilter() {
 }
 
 export function getFilteredSortedResults() {
-  const search = document.getElementById('filter-result-search').value.trim().toLowerCase();
-  const kelasFilter = document.getElementById('filter-result-class').value;
-  const sortBy = document.getElementById('filter-result-sort').value;
+  ensureDoubleClassNimFilterUi();
+  const search = (document.getElementById('filter-result-search')?.value || '').trim().toLowerCase();
+  const kelasFilter = document.getElementById('filter-result-class')?.value || '';
+  const nimFilter = (document.getElementById('filter-result-nim')?.value || '').trim().toLowerCase();
+  const sortBy = document.getElementById('filter-result-sort')?.value || '';
 
-  let rows = APP_STATE.adminData.results.filter(r => {
+  let rows = (APP_STATE.adminData.results || []).filter(r => {
+    const resolvedNim = resolveStudentNim(r).toLowerCase();
+    const namaStr = String(r.namaMahasiswa || '').toLowerCase();
+    const kelasStr = String(r.kelas || '').toLowerCase();
+
     const matchSearch = !search ||
-      r.namaMahasiswa.toLowerCase().includes(search) ||
-      r.kelas.toLowerCase().includes(search) ||
-      (r.nim && r.nim.toLowerCase().includes(search));
+      namaStr.includes(search) ||
+      kelasStr.includes(search) ||
+      resolvedNim.includes(search);
+
     const matchKelas = !kelasFilter || r.kelas === kelasFilter;
-    return matchSearch && matchKelas;
+    const matchNim = !nimFilter || resolvedNim.includes(nimFilter);
+
+    return matchSearch && matchKelas && matchNim;
   });
 
   rows = rows.slice().sort((a, b) => {
@@ -42,11 +126,12 @@ export function getFilteredSortedResults() {
 }
 
 export function renderResultsTable() {
+  ensureDoubleClassNimFilterUi();
   ensureResultsExcelExportUi();
   ensureExamReportPrintUi();
   const allResults = APP_STATE.adminData.results;
   const filtered = getFilteredSortedResults();
-  const hasNim = APP_STATE.adminData.hasNimColumn;
+  const hasNim = shouldShowNimColumn(allResults);
 
   document.getElementById('kpi-total-participants').textContent = allResults.length;
   if (allResults.length > 0) {
@@ -81,13 +166,14 @@ export function renderResultsTable() {
   const colSpan = hasNim ? 9 : 8;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="py-10 text-center text-[#615d59]">Belum ada data hasil ujian pada mata kuliah ini.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="py-10 text-center text-[#615d59]">Belum ada data hasil ujian yang cocok dengan filter ini.</td></tr>`;
     return;
   }
 
   UI_STATE.currentFilteredResults = filtered;
 
   tbody.innerHTML = filtered.map((r, idx) => {
+    const nimVal = resolveStudentNim(r);
     const violBadge = r.pelanggaranTab > 0
       ? `<button type="button" onclick="event.stopPropagation(); openViolationLogModal(${idx})"
           title="Klik untuk melihat linimasa kronologi pelanggaran peserta"
@@ -114,7 +200,7 @@ export function renderResultsTable() {
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#0075de] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
           </div>
         </td>
-        ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(r.nim || '-')}</td>` : ''}
+        ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(nimVal || '-')}</td>` : ''}
         <td class="py-3.5 px-4"><span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(r.kelas)}</span></td>
         <td class="py-3.5 px-4 font-bold text-[#0075de] text-[15px]">${r.nilaiAkhir}</td>
         <td class="py-3.5 px-4 text-[13px]">
@@ -128,7 +214,6 @@ export function renderResultsTable() {
     `;
   }).join('');
 }
-
 export function openStudentResultDetailModal(filteredIdx) {
   const record = UI_STATE.currentFilteredResults[filteredIdx];
   if (!record) return;
@@ -140,9 +225,10 @@ export function openStudentResultDetailModal(filteredIdx) {
   document.getElementById('detail-modal-student-name').textContent = record.namaMahasiswa || '-';
   document.getElementById('detail-modal-student-class').textContent = record.kelas || '-';
 
+  const nimVal = resolveStudentNim(record);
   const nimEl = document.getElementById('detail-modal-student-nim');
-  if (record.nim) {
-    nimEl.textContent = 'NIM: ' + record.nim;
+  if (nimVal) {
+    nimEl.textContent = 'NIM: ' + nimVal;
     nimEl.classList.remove('hidden');
   } else {
     nimEl.classList.add('hidden');
@@ -174,8 +260,9 @@ export function openViolationLogModal(filteredIdx) {
   const logs = Array.isArray(record.logPelanggaran) ? record.logPelanggaran : [];
 
   document.getElementById('vlog-modal-total-badge').textContent = `${record.pelanggaranTab}x Pelanggaran`;
+  const nimVal = resolveStudentNim(record);
   document.getElementById('vlog-modal-student-info').textContent =
-    `${record.namaMahasiswa}${record.nim ? ` (NIM: ${record.nim})` : ''} • ${record.kelas} • [${cfg.kodeUjian || record.kodeSesi || '-'}] ${cfg.namaMapel || ''}`;
+    `${record.namaMahasiswa}${nimVal ? ` (NIM: ${nimVal})` : ''} • ${record.kelas} • [${cfg.kodeUjian || record.kodeSesi || '-'}] ${cfg.namaMapel || ''}`;
 
   const bodyEl = document.getElementById('vlog-modal-body');
 
@@ -358,7 +445,7 @@ export function exportResultsToCsv() {
     showToast('Tidak ada data hasil ujian untuk diekspor.', 'warning');
     return;
   }
-  const hasNim = APP_STATE.adminData.hasNimColumn;
+  const hasNim = shouldShowNimColumn(rows);
   const kodeUjian = APP_STATE.adminData.config.kodeUjian || 'CBT';
   const headers = hasNim
     ? ['Timestamp', 'Nama_Mahasiswa', 'NIM', 'Kelas', 'Nilai_Akhir', 'Total_Benar', 'Total_Salah', 'Pelanggaran_Tab', 'Kode_Ujian']
@@ -366,8 +453,9 @@ export function exportResultsToCsv() {
 
   const csvLines = [headers.join(',')];
   rows.forEach(r => {
+    const nimVal = resolveStudentNim(r);
     const vals = hasNim
-      ? [r.timestamp, r.namaMahasiswa, r.nim, r.kelas, r.nilaiAkhir, r.totalBenar, r.totalSalah, r.pelanggaranTab, kodeUjian]
+      ? [r.timestamp, r.namaMahasiswa, nimVal, r.kelas, r.nilaiAkhir, r.totalBenar, r.totalSalah, r.pelanggaranTab, kodeUjian]
       : [r.timestamp, r.namaMahasiswa, r.kelas, r.nilaiAkhir, r.totalBenar, r.totalSalah, r.pelanggaranTab, kodeUjian];
     csvLines.push(vals.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
   });
@@ -444,7 +532,7 @@ export function exportResultsToExcel() {
   const cfg = APP_STATE.adminData.config || {};
   const questions = (APP_STATE.adminData.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
   const analysis = APP_STATE.adminData.analysis || null;
-  const hasNim = Boolean(APP_STATE.adminData.hasNimColumn);
+  const hasNim = shouldShowNimColumn(rows);
   const kodeUjian = cfg.kodeUjian || 'CBT';
   const kelasFilterEl = document.getElementById('filter-result-class');
   const activeClassFilter = kelasFilterEl && kelasFilterEl.value ? kelasFilterEl.value : 'Semua Kelas';
@@ -482,12 +570,13 @@ export function exportResultsToExcel() {
   ];
 
   rows.forEach((r, idx) => {
+    const nimVal = resolveStudentNim(r);
     const baseRow = hasNim
       ? [
           idx + 1,
           r.timestamp || '-',
           r.namaMahasiswa || '-',
-          r.nim || '-',
+          nimVal || '-',
           r.kelas || '-',
           Number(r.nilaiAkhir) || 0,
           Number(r.totalBenar) || 0,
@@ -581,9 +670,10 @@ export function exportResultsToExcel() {
   );
 
   rows.forEach((r, idx) => {
+    const nimVal = resolveStudentNim(r);
     const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
     const idPrefix = hasNim
-      ? [idx + 1, r.namaMahasiswa || '-', r.nim || '-', r.kelas || '-']
+      ? [idx + 1, r.namaMahasiswa || '-', nimVal || '-', r.kelas || '-']
       : [idx + 1, r.namaMahasiswa || '-', r.kelas || '-'];
 
     const choiceCells = questions.map(q => {
@@ -1513,7 +1603,7 @@ export function executePrintExamReport(e) {
   const cfg = APP_STATE.adminData.config || {};
   const questions = APP_STATE.adminData.questions || [];
   const rows = getFilteredSortedResults();
-  const hasNim = Boolean(APP_STATE.adminData.hasNimColumn);
+  const hasNim = shouldShowNimColumn(rows);
   const kelasFilter = document.getElementById('filter-result-class').value;
 
   const hariTanggal = document.getElementById('ba-hari-tanggal').value.trim();
@@ -1535,18 +1625,21 @@ export function executePrintExamReport(e) {
   const totalTabViolations = rows.reduce((a, r) => a + (Number(r.pelanggaranTab) || 0), 0);
 
   const participantRowsHtml = rows.length > 0
-    ? rows.map((r, idx) => `
+    ? rows.map((r, idx) => {
+      const nimVal = resolveStudentNim(r);
+      return `
       <tr>
         <td class="c">${idx + 1}</td>
         <td>${escapeHtml(r.namaMahasiswa || '-')}</td>
-        ${hasNim ? `<td class="c mono">${escapeHtml(r.nim || '-')}</td>` : ''}
+        ${hasNim ? `<td class="c mono">${escapeHtml(nimVal || '-')}</td>` : ''}
         <td class="c">${escapeHtml(r.kelas || '-')}</td>
         <td class="c">${escapeHtml(r.timestamp || '-')}</td>
         <td class="c"><strong>${r.nilaiAkhir}</strong></td>
         <td class="c">${r.totalBenar} / ${r.totalSalah}</td>
         <td class="c">${r.pelanggaranTab > 0 ? `${r.pelanggaranTab}x Tab` : 'Tertib'}</td>
       </tr>
-    `).join('')
+    `;
+    }).join('')
     : `<tr><td colspan="${hasNim ? 8 : 7}" class="c">Belum ada data peserta yang mengumpulkan ujian.</td></tr>`;
 
   const printWin = window.open('', '_blank', 'width=960,height=760');
