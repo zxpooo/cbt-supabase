@@ -108,8 +108,8 @@ export function renderAdminStudentsTable() {
           <input type="checkbox" class="mhs-row-check w-4 h-4 rounded accent-[#0075de]" value="${escapeHtml(s.namaMahasiswa)}" />
         </td>
         <td class="py-3.5 px-4 font-semibold text-[#000000]">${escapeHtml(s.namaMahasiswa)}</td>
-        <td class="py-3.5 px-4">
-          <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(s.kelas)}</span>
+        <td class="py-3.5 px-4 whitespace-nowrap">
+          <span class="notion-pill whitespace-nowrap inline-block px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(s.kelas)}</span>
         </td>
         ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(s.nim || '-')}</td>` : ''}
         <td class="py-3.5 px-4">${statusBadge}</td>
