@@ -18,6 +18,7 @@ export function populateStudentsClassFilter() {
 }
 
 export function renderAdminStudentsTable() {
+  ensureStudentPrintCardsUi();
   const allStudents = APP_STATE.adminData.students || [];
   const searchInput = document.getElementById('filter-student-search');
   const classSelect = document.getElementById('filter-student-class');
@@ -313,3 +314,382 @@ export async function handleBatchDeleteStudents(deleteAll) {
     showToast('Gagal menghapus akun mahasiswa: ' + err.message, 'error');
   }
 }
+
+// -------------------------------------------------------------------------
+// E. CETAK KARTU PESERTA UJIAN (FORMAT A4 GRID 2x4 - FASE 3)
+// -------------------------------------------------------------------------
+function ensureStudentPrintCardsUi() {
+  const addBtn = document.querySelector('#admin-panel-students button[onclick="openStudentAccountModal(\'add\')"]');
+  if (!addBtn || document.getElementById('btn-print-student-cards')) return;
+
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button';
+  printBtn.id = 'btn-print-student-cards';
+  printBtn.setAttribute('onclick', 'openPrintStudentCardsModal()');
+  printBtn.className = 'notion-btn-utility inline-flex items-center gap-1.5 text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1]';
+  printBtn.innerHTML = `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+      <polyline points="6 9 6 2 18 2 18 9"/>
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+      <rect width="12" height="8" x="6" y="14"/>
+    </svg>
+    <span>Cetak Kartu Peserta</span>
+  `;
+
+  addBtn.parentNode.insertBefore(printBtn, addBtn);
+
+  if (!document.getElementById('modal-print-student-cards')) {
+    const modalWrap = document.createElement('div');
+    modalWrap.innerHTML = `
+      <div id="modal-print-student-cards" onclick="if(event.target === this) closePrintStudentCardsModal()"
+        class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="notion-modal max-w-lg w-full p-6 space-y-5 bg-white">
+          <div class="flex items-center justify-between border-b border-[#e6e6e6] pb-3.5">
+            <h3 class="notion-title text-[#000000] flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+              <span>Cetak Kartu Peserta Ujian (A4)</span>
+            </h3>
+            <button type="button" onclick="closePrintStudentCardsModal()"
+              class="notion-btn-utility px-2.5 py-1 text-[13px]">Tutup</button>
+          </div>
+
+          <form onsubmit="executePrintStudentCards(event)" class="space-y-4">
+            <div>
+              <label for="print-cards-scope" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                Peserta yang Dicetak
+              </label>
+              <select id="print-cards-scope" class="notion-input w-full px-3 py-2">
+                <option value="filtered">Semua Peserta Tampil sesuai Filter</option>
+                <option value="checked">Hanya Peserta yang Dicentang</option>
+              </select>
+              <p id="print-cards-scope-hint" class="text-[12px] text-[#615d59] mt-1">-</p>
+            </div>
+
+            <div>
+              <label for="print-cards-schedule" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                Jadwal &amp; Ruang Ujian (Opsional)
+              </label>
+              <input type="text" id="print-cards-schedule"
+                placeholder="Contoh: Senin, 14 Des 2026 • 08.00 WIB • Lab CBT 1"
+                class="notion-input w-full px-3 py-2" />
+            </div>
+
+            <div>
+              <label for="print-cards-pass-note" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                Keterangan Password pada Kartu
+              </label>
+              <input type="text" id="print-cards-pass-note"
+                value="Sesuai password akun terdaftar"
+                placeholder="Isi password seragam atau catatan sandi peserta"
+                class="notion-input w-full px-3 py-2" />
+              <p class="text-[12px] text-[#615d59] mt-1">
+                Demi keamanan, password akun tidak ditampilkan otomatis. Anda dapat menuliskan sandi kelas atau membiarkan catatan default.
+              </p>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onclick="closePrintStudentCardsModal()" class="notion-btn-secondary">
+                Batal
+              </button>
+              <button type="submit" class="notion-btn-primary">
+                Buka Pratinjau &amp; Cetak A4
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modalWrap.firstElementChild);
+  }
+}
+
+export function openPrintStudentCardsModal() {
+  ensureStudentPrintCardsUi();
+  const filtered = UI_STATE.currentFilteredStudents || [];
+  if (filtered.length === 0) {
+    showToast('Tidak ada data akun mahasiswa untuk dicetak.', 'warning');
+    return;
+  }
+
+  const checkedNames = getCheckedValues('mhs-row-check');
+  const scopeSelect = document.getElementById('print-cards-scope');
+  const hintEl = document.getElementById('print-cards-scope-hint');
+
+  scopeSelect.options[0].text = `Semua Peserta Tampil sesuai Filter (${filtered.length} peserta)`;
+  scopeSelect.options[1].text = `Hanya Peserta yang Dicentang (${checkedNames.length} peserta)`;
+  scopeSelect.options[1].disabled = checkedNames.length === 0;
+
+  if (checkedNames.length > 0) {
+    scopeSelect.value = 'checked';
+    hintEl.textContent = `${checkedNames.length} kartu peserta terpilih siap dicetak (8 kartu per lembar A4).`;
+  } else {
+    scopeSelect.value = 'filtered';
+    hintEl.textContent = `${filtered.length} kartu peserta siap dicetak (8 kartu per lembar A4).`;
+  }
+
+  document.getElementById('modal-print-student-cards').classList.remove('hidden');
+}
+
+export function closePrintStudentCardsModal() {
+  const modal = document.getElementById('modal-print-student-cards');
+  if (modal) modal.classList.add('hidden');
+}
+
+export function executePrintStudentCards(e) {
+  if (e) e.preventDefault();
+
+  const scope = document.getElementById('print-cards-scope').value;
+  const scheduleText = document.getElementById('print-cards-schedule').value.trim();
+  const passNote = document.getElementById('print-cards-pass-note').value.trim() || 'Sesuai akun terdaftar';
+  const filtered = UI_STATE.currentFilteredStudents || [];
+
+  let targetStudents = filtered;
+  if (scope === 'checked') {
+    const checkedSet = new Set(getCheckedValues('mhs-row-check'));
+    targetStudents = filtered.filter(s => checkedSet.has(s.namaMahasiswa));
+  }
+
+  if (targetStudents.length === 0) {
+    showToast('Tidak ada peserta yang dipilih untuk dicetak.', 'warning');
+    return;
+  }
+
+  const cfg = APP_STATE.adminData.config || {};
+  const hasNim = Boolean(APP_STATE.adminData.hasNimColumn);
+  const examUrl = `${window.location.origin}${window.location.pathname}`;
+
+  const cardsHtml = targetStudents.map((s, idx) => `
+    <div class="card-item">
+      <div class="card-header">
+        <div class="univ-name">${escapeHtml(cfg.namaUniv || 'INSTITUSI PENDIDIKAN')}</div>
+        <div class="card-title">KARTU PESERTA UJIAN CBT • ${escapeHtml(cfg.jenisUjian || 'UJIAN')}</div>
+      </div>
+
+      <table class="info-table">
+        <tr>
+          <td class="lbl">No. Peserta</td>
+          <td class="val"><strong>#${String(idx + 1).padStart(3, '0')}</strong> &bull; Kelas: <strong>${escapeHtml(s.kelas || '-')}</strong></td>
+        </tr>
+        <tr>
+          <td class="lbl">Nama / Login</td>
+          <td class="val"><strong>${escapeHtml(s.namaMahasiswa || '-')}</strong></td>
+        </tr>
+        ${hasNim ? `
+        <tr>
+          <td class="lbl">NIM</td>
+          <td class="val font-mono">${escapeHtml(s.nim || '-')}</td>
+        </tr>` : ''}
+        <tr>
+          <td class="lbl">Password</td>
+          <td class="val font-mono">${escapeHtml(passNote)}</td>
+        </tr>
+        <tr>
+          <td class="lbl">Kode Ujian</td>
+          <td class="val"><span class="code-box">${escapeHtml(cfg.kodeUjian || '-')}</span> — ${escapeHtml(cfg.namaMapel || '-')}</td>
+        </tr>
+        ${scheduleText ? `
+        <tr>
+          <td class="lbl">Jadwal/Ruang</td>
+          <td class="val">${escapeHtml(scheduleText)}</td>
+        </tr>` : ''}
+        <tr>
+          <td class="lbl">Tautan CBT</td>
+          <td class="val url-text">${escapeHtml(examUrl)}</td>
+        </tr>
+      </table>
+
+      <div class="card-footer">
+        <span class="note-text">Dilarang berpindah tab/jendela selama ujian berlangsung.</span>
+        <span class="sign-box">Paraf Pengawas</span>
+      </div>
+    </div>
+  `).join('');
+
+  const printWin = window.open('', '_blank', 'width=960,height=760');
+  if (!printWin) {
+    showToast('Pop-up diblokir browser. Izinkan pop-up untuk membuka halaman cetak.', 'warning');
+    return;
+  }
+
+  printWin.document.open();
+  printWin.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Kartu Peserta Ujian - ${escapeHtml(cfg.kodeUjian || 'CBT')}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #111827;
+      background: #f3f4f6;
+    }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #1e293b;
+      color: #ffffff;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .toolbar button {
+      background: #0075de;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .toolbar button:hover {
+      background: #005bab;
+    }
+    .sheet-wrap {
+      max-width: 210mm;
+      margin: 14px auto;
+      background: #ffffff;
+      padding: 8mm;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6mm;
+    }
+    .card-item {
+      border: 1px dashed #64748b;
+      border-radius: 6px;
+      padding: 3.5mm 4mm;
+      background: #ffffff;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 62mm;
+    }
+    .card-header {
+      border-bottom: 1.5px solid #1e293b;
+      padding-bottom: 2mm;
+      margin-bottom: 2mm;
+      text-align: center;
+    }
+    .univ-name {
+      font-size: 9pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .card-title {
+      font-size: 8pt;
+      font-weight: 600;
+      color: #334155;
+      margin-top: 0.5mm;
+    }
+    .info-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.2pt;
+    }
+    .info-table td {
+      padding: 0.8mm 0;
+      vertical-align: top;
+    }
+    .info-table td.lbl {
+      width: 24mm;
+      color: #475569;
+      font-weight: 600;
+    }
+    .info-table td.val {
+      color: #0f172a;
+    }
+    .font-mono {
+      font-family: "Courier New", Courier, monospace;
+      font-weight: 700;
+    }
+    .code-box {
+      display: inline-block;
+      border: 1px solid #0f172a;
+      padding: 0.2mm 1.5mm;
+      font-weight: 700;
+      font-family: "Courier New", Courier, monospace;
+      background: #f1f5f9;
+    }
+    .url-text {
+      font-size: 7.2pt;
+      color: #334155;
+      word-break: break-all;
+    }
+    .card-footer {
+      margin-top: 2mm;
+      padding-top: 1.5mm;
+      border-top: 1px solid #cbd5e1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 3mm;
+    }
+    .note-text {
+      font-size: 6.8pt;
+      color: #475569;
+      line-height: 1.25;
+      max-width: 58mm;
+    }
+    .sign-box {
+      font-size: 6.8pt;
+      color: #475569;
+      border-top: 1px dotted #64748b;
+      padding-top: 5mm;
+      min-width: 24mm;
+      text-align: center;
+    }
+    @media print {
+      body {
+        background: #ffffff;
+      }
+      .toolbar {
+        display: none !important;
+      }
+      .sheet-wrap {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span>Pratinjau Kartu Peserta (${targetStudents.length} Kartu • Format A4)</span>
+    <button type="button" onclick="window.print()">Cetak / Simpan PDF (A4)</button>
+  </div>
+  <div class="sheet-wrap">
+    <div class="cards-grid">
+      ${cardsHtml}
+    </div>
+  </div>
+</body>
+</html>`);
+  printWin.document.close();
+  closePrintStudentCardsModal();
+}
+
+window.openPrintStudentCardsModal = openPrintStudentCardsModal;
+window.closePrintStudentCardsModal = closePrintStudentCardsModal;
+window.executePrintStudentCards = executePrintStudentCards;
