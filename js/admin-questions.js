@@ -270,6 +270,7 @@ export async function handleBatchDeleteQuestions(deleteAll) {
 }
 
 export function renderAdminQuestionsTable() {
+  ensureAikenImportUi();
   const list = APP_STATE.adminData.questions;
   document.getElementById('admin-total-questions').textContent = list.length;
   const tbody = document.getElementById('admin-questions-tbody');
@@ -319,3 +320,423 @@ export function renderAdminQuestionsTable() {
     `;
   }).join('');
 }
+
+// =========================================================================
+// B. IMPOR SOAL CEPAT VIA PASTE TEKS (FORMAT AIKEN + LIVE PREVIEW)
+// =========================================================================
+let AIKEN_PARSED_VALID_ROWS = [];
+let AIKEN_PARSE_TIMER = null;
+
+const AIKEN_SAMPLE_TEXT = `1. Titik akupunktur yang terletak 3 cun di bawah ST35 (Dubi), satu jari lateral dari krista anterior tibia, dan berfungsi memperkuat Qi Limpa serta Lambung adalah...
+A. ST36 (Zusanli)
+B. SP6 (Sanyinjiao)
+C. LI4 (Hegu)
+D. LR3 (Taichong)
+E. GB34 (Yanglingquan)
+ANSWER: A
+PEMBAHASAN: ST36 (Zusanli) adalah titik He-Sea meridian Lambung yang menjadi titik utama tonifikasi Qi dan darah.
+
+2. Manakah di bawah ini yang termasuk dalam lima elemen (Wu Xing) pada sistem organ Zang-Fu?
+A. Kayu (Hati / Kandung Empedu)
+B. Api (Jantung / Usus Kecil)
+C. Angin (Paru / Usus Besar)
+D. Tanah (Limpa / Lambung)
+E. Dingin (Ginjal / Kandung Kemih)
+ANSWER: A, B, D
+PEMBAHASAN: Lima elemen Wu Xing terdiri atas Kayu, Api, Tanah, Logam, dan Air (Angin dan Dingin adalah faktor patogen luar).`;
+
+export function ensureAikenImportUi() {
+  // 1. Sisipkan tombol "Paste Format Aiken" di sebelah tombol Import Excel pada panel Bank Soal
+  const panelQuestions = document.getElementById('admin-panel-questions');
+  if (panelQuestions && !document.getElementById('btn-open-aiken-modal')) {
+    const excelBtnOrInput = panelQuestions.querySelector('[onclick*="downloadExcelTemplate"], [onchange*="handleExcelImport"]');
+    const toolbarContainer = excelBtnOrInput ? excelBtnOrInput.parentElement : null;
+    if (toolbarContainer) {
+      const aikenBtn = document.createElement('button');
+      aikenBtn.type = 'button';
+      aikenBtn.id = 'btn-open-aiken-modal';
+      aikenBtn.onclick = openAikenImportModal;
+      aikenBtn.className = 'notion-btn-utility inline-flex items-center gap-1.5 font-medium text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1]';
+      aikenBtn.innerHTML = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+        <span>Paste Format Aiken</span>
+      `;
+      toolbarContainer.appendChild(aikenBtn);
+    }
+  }
+
+  // 2. Sisipkan modal Aiken ke document.body jika belum ada
+  if (!document.getElementById('modal-aiken-import')) {
+    const modalWrapper = document.createElement('div');
+    modalWrapper.innerHTML = `
+      <div id="modal-aiken-import" onclick="if(event.target === this) closeAikenImportModal()"
+        class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="notion-modal max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden bg-white">
+          <!-- Header Modal -->
+          <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+                <h3 class="notion-title text-[#000000]">Impor Soal Cepat — Paste Format Aiken</h3>
+              </div>
+              <p id="aiken-modal-subtitle" class="text-[13px] text-[#615d59] mt-0.5">
+                Tempel naskah soal berformat Aiken dari Word / Notepad untuk divalidasi dan diimpor sekaligus.
+              </p>
+            </div>
+            <button type="button" onclick="closeAikenImportModal()"
+              class="notion-btn-utility px-2.5 py-1.5 text-[13px] shrink-0">Tutup</button>
+          </div>
+
+          <!-- Body Split: Input Teks & Live Preview -->
+          <div class="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Kolom Kiri: Area Paste Teks -->
+            <div class="flex flex-col space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label for="aiken-raw-input" class="notion-eyebrow uppercase text-[#31302e]">
+                  Naskah Soal Format Aiken
+                </label>
+                <button type="button" onclick="fillSampleAikenText()"
+                  class="text-[12px] font-medium text-[#0075de] hover:underline">
+                  Muat Contoh Format
+                </button>
+              </div>
+
+              <textarea id="aiken-raw-input" rows="13" oninput="scheduleAikenParse()"
+                placeholder="Pertanyaan soal nomor 1...&#10;A. Pilihan pertama&#10;B. Pilihan kedua&#10;C. Pilihan ketiga&#10;D. Pilihan keempat&#10;E. Pilihan kelima&#10;ANSWER: A&#10;&#10;Pertanyaan soal nomor 2..."
+                class="notion-input w-full p-3 font-mono text-[13px] leading-relaxed flex-1 resize-y"></textarea>
+
+              <div class="grid grid-cols-2 gap-3 bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
+                <div>
+                  <label for="aiken-start-number" class="block text-[11px] font-semibold uppercase text-[#615d59] mb-1">
+                    Mulai Nomor Soal
+                  </label>
+                  <input type="number" id="aiken-start-number" min="1" value="1" oninput="scheduleAikenParse()"
+                    class="notion-input w-full px-2.5 py-1.5 text-[13px] bg-white" />
+                </div>
+                <div>
+                  <label for="aiken-default-weight" class="block text-[11px] font-semibold uppercase text-[#615d59] mb-1">
+                    Bobot Default per Soal
+                  </label>
+                  <input type="number" id="aiken-default-weight" min="1" value="10" oninput="scheduleAikenParse()"
+                    class="notion-input w-full px-2.5 py-1.5 text-[13px] bg-white" />
+                </div>
+              </div>
+
+              <p class="text-[12px] text-[#615d59] leading-relaxed">
+                <strong>Aturan Format:</strong> Pisahkan antarsoal dengan minimal 1 baris kosong. Opsi diawali <code>A.</code> s/d <code>E.</code> (atau <code>A)</code>), diikuti baris <code>ANSWER: X</code> (gunakan <code>ANSWER: A, C</code> untuk Pilihan Ganda Kompleks).
+              </p>
+            </div>
+
+            <!-- Kolom Kanan: Live Preview & Validasi -->
+            <div class="flex flex-col space-y-3 min-h-[320px]">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="notion-eyebrow uppercase text-[#31302e]">Pratinjau &amp; Validasi Otomatis</span>
+                <div class="flex items-center gap-2 text-[12px]">
+                  <span id="aiken-valid-badge" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> 0 Valid
+                  </span>
+                  <span id="aiken-error-badge" class="hidden notion-pill px-2.5 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> 0 Error
+                  </span>
+                </div>
+              </div>
+
+              <div id="aiken-preview-list"
+                class="flex-1 overflow-y-auto max-h-[430px] border border-[#e6e6e6] rounded-[10px] bg-[#f6f5f4]/60 p-3.5 space-y-3">
+                <div class="h-full min-h-[260px] flex items-center justify-center text-center text-[13px] text-[#615d59] p-4">
+                  Tempel teks soal di kolom sebelah kiri untuk melihat pratinjau otomatis sebelum diimpor.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer Modal -->
+          <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <span id="aiken-footer-hint" class="text-[12px] text-[#615d59]">
+              Hanya butir soal berstatus valid yang akan disimpan ke bank soal.
+            </span>
+            <div class="flex items-center gap-2.5">
+              <button type="button" onclick="closeAikenImportModal()" class="notion-btn-secondary">
+                Batal
+              </button>
+              <button type="button" id="btn-submit-aiken-import" onclick="handleImportAikenQuestions()" disabled
+                class="notion-btn-primary disabled:opacity-40 disabled:cursor-not-allowed">
+                Impor 0 Soal Valid
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modalWrapper.firstElementChild);
+  }
+}
+
+export function openAikenImportModal() {
+  ensureAikenImportUi();
+  const cfg = APP_STATE.adminData.config || {};
+  const existingNums = (APP_STATE.adminData.questions || []).map(q => Number(q.nomorSoal) || 0);
+  const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
+
+  document.getElementById('aiken-modal-subtitle').textContent =
+    `Target Mata Kuliah: [${cfg.kodeUjian || 'MK'}] ${cfg.namaMapel || 'Mata Kuliah Aktif'}`;
+  document.getElementById('aiken-start-number').value = nextNum;
+  document.getElementById('aiken-raw-input').value = '';
+  AIKEN_PARSED_VALID_ROWS = [];
+  parseAndPreviewAikenInput();
+  document.getElementById('modal-aiken-import').classList.remove('hidden');
+}
+
+export function closeAikenImportModal() {
+  const modal = document.getElementById('modal-aiken-import');
+  if (modal) modal.classList.add('hidden');
+}
+
+export function fillSampleAikenText() {
+  const inputEl = document.getElementById('aiken-raw-input');
+  if (!inputEl) return;
+  inputEl.value = AIKEN_SAMPLE_TEXT;
+  parseAndPreviewAikenInput();
+}
+
+export function scheduleAikenParse() {
+  if (AIKEN_PARSE_TIMER) clearTimeout(AIKEN_PARSE_TIMER);
+  AIKEN_PARSE_TIMER = setTimeout(parseAndPreviewAikenInput, 120);
+}
+
+function parseAikenBlocks(rawText, startNum, defaultWeight) {
+  const normalized = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  if (!normalized) return [];
+
+  const rawBlocks = normalized.split(/\n\s*\n+/).map(b => b.trim()).filter(Boolean);
+  const results = [];
+
+  rawBlocks.forEach((block, idx) => {
+    const nomorSoal = startNum + idx;
+    const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+    const stemLines = [];
+    const options = { A: '', B: '', C: '', D: '', E: '' };
+    let answerRaw = '';
+    let pembahasan = '';
+    let bobot = defaultWeight;
+    let currentOptionKey = '';
+
+    lines.forEach(line => {
+      const ansMatch = line.match(/^(?:ANSWER|KUNCI(?:\s+JAWABAN)?)\s*:\s*(.+)$/i);
+      if (ansMatch) {
+        answerRaw = ansMatch[1].trim();
+        currentOptionKey = '';
+        return;
+      }
+
+      const pembMatch = line.match(/^(?:PEMBAHASAN|EXPLANATION)\s*:\s*(.+)$/i);
+      if (pembMatch) {
+        pembahasan = pembMatch[1].trim();
+        currentOptionKey = '';
+        return;
+      }
+
+      const bobotMatch = line.match(/^(?:BOBOT|SCORE)\s*:\s*(\d+(?:\.\d+)?)$/i);
+      if (bobotMatch) {
+        bobot = Number(bobotMatch[1]) || defaultWeight;
+        currentOptionKey = '';
+        return;
+      }
+
+      const optMatch = line.match(/^([A-Ea-e])[.)]\s+(.+)$/);
+      if (optMatch) {
+        const key = optMatch[1].toUpperCase();
+        options[key] = optMatch[2].trim();
+        currentOptionKey = key;
+        return;
+      }
+
+      if (currentOptionKey) {
+        options[currentOptionKey] += ' ' + line;
+      } else {
+        stemLines.push(line);
+      }
+    });
+
+    // Bersihkan nomor urut bawaan di awal pertanyaan jika ada (misal "1. " atau "1) ")
+    let teksSoal = stemLines.join('\n').trim();
+    teksSoal = teksSoal.replace(/^(?:No\.?\s*)?\d+[.)]\s+/i, '').trim();
+
+    const answerKeys = Array.from(
+      new Set(
+        answerRaw
+          .toUpperCase()
+          .split(/[\s,;]+/)
+          .map(s => s.trim())
+          .filter(Boolean)
+      )
+    ).sort();
+
+    const errors = [];
+    if (!teksSoal) {
+      errors.push('Teks pertanyaan kosong.');
+    }
+    if (!options.A || !options.B) {
+      errors.push('Minimal harus terdapat pilihan A dan B.');
+    }
+    if (answerKeys.length === 0) {
+      errors.push('Baris "ANSWER: ..." tidak ditemukan.');
+    } else {
+      const invalidLetters = answerKeys.filter(k => !['A', 'B', 'C', 'D', 'E'].includes(k));
+      if (invalidLetters.length > 0) {
+        errors.push(`Kunci jawaban tidak valid (${invalidLetters.join(', ')}). Gunakan huruf A–E.`);
+      } else {
+        const emptyTargetOpts = answerKeys.filter(k => !options[k]);
+        if (emptyTargetOpts.length > 0) {
+          errors.push(`Kunci "${emptyTargetOpts.join(', ')}" merujuk pada pilihan yang kosong.`);
+        }
+      }
+    }
+
+    const jenisSoal = answerKeys.length > 1 ? 'Pilihan Ganda Kompleks' : 'Pilihan Ganda';
+
+    results.push({
+      isValid: errors.length === 0,
+      errors,
+      nomorSoal,
+      jenisSoal,
+      teksSoal,
+      options,
+      kunciJawaban: answerKeys.join(','),
+      pembahasan,
+      bobot,
+      rowPayload: {
+        Nomor_Soal: nomorSoal,
+        Jenis_Soal: jenisSoal,
+        Teks_Stimulus: '',
+        Gambar_Stimulus_URL: '',
+        Teks_Soal: teksSoal,
+        Gambar_Soal_URL: '',
+        Pilihan_A: options.A,
+        Pilihan_B: options.B,
+        Pilihan_C: options.C,
+        Pilihan_D: options.D,
+        Pilihan_E: options.E,
+        Kunci_Jawaban: answerKeys.join(','),
+        Pembahasan: pembahasan,
+        Bobot: bobot
+      }
+    });
+  });
+
+  return results;
+}
+
+export function parseAndPreviewAikenInput() {
+  const rawInput = document.getElementById('aiken-raw-input');
+  const previewList = document.getElementById('aiken-preview-list');
+  const validBadge = document.getElementById('aiken-valid-badge');
+  const errorBadge = document.getElementById('aiken-error-badge');
+  const submitBtn = document.getElementById('btn-submit-aiken-import');
+  if (!rawInput || !previewList) return;
+
+  const startNum = Math.max(1, Number(document.getElementById('aiken-start-number')?.value || 1));
+  const defaultWeight = Math.max(1, Number(document.getElementById('aiken-default-weight')?.value || 10));
+  const parsed = parseAikenBlocks(rawInput.value, startNum, defaultWeight);
+
+  const validItems = parsed.filter(item => item.isValid);
+  const errorItems = parsed.filter(item => !item.isValid);
+  AIKEN_PARSED_VALID_ROWS = validItems.map(item => item.rowPayload);
+
+  validBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> ${validItems.length} Valid`;
+  if (errorItems.length > 0) {
+    errorBadge.classList.remove('hidden');
+    errorBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> ${errorItems.length} Error`;
+  } else {
+    errorBadge.classList.add('hidden');
+  }
+
+  submitBtn.disabled = validItems.length === 0;
+  submitBtn.textContent = `Impor ${validItems.length} Soal Valid`;
+
+  if (parsed.length === 0) {
+    previewList.innerHTML = `
+      <div class="h-full min-h-[260px] flex items-center justify-center text-center text-[13px] text-[#615d59] p-4">
+        Tempel teks soal di kolom sebelah kiri untuk melihat pratinjau otomatis sebelum diimpor.
+      </div>
+    `;
+    return;
+  }
+
+  previewList.innerHTML = parsed.map(item => {
+    if (!item.isValid) {
+      return `
+        <div class="p-3.5 rounded-[8px] border border-[#dd5b00]/40 bg-[#dd5b00]/[0.06] space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[13px] font-semibold text-[#793400]">Blok Soal #${item.nomorSoal} — Format Perlu Diperbaiki</span>
+            <span class="notion-pill px-2 py-0.5 bg-white text-[#793400] border border-[#dd5b00]/30">Error</span>
+          </div>
+          <p class="text-[13px] text-[#31302e] line-clamp-2">${escapeHtml(item.teksSoal || '(Teks pertanyaan tidak terbaca)')}</p>
+          <ul class="list-disc list-inside text-[12px] text-[#793400] space-y-0.5">
+            ${item.errors.map(err => `<li>${escapeHtml(err)}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    const keysArr = item.kunciJawaban.split(',');
+    const optHtml = ['A', 'B', 'C', 'D', 'E']
+      .filter(k => item.options[k])
+      .map(k => {
+        const isKey = keysArr.includes(k);
+        return `
+          <div class="text-[12px] px-2.5 py-1 rounded-[6px] border ${isKey ? 'border-[#0075de] bg-[#0075de]/[0.06] font-semibold text-[#000000]' : 'border-[#e6e6e6] bg-white text-[#31302e]'}">
+            <span>${k}.</span> ${escapeHtml(item.options[k])}
+          </div>
+        `;
+      }).join('');
+
+    return `
+      <div class="p-3.5 rounded-[8px] border border-[#e6e6e6] bg-white space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-[13px] font-semibold text-[#000000]">No. ${item.nomorSoal}</span>
+            <span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(item.jenisSoal)}</span>
+          </div>
+          <span class="text-[12px] font-medium text-[#0075de]">Kunci: ${escapeHtml(item.kunciJawaban)} • Bobot: ${item.bobot}</span>
+        </div>
+        <p class="text-[13px] text-[#000000] leading-snug">${escapeHtml(item.teksSoal)}</p>
+        <div class="grid grid-cols-1 gap-1">${optHtml}</div>
+        ${item.pembahasan ? `<p class="text-[12px] text-[#615d59] bg-[#f6f5f4] px-2.5 py-1.5 rounded-[6px]"><strong>Pembahasan:</strong> ${escapeHtml(item.pembahasan)}</p>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+export async function handleImportAikenQuestions() {
+  if (!Array.isArray(AIKEN_PARSED_VALID_ROWS) || AIKEN_PARSED_VALID_ROWS.length === 0) {
+    showToast('Tidak ada soal berformat valid untuk diimpor.', 'warning');
+    return;
+  }
+
+  const totalToImport = AIKEN_PARSED_VALID_ROWS.length;
+  showLoader(`Mengimpor ${totalToImport} butir soal Aiken ke bank soal...`);
+
+  try {
+    const res = await runServer('importQuestionsBatch', APP_STATE.token, AIKEN_PARSED_VALID_ROWS, APP_STATE.selectedExamId);
+    await loadAdminDashboard(true);
+    hideLoader();
+
+    if (!res.success) {
+      showToast(res.message, 'error');
+      return;
+    }
+
+    closeAikenImportModal();
+    showToast(res.message, 'success');
+  } catch (err) {
+    hideLoader();
+    showToast('Gagal mengimpor soal Aiken: ' + err.message, 'error');
+  }
+}
+
+window.openAikenImportModal = openAikenImportModal;
+window.closeAikenImportModal = closeAikenImportModal;
+window.fillSampleAikenText = fillSampleAikenText;
+window.scheduleAikenParse = scheduleAikenParse;
+window.handleImportAikenQuestions = handleImportAikenQuestions;
