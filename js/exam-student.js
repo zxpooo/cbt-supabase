@@ -17,6 +17,7 @@ export function startStudentExamSession() {
   document.getElementById('exam-header-class').textContent = APP_STATE.student.kelas;
   document.getElementById('exam-violation-count').textContent = APP_STATE.violationCount;
 
+  initExamFontControls();
   renderCurrentQuestion();
   renderNavigationGrid();
   startExamCountdownTimer();
@@ -24,6 +25,86 @@ export function startStudentExamSession() {
   if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
   APP_STATE.syncIntervalId = setInterval(syncProgressToServer, 25000);
 }
+
+const EXAM_FONT_STORAGE_KEY = 'cbt_exam_font_scale';
+const EXAM_FONT_SIZES_PX = [13, 15, 17, 19]; // 0: Kecil, 1: Normal (default), 2: Besar, 3: Ekstra Besar
+
+function getStoredFontScaleIndex() {
+  try {
+    const raw = localStorage.getItem(EXAM_FONT_STORAGE_KEY);
+    const parsed = Number(raw);
+    if (raw !== null && !Number.isNaN(parsed) && parsed >= 0 && parsed < EXAM_FONT_SIZES_PX.length) {
+      return parsed;
+    }
+  } catch (e) {}
+  return 1;
+}
+
+export function applyExamFontScale(levelIdx) {
+  const safeIdx = Math.max(0, Math.min(EXAM_FONT_SIZES_PX.length - 1, Number(levelIdx)));
+  const px = EXAM_FONT_SIZES_PX[safeIdx];
+
+  try {
+    localStorage.setItem(EXAM_FONT_STORAGE_KEY, String(safeIdx));
+  } catch (e) {}
+
+  document.documentElement.style.setProperty('--cbt-exam-text-size', `${px}px`);
+
+  const stimBody = document.getElementById('stimulus-body');
+  const qText = document.getElementById('question-text-display');
+  if (stimBody) stimBody.style.fontSize = `${px}px`;
+  if (qText) qText.style.fontSize = `${px}px`;
+
+  const btnDec = document.getElementById('btn-font-decrease');
+  const btnReset = document.getElementById('btn-font-reset');
+  const btnInc = document.getElementById('btn-font-increase');
+  if (btnDec) btnDec.disabled = safeIdx === 0;
+  if (btnInc) btnInc.disabled = safeIdx === EXAM_FONT_SIZES_PX.length - 1;
+  if (btnReset) {
+    btnReset.className = safeIdx === 1
+      ? 'min-h-[32px] px-2 text-[12px] font-semibold text-[#0075de] bg-[#0075de]/[0.08] rounded-[6px] transition-colors'
+      : 'min-h-[32px] px-2 text-[12px] font-medium text-[#31302e] hover:bg-[#f6f5f4] rounded-[6px] transition-colors';
+  }
+}
+
+export function adjustExamFontSize(mode) {
+  const current = getStoredFontScaleIndex();
+  if (mode === 'decrease') {
+    applyExamFontScale(current - 1);
+  } else if (mode === 'increase') {
+    applyExamFontScale(current + 1);
+  } else {
+    applyExamFontScale(1);
+  }
+}
+
+function initExamFontControls() {
+  const currentIdx = getStoredFontScaleIndex();
+
+  if (!document.getElementById('exam-font-controls')) {
+    const weightEl = document.getElementById('question-weight-display');
+    const headerRow = weightEl ? weightEl.closest('div.flex') : null;
+    if (headerRow) {
+      const controlWrap = document.createElement('div');
+      controlWrap.id = 'exam-font-controls';
+      controlWrap.className = 'inline-flex items-center gap-0.5 bg-white border border-[#e6e6e6] rounded-[8px] p-0.5 ml-auto';
+      controlWrap.setAttribute('aria-label', 'Pengatur ukuran huruf soal');
+      controlWrap.innerHTML = `
+        <button type="button" id="btn-font-decrease" onclick="adjustExamFontSize('decrease')" title="Perkecil ukuran teks"
+          class="min-h-[32px] px-2 text-[12px] font-semibold text-[#31302e] hover:bg-[#f6f5f4] disabled:opacity-40 rounded-[6px] transition-colors">A-</button>
+        <button type="button" id="btn-font-reset" onclick="adjustExamFontSize('reset')" title="Ukuran teks normal"
+          class="min-h-[32px] px-2 text-[12px] font-semibold text-[#0075de] bg-[#0075de]/[0.08] rounded-[6px] transition-colors">A</button>
+        <button type="button" id="btn-font-increase" onclick="adjustExamFontSize('increase')" title="Perbesar ukuran teks"
+          class="min-h-[32px] px-2 text-[12px] font-semibold text-[#31302e] hover:bg-[#f6f5f4] disabled:opacity-40 rounded-[6px] transition-colors">A+</button>
+      `;
+      headerRow.appendChild(controlWrap);
+    }
+  }
+
+  applyExamFontScale(currentIdx);
+}
+
+window.adjustExamFontSize = adjustExamFontSize;
 
 export function startExamCountdownTimer() {
   if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
@@ -68,6 +149,7 @@ export function renderCurrentQuestion() {
   const q = APP_STATE.questions[APP_STATE.currentIndex];
   if (!q) return;
 
+  const displayNo = APP_STATE.currentIndex + 1;
   const stimulusBody = document.getElementById('stimulus-body');
   const hasStimulusText = q.teksStimulus && q.teksStimulus.trim().length > 0;
   const hasStimulusImg = q.gambarStimulusUrl && q.gambarStimulusUrl.trim().length > 0;
@@ -76,7 +158,7 @@ export function renderCurrentQuestion() {
     stimulusBody.innerHTML = `
       <div class="h-44 flex flex-col items-center justify-center text-center text-[#615d59] p-6 border border-[#e6e6e6] bg-[#f6f5f4] rounded-[12px]">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 text-[#a39e98] mb-2 shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg>
-        <p class="text-[14px]">Soal nomor ${q.nomorSoal} tidak memiliki stimulus bacaan atau gambar khusus.</p>
+        <p class="text-[14px]">Soal nomor ${displayNo} tidak memiliki stimulus bacaan atau gambar khusus.</p>
       </div>
     `;
   } else {
@@ -87,7 +169,7 @@ export function renderCurrentQuestion() {
     if (hasStimulusImg) {
       stimHtml += `
         <div class="border border-[#e6e6e6] rounded-[8px] overflow-hidden bg-[#f6f5f4] p-2">
-          <img src="${escapeHtml(q.gambarStimulusUrl)}" alt="Gambar Stimulus Soal ${q.nomorSoal}"
+          <img src="${escapeHtml(q.gambarStimulusUrl)}" alt="Gambar Stimulus Soal ${displayNo}"
             class="max-w-full h-auto mx-auto rounded-[8px]"
             onerror="handleImageLoadError(this, 'Gambar stimulus gagal dimuat. Periksa koneksi internet Anda.')" />
         </div>
@@ -96,7 +178,7 @@ export function renderCurrentQuestion() {
     stimulusBody.innerHTML = stimHtml;
   }
 
-  document.getElementById('question-number-display').textContent = q.nomorSoal;
+  document.getElementById('question-number-display').textContent = displayNo;
   document.getElementById('question-weight-display').textContent = q.bobot;
   document.getElementById('question-text-display').textContent = q.teksSoal;
 
@@ -116,7 +198,7 @@ export function renderCurrentQuestion() {
     qImgContainer.classList.remove('hidden');
     qImgContainer.innerHTML = `
       <div class="border border-[#e6e6e6] rounded-[8px] p-2 bg-[#f6f5f4]">
-        <img src="${escapeHtml(q.gambarSoalUrl)}" alt="Gambar Soal ${q.nomorSoal}"
+        <img src="${escapeHtml(q.gambarSoalUrl)}" alt="Gambar Soal ${displayNo}"
           class="max-h-72 w-auto mx-auto rounded-[8px]"
           onerror="handleImageLoadError(this, 'Gambar soal gagal dimuat.')" />
       </div>
@@ -131,15 +213,22 @@ export function renderCurrentQuestion() {
   const selectedArr = currentAnsStr ? currentAnsStr.split(',').map(s => s.trim()) : [];
   const inputType = isKompleks ? 'checkbox' : 'radio';
 
-  const optionKeys = ['A', 'B', 'C', 'D', 'E'].filter(key => {
+  const DISPLAY_LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  const rawOrder = Array.isArray(q.optionOrder) && q.optionOrder.length > 0
+    ? q.optionOrder
+    : ['A', 'B', 'C', 'D', 'E'];
+
+  const optionKeys = rawOrder.filter(key => {
+    if (!['A', 'B', 'C', 'D', 'E'].includes(key)) return false;
     if (key === 'E') {
       return Boolean(q.pilihan && q.pilihan.E && String(q.pilihan.E).trim().length > 0);
     }
     return true;
   });
 
-  optionsContainer.innerHTML = optionKeys.map(key => {
-    const isChecked = selectedArr.includes(key);
+  optionsContainer.innerHTML = optionKeys.map((origKey, optIdx) => {
+    const displayLetter = DISPLAY_LETTERS[optIdx] || origKey;
+    const isChecked = selectedArr.includes(origKey);
     const cardStyle = isChecked
       ? 'border-[#0075de] bg-[#0075de]/[0.04] ring-1 ring-[#0075de]'
       : 'border-[#e6e6e6] bg-white hover:bg-[#f6f5f4]';
@@ -149,20 +238,20 @@ export function renderCurrentQuestion() {
       : 'bg-[#f6f5f4] text-[#31302e] border-[#e6e6e6]';
 
     return `
-      <label onclick="selectAnswerOption('${q.idSoal}', '${key}', ${isKompleks})"
+      <label onclick="selectAnswerOption('${q.idSoal}', '${origKey}', ${isKompleks})"
         class="min-h-[44px] flex items-center gap-3 p-3.5 rounded-[8px] border cursor-pointer transition-colors select-none ${cardStyle}">
-        <input type="${inputType}" name="opt_${q.idSoal}" value="${key}" ${isChecked ? 'checked' : ''}
+        <input type="${inputType}" name="opt_${q.idSoal}" value="${origKey}" ${isChecked ? 'checked' : ''}
           class="w-4 h-4 accent-[#0075de] pointer-events-none" />
         <span class="w-7 h-7 rounded-[4px] border flex items-center justify-center font-semibold text-[13px] shrink-0 ${keyBadgeStyle}">
-          ${key}
+          ${displayLetter}
         </span>
-        <div class="flex-1 text-[15px] font-normal text-[#000000]">
-          <span>${escapeHtml((q.pilihan && q.pilihan[key]) || '')}</span>
+        <div class="flex-1 font-normal text-[#000000]" style="font-size: var(--cbt-exam-text-size, 15px);">
+          <span>${escapeHtml((q.pilihan && q.pilihan[origKey]) || '')}</span>
         </div>
       </label>
     `;
   }).join('');
-
+  
   const isDoubtful = APP_STATE.doubtful.includes(q.idSoal);
   const btnDoubt = document.getElementById('btn-toggle-doubtful');
   btnDoubt.className = isDoubtful
@@ -268,7 +357,7 @@ export function renderNavigationGrid() {
       <button type="button" onclick="jumpToQuestion(${idx})"
         class="relative min-h-[44px] min-w-[44px] rounded-[8px] border text-[13px] transition-colors flex items-center justify-center ${activeStyle}">
         ${statusDot}
-        ${q.nomorSoal}
+        ${idx + 1}
       </button>
     `;
   }).join('');
@@ -325,7 +414,12 @@ export function handleTabOrWindowViolation(reasonOrPayload) {
   APP_STATE.lastViolationTimestamp = now;
 
   const currentQ = APP_STATE.questions[APP_STATE.currentIndex];
-  const soalInfo = currentQ ? ` (saat membuka Soal No. ${currentQ.nomorSoal})` : '';
+  const displayNo = APP_STATE.currentIndex + 1;
+  const soalInfo = currentQ
+    ? (currentQ.nomorSoal !== displayNo
+        ? ` (saat membuka Soal No. ${displayNo} / Bank #${currentQ.nomorSoal})`
+        : ` (saat membuka Soal No. ${displayNo})`)
+    : '';
 
   let jenisKejadian = 'Pindah Tab / Jendela';
   let keteranganKejadian = `Peserta terdeteksi meninggalkan layar ujian${soalInfo}`;
