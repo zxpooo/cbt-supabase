@@ -329,6 +329,9 @@ function mapExamRow(row) {
   };
 }
 
+// =========================================================================
+// MESIN PENGACAKAN SEED DETERMINISTIK & QUESTION POOLING
+// =========================================================================
 function hashSeedString(str) {
   let h = 2166136261;
   const s = String(str || 'default-seed');
@@ -883,7 +886,10 @@ async function getSessionAndExamByToken(supabase, token) {
         namaKelas: 'Semua Kelas',
         durasiMenit: Number(session.durasi_menit) || 60,
         statusUjian: 'AKTIF',
-        tampilkanPembahasan: 'TIDAK'
+        tampilkanPembahasan: 'TIDAK',
+        acakSoal: false,
+        acakOpsi: false,
+        jumlahSoalTampil: 0
       };
 
   return { session, examInfo, sessionKicked };
@@ -1109,7 +1115,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const detailJawaban = {};
   const reviewSoal = [];
 
-  questions.forEach(q => {
+  questions.forEach((q, idx) => {
     const bobot = Number(q.bobot) || 0;
     skorMaksimal += bobot;
 
@@ -1132,7 +1138,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
 
     if (examInfo.tampilkanPembahasan === 'YA') {
       reviewSoal.push({
-        nomorSoal: Number(q.nomor_soal),
+        nomorSoal: idx + 1,
         jenisSoal: q.jenis_soal || 'Pilihan Ganda',
         teksSoal: q.teks_soal || '',
         pilihan: {
@@ -1350,7 +1356,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     .eq('id_ujian', activeExamId)
     .order('nomor_soal', { ascending: true });
 
-   || []).map(q => ({
+  const questions = (soalRows || []).map(q => ({
     idSoal: q.id_soal,
     idUjian: q.id_ujian,
     nomorSoal: Number(q.nomor_soal),
@@ -1700,7 +1706,7 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
   requireAdmin(token);
   const targetIdUjian = idUjianParam || 'UJIAN-01';
   if (!Array.isArray(rows) || rows.length === 0) {
-    return { success: false, message: 'Data soal dari file Excel kosong.' };
+    return { success: false, message: 'Data soal kosong.' };
   }
 
   const formattedRows = rows
@@ -2071,7 +2077,10 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
         kodeUjian: sess.id_ujian || 'UJIAN',
         namaMapel: 'Mata Kuliah',
         durasiMenit: Number(sess.durasi_menit) || 60,
-        tampilkanPembahasan: 'TIDAK'
+        tampilkanPembahasan: 'TIDAK',
+        acakSoal: false,
+        acakOpsi: false,
+        jumlahSoalTampil: 0
       };
 
   const summary = await finalizeSessionSubmission(
