@@ -271,6 +271,7 @@ export async function handleBatchDeleteQuestions(deleteAll) {
 
 export function renderAdminQuestionsTable() {
   ensureAikenImportUi();
+  ensureQuestionBankPrintUi();
   const list = APP_STATE.adminData.questions;
   document.getElementById('admin-total-questions').textContent = list.length;
   const tbody = document.getElementById('admin-questions-tbody');
@@ -740,3 +741,701 @@ window.closeAikenImportModal = closeAikenImportModal;
 window.fillSampleAikenText = fillSampleAikenText;
 window.scheduleAikenParse = scheduleAikenParse;
 window.handleImportAikenQuestions = handleImportAikenQuestions;
+
+// =========================================================================
+// C. CETAK NASKAH SOAL, KUNCI JAWABAN & PAKET SUSULAN (FORMAT A4 - FASE 4)
+// =========================================================================
+export function ensureQuestionBankPrintUi() {
+  const panelQuestions = document.getElementById('admin-panel-questions');
+  if (panelQuestions && !document.getElementById('btn-open-print-questions-modal')) {
+    const aikenBtn = document.getElementById('btn-open-aiken-modal');
+    const excelBtnOrInput = panelQuestions.querySelector('[onclick*="downloadExcelTemplate"], [onchange*="handleExcelImport"]');
+    const toolbarContainer = aikenBtn ? aikenBtn.parentElement : (excelBtnOrInput ? excelBtnOrInput.parentElement : null);
+
+    if (toolbarContainer) {
+      const printBtn = document.createElement('button');
+      printBtn.type = 'button';
+      printBtn.id = 'btn-open-print-questions-modal';
+      printBtn.onclick = openPrintQuestionsModal;
+      printBtn.className = 'notion-btn-utility inline-flex items-center gap-1.5 font-medium text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1]';
+      printBtn.innerHTML = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9"/>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+          <rect width="12" height="8" x="6" y="14"/>
+        </svg>
+        <span>Cetak Naskah &amp; Kunci</span>
+      `;
+      toolbarContainer.appendChild(printBtn);
+    }
+  }
+
+  if (!document.getElementById('modal-print-questions')) {
+    const modalWrap = document.createElement('div');
+    modalWrap.innerHTML = `
+      <div id="modal-print-questions" onclick="if(event.target === this) closePrintQuestionsModal()"
+        class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="notion-modal max-w-xl w-full p-6 space-y-5 bg-white">
+          <div class="flex items-center justify-between border-b border-[#e6e6e6] pb-3.5">
+            <h3 class="notion-title text-[#000000] flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+              <span>Cetak Naskah Soal &amp; Kunci Jawaban (A4)</span>
+            </h3>
+            <button type="button" onclick="closePrintQuestionsModal()"
+              class="notion-btn-utility px-2.5 py-1 text-[13px]">Tutup</button>
+          </div>
+
+          <form onsubmit="executePrintQuestionBank(event)" class="space-y-4">
+            <div>
+              <label for="print-q-mode" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                Jenis Dokumen Cetak
+              </label>
+              <select id="print-q-mode" onchange="togglePrintQuestionOptions()" class="notion-input w-full px-3 py-2">
+                <option value="student">Naskah Soal Ujian (Versi Peserta — Tanpa Kunci)</option>
+                <option value="teacher">Master Naskah &amp; Kunci Jawaban (Versi Dosen)</option>
+                <option value="key_only">Lembar Kunci Jawaban &amp; Kisi-Kisi Ringkas</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="print-q-scope" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Cakupan Butir Soal
+                </label>
+                <select id="print-q-scope" class="notion-input w-full px-3 py-2">
+                  <option value="all">Semua Soal di Bank Soal</option>
+                  <option value="checked">Hanya Soal yang Dicentang</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="print-q-order" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Urutan Nomor Soal
+                </label>
+                <select id="print-q-order" onchange="onPrintQuestionOrderChange()" class="notion-input w-full px-3 py-2">
+                  <option value="original">Urutan Nomor Asli</option>
+                  <option value="shuffle">Acak Urutan (Paket Susulan / B)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="print-q-packet-label" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Label Paket Naskah
+                </label>
+                <input type="text" id="print-q-packet-label" value="PAKET A (UTAMA)"
+                  placeholder="Contoh: PAKET A / PAKET SUSULAN"
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+
+              <div id="wrap-print-q-layout">
+                <label for="print-q-layout" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Tata Letak Halaman
+                </label>
+                <select id="print-q-layout" class="notion-input w-full px-3 py-2">
+                  <option value="1col">1 Kolom Standar (Direkomendasikan untuk Tabel/Kasus)</option>
+                  <option value="2col">2 Kolom Koran (Hemat Kertas untuk Soal Singkat)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3.5 space-y-2">
+              <label id="wrap-opt-ljk" class="flex items-center gap-2.5 text-[13px] text-[#000000] cursor-pointer">
+                <input type="checkbox" id="print-q-show-ljk" checked class="w-4 h-4 accent-[#0075de]" />
+                <span>Sertakan Lembar Jawaban Peserta (tabel isian) di akhir naskah</span>
+              </label>
+
+              <label id="wrap-opt-pembahasan" class="hidden flex items-center gap-2.5 text-[13px] text-[#000000] cursor-pointer">
+                <input type="checkbox" id="print-q-show-pembahasan" checked class="w-4 h-4 accent-[#0075de]" />
+                <span>Tampilkan Pembahasan &amp; Indikator Psikometri (P, D, Status Butir)</span>
+              </label>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onclick="closePrintQuestionsModal()" class="notion-btn-secondary">
+                Batal
+              </button>
+              <button type="submit" class="notion-btn-primary">
+                Buka Pratinjau &amp; Cetak A4
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modalWrap.firstElementChild);
+  }
+}
+
+export function openPrintQuestionsModal() {
+  ensureQuestionBankPrintUi();
+  const questions = APP_STATE.adminData.questions || [];
+  if (questions.length === 0) {
+    showToast('Belum ada butir soal di bank soal untuk dicetak.', 'warning');
+    return;
+  }
+
+  const checkedIds = getCheckedValues('q-row-check');
+  const scopeSelect = document.getElementById('print-q-scope');
+  scopeSelect.options[0].text = `Semua Soal di Bank Soal (${questions.length} butir)`;
+  scopeSelect.options[1].text = `Hanya Soal yang Dicentang (${checkedIds.length} butir)`;
+  scopeSelect.options[1].disabled = checkedIds.length === 0;
+  scopeSelect.value = checkedIds.length > 0 ? 'checked' : 'all';
+
+  togglePrintQuestionOptions();
+  document.getElementById('modal-print-questions').classList.remove('hidden');
+}
+
+export function closePrintQuestionsModal() {
+  const modal = document.getElementById('modal-print-questions');
+  if (modal) modal.classList.add('hidden');
+}
+
+export function togglePrintQuestionOptions() {
+  const mode = document.getElementById('print-q-mode')?.value || 'student';
+  const ljkWrap = document.getElementById('wrap-opt-ljk');
+  const pembWrap = document.getElementById('wrap-opt-pembahasan');
+  const layoutWrap = document.getElementById('wrap-print-q-layout');
+
+  if (mode === 'student') {
+    ljkWrap?.classList.remove('hidden');
+    pembWrap?.classList.add('hidden');
+    layoutWrap?.classList.remove('hidden');
+  } else if (mode === 'teacher') {
+    ljkWrap?.classList.add('hidden');
+    pembWrap?.classList.remove('hidden');
+    layoutWrap?.classList.remove('hidden');
+  } else {
+    ljkWrap?.classList.add('hidden');
+    pembWrap?.classList.remove('hidden');
+    layoutWrap?.classList.add('hidden');
+  }
+}
+
+export function onPrintQuestionOrderChange() {
+  const order = document.getElementById('print-q-order')?.value;
+  const labelInput = document.getElementById('print-q-packet-label');
+  if (!labelInput) return;
+
+  if (order === 'shuffle' && labelInput.value.trim() === 'PAKET A (UTAMA)') {
+    labelInput.value = 'PAKET B (SUSULAN / ACAK)';
+  } else if (order === 'original' && labelInput.value.trim() === 'PAKET B (SUSULAN / ACAK)') {
+    labelInput.value = 'PAKET A (UTAMA)';
+  }
+}
+
+function shuffleQuestionsCopy(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function executePrintQuestionBank(e) {
+  if (e) e.preventDefault();
+
+  const allQuestions = (APP_STATE.adminData.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
+  const mode = document.getElementById('print-q-mode').value;
+  const scope = document.getElementById('print-q-scope').value;
+  const order = document.getElementById('print-q-order').value;
+  const packetLabel = document.getElementById('print-q-packet-label').value.trim() || 'PAKET A';
+  const layout = document.getElementById('print-q-layout').value;
+  const showLjk = Boolean(document.getElementById('print-q-show-ljk')?.checked);
+  const showPembahasan = Boolean(document.getElementById('print-q-show-pembahasan')?.checked);
+
+  let selectedQuestions = allQuestions;
+  if (scope === 'checked') {
+    const checkedSet = new Set(getCheckedValues('q-row-check'));
+    selectedQuestions = allQuestions.filter(q => checkedSet.has(q.idSoal));
+  }
+
+  if (selectedQuestions.length === 0) {
+    showToast('Tidak ada butir soal yang dipilih untuk dicetak.', 'warning');
+    return;
+  }
+
+  if (order === 'shuffle') {
+    selectedQuestions = shuffleQuestionsCopy(selectedQuestions);
+  }
+
+  const cfg = APP_STATE.adminData.config || {};
+  const analysisItems = (APP_STATE.adminData.analysis && Array.isArray(APP_STATE.adminData.analysis.items))
+    ? APP_STATE.adminData.analysis.items
+    : [];
+  const analysisMap = new Map(analysisItems.map(it => [it.idSoal, it]));
+
+  const totalBobot = selectedQuestions.reduce((sum, q) => sum + (Number(q.bobot) || 0), 0);
+  const hasComplex = selectedQuestions.some(q => q.jenisSoal === 'Pilihan Ganda Kompleks');
+  const isTeacherOrKey = mode === 'teacher' || mode === 'key_only';
+
+  let docSubtitle = 'NASKAH SOAL UJIAN';
+  if (mode === 'teacher') docSubtitle = 'MASTER NASKAH & KUNCI JAWABAN (DOKUMEN DOSEN)';
+  if (mode === 'key_only') docSubtitle = 'LEMBAR KUNCI JAWABAN & KISI-KISI RINGKAS';
+
+  let mainContentHtml = '';
+
+  if (mode === 'key_only') {
+    const tableRows = selectedQuestions.map((q, idx) => {
+      const printNo = idx + 1;
+      const aItem = analysisMap.get(q.idSoal);
+      const pVal = aItem && typeof aItem.tingkatKesukaran === 'number' ? aItem.tingkatKesukaran.toFixed(2) : '-';
+      const dVal = aItem && typeof aItem.dayaPembeda === 'number' ? aItem.dayaPembeda.toFixed(2) : '-';
+      const statusVal = aItem ? (aItem.statusButir || '-') : '-';
+      const shortStem = String(q.teksSoal || '').replace(/\s+/g, ' ').slice(0, 115);
+
+      return `
+        <tr>
+          <td class="c"><strong>${printNo}</strong></td>
+          <td class="c mono">${escapeHtml(q.idSoal)}<br><small>(Asli #${q.nomorSoal})</small></td>
+          <td class="c">${q.jenisSoal === 'Pilihan Ganda Kompleks' ? 'PG Kompleks' : 'PG Tunggal'}</td>
+          <td class="c"><strong>${escapeHtml(q.kunciJawaban || '-')}</strong></td>
+          <td class="c">${Number(q.bobot) || 0}</td>
+          <td>
+            <div>${escapeHtml(shortStem)}${String(q.teksSoal || '').length > 115 ? '...' : ''}</div>
+            ${showPembahasan && q.pembahasan ? `<div class="note-mini"><em>Pembahasan:</em> ${escapeHtml(q.pembahasan)}</div>` : ''}
+          </td>
+          ${showPembahasan ? `<td class="c"><small>P: ${pVal} | D: ${dVal}<br><strong>${escapeHtml(statusVal)}</strong></small></td>` : ''}
+        </tr>
+      `;
+    }).join('');
+
+    mainContentHtml = `
+      <table class="summary-table">
+        <thead>
+          <tr>
+            <th style="width: 10mm;">No</th>
+            <th style="width: 24mm;">ID / No. Asli</th>
+            <th style="width: 24mm;">Tipe</th>
+            <th style="width: 22mm;">Kunci</th>
+            <th style="width: 15mm;">Bobot</th>
+            <th>Ringkasan Pokok Soal</th>
+            ${showPembahasan ? '<th style="width: 34mm;">Psikometri</th>' : ''}
+          </tr>
+        </thead>
+        <tbody>
+          ${tableRows}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th colspan="4" style="text-align:right;">TOTAL BOBOT SKOR</th>
+            <th class="c">${totalBobot}</th>
+            <th colspan="${showPembahasan ? 2 : 1}">Jumlah Butir: ${selectedQuestions.length} Soal</th>
+          </tr>
+        </tfoot>
+      </table>
+    `;
+  } else {
+    const questionsHtml = selectedQuestions.map((q, idx) => {
+      const printNo = idx + 1;
+      const isKompleks = q.jenisSoal === 'Pilihan Ganda Kompleks';
+      const keysArr = String(q.kunciJawaban || '').toUpperCase().split(',').map(s => s.trim()).filter(Boolean);
+      const aItem = analysisMap.get(q.idSoal);
+
+      const stimHtml = (q.teksStimulus || q.gambarStimulusUrl) ? `
+        <div class="stimulus-box">
+          ${q.teksStimulus ? `<div class="stimulus-text">${sanitizeStimulusHtml(q.teksStimulus)}</div>` : ''}
+          ${q.gambarStimulusUrl ? `<div class="img-wrap"><img src="${escapeHtml(q.gambarStimulusUrl)}" alt="Gambar Stimulus" onerror="this.style.display='none'" /></div>` : ''}
+        </div>
+      ` : '';
+
+      const optsHtml = ['A', 'B', 'C', 'D', 'E']
+        .filter(k => (q['pilihan' + k] && String(q['pilihan' + k]).trim()) || keysArr.includes(k))
+        .map(k => {
+          const isKey = mode === 'teacher' && keysArr.includes(k);
+          const marker = isKompleks ? '☐' : '◯';
+          return `
+            <div class="opt-row ${isKey ? 'opt-key' : ''}">
+              <span class="opt-marker">${isKey ? '✓' : marker}</span>
+              <span class="opt-letter">${k}.</span>
+              <span class="opt-text">${escapeHtml(q['pilihan' + k] || '')}</span>
+            </div>
+          `;
+        }).join('');
+
+      let teacherBoxHtml = '';
+      if (mode === 'teacher') {
+        const pStr = aItem && typeof aItem.tingkatKesukaran === 'number' ? `P = ${aItem.tingkatKesukaran.toFixed(3)} (${aItem.kategoriKesukaran})` : '';
+        const dStr = aItem && typeof aItem.dayaPembeda === 'number' ? `D = ${aItem.dayaPembeda.toFixed(3)} (${aItem.kategoriDayaPembeda})` : '';
+        const stStr = aItem && aItem.statusButir ? `Status: ${aItem.statusButir}` : '';
+        const psychoLine = [pStr, dStr, stStr].filter(Boolean).join(' • ');
+
+        teacherBoxHtml = `
+          <div class="teacher-note">
+            <div><strong>Kunci Jawaban: ${escapeHtml(q.kunciJawaban || '-')}</strong> &bull; Tipe: ${escapeHtml(q.jenisSoal)} &bull; Bobot: ${Number(q.bobot) || 0} &bull; ID: ${escapeHtml(q.idSoal)} (Asli #${q.nomorSoal})</div>
+            ${showPembahasan && q.pembahasan ? `<div class="mt-1"><strong>Pembahasan:</strong> ${escapeHtml(q.pembahasan)}</div>` : ''}
+            ${showPembahasan && psychoLine ? `<div class="mt-1 psycho-line"><strong>Analisis Butir:</strong> ${escapeHtml(psychoLine)}</div>` : ''}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="q-item">
+          <div class="q-head">
+            <span class="q-num">${printNo}.</span>
+            <div class="q-body">
+              ${isKompleks ? '<span class="complex-tag">[Pilihan Ganda Kompleks — Pilih lebih dari satu jawaban benar]</span>' : ''}
+              ${stimHtml}
+              <div class="q-stem">${escapeHtml(q.teksSoal || '')}</div>
+              ${q.gambarSoalUrl ? `<div class="img-wrap"><img src="${escapeHtml(q.gambarSoalUrl)}" alt="Gambar Soal" onerror="this.style.display='none'" /></div>` : ''}
+              <div class="opts-list">${optsHtml}</div>
+              ${teacherBoxHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    let ljkHtml = '';
+    if (mode === 'student' && showLjk) {
+      const ljkCells = selectedQuestions.map((q, idx) => `
+        <div class="ljk-cell">
+          <span class="ljk-no">${idx + 1}.</span>
+          <span class="ljk-ans">${q.jenisSoal === 'Pilihan Ganda Kompleks' ? '[ ___ , ___ ]' : 'A &nbsp; B &nbsp; C &nbsp; D &nbsp; E'}</span>
+        </div>
+      `).join('');
+
+      ljkHtml = `
+        <div class="page-break">
+          <div class="kop">
+            <h1>LEMBAR JAWABAN PESERTA UJIAN</h1>
+            <p>[${escapeHtml(cfg.kodeUjian || '-')}] ${escapeHtml(cfg.namaMapel || '-')} &bull; ${escapeHtml(packetLabel)}</p>
+          </div>
+          <table class="id-box">
+            <tr>
+              <td style="width:28mm;">Nama Mahasiswa</td><td>: ........................................................................</td>
+              <td style="width:20mm;">Kelas</td><td>: ................................</td>
+            </tr>
+            <tr>
+              <td>NIM</td><td>: ........................................................................</td>
+              <td>Tanggal</td><td>: ................................</td>
+            </tr>
+          </table>
+          <p class="ljk-guide">Lingkari huruf jawaban yang benar (atau tuliskan kombinasi huruf untuk soal Pilihan Ganda Kompleks):</p>
+          <div class="ljk-grid">${ljkCells}</div>
+        </div>
+      `;
+    }
+
+    mainContentHtml = `
+      <div class="questions-container ${layout === '2col' ? 'two-cols' : ''}">
+        ${questionsHtml}
+      </div>
+      ${ljkHtml}
+    `;
+  }
+
+  const printWin = window.open('', '_blank', 'width=1024,height=780');
+  if (!printWin) {
+    showToast('Pop-up diblokir browser. Izinkan pop-up untuk membuka pratinjau cetak.', 'warning');
+    return;
+  }
+
+  printWin.document.open();
+  printWin.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(docSubtitle)} - ${escapeHtml(cfg.kodeUjian || 'CBT')}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 14mm 15mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 11pt;
+      line-height: 1.42;
+      color: #000000;
+      background: #f3f4f6;
+    }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #1e293b;
+      color: #ffffff;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: Arial, sans-serif;
+      font-size: 13px;
+    }
+    .toolbar button {
+      background: #0075de;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sheet {
+      max-width: 210mm;
+      margin: 14px auto;
+      background: #ffffff;
+      padding: 12mm 14mm;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+    .kop {
+      text-align: center;
+      border-bottom: 3px double #000000;
+      padding-bottom: 2.5mm;
+      margin-bottom: 4mm;
+    }
+    .kop h1 {
+      margin: 0;
+      font-size: 13.5pt;
+      text-transform: uppercase;
+    }
+    .kop p {
+      margin: 1mm 0 0;
+      font-size: 10pt;
+      font-weight: 700;
+    }
+    .meta-box {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10pt;
+      margin-bottom: 3.5mm;
+    }
+    .meta-box td {
+      border: 1px solid #000000;
+      padding: 1.4mm 2.5mm;
+    }
+    .packet-badge {
+      display: inline-block;
+      border: 1.5px solid #000000;
+      padding: 0.5mm 2.5mm;
+      font-weight: 700;
+      font-family: Arial, sans-serif;
+      font-size: 9.5pt;
+    }
+    .id-box {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10pt;
+      margin-bottom: 3.5mm;
+    }
+    .id-box td {
+      border: 1px solid #000000;
+      padding: 1.6mm 2.5mm;
+    }
+    .rules-box {
+      border: 1px solid #000000;
+      background: #f8fafc;
+      padding: 2mm 3mm;
+      font-size: 9.5pt;
+      margin-bottom: 4.5mm;
+    }
+    .questions-container.two-cols {
+      column-count: 2;
+      column-gap: 7mm;
+    }
+    .q-item {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      margin-bottom: 4.2mm;
+    }
+    .q-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 2mm;
+    }
+    .q-num {
+      font-weight: 700;
+      min-width: 6.5mm;
+    }
+    .q-body {
+      flex: 1;
+    }
+    .complex-tag {
+      display: inline-block;
+      font-size: 8.5pt;
+      font-style: italic;
+      font-weight: 700;
+      margin-bottom: 1mm;
+    }
+    .stimulus-box {
+      border: 1px solid #475569;
+      background: #f8fafc;
+      padding: 2mm 2.5mm;
+      margin-bottom: 1.8mm;
+      font-size: 10pt;
+    }
+    .stimulus-text table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1mm;
+      font-size: 9pt;
+    }
+    .stimulus-text th, .stimulus-text td {
+      border: 1px solid #334155;
+      padding: 1mm 1.5mm;
+    }
+    .q-stem {
+      white-space: pre-line;
+      margin-bottom: 1.5mm;
+    }
+    .img-wrap {
+      margin: 1.5mm 0;
+      text-align: center;
+    }
+    .img-wrap img {
+      max-width: 100%;
+      max-height: 48mm;
+      border: 1px solid #cbd5e1;
+    }
+    .opts-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9mm;
+    }
+    .opt-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 1.5mm;
+      padding: 0.5mm 1.2mm;
+    }
+    .opt-key {
+      border: 1px solid #000000;
+      background: #e2e8f0;
+      font-weight: 700;
+      border-radius: 3px;
+    }
+    .opt-marker {
+      font-size: 9.5pt;
+      min-width: 3.5mm;
+    }
+    .opt-letter {
+      font-weight: 700;
+      min-width: 4.5mm;
+    }
+    .teacher-note {
+      margin-top: 1.8mm;
+      padding: 1.6mm 2.2mm;
+      border-left: 3px solid #000000;
+      background: #f1f5f9;
+      font-size: 9.2pt;
+    }
+    .mt-1 { margin-top: 1mm; }
+    .psycho-line { color: #1e293b; }
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 9.5pt;
+    }
+    .summary-table th, .summary-table td {
+      border: 1px solid #000000;
+      padding: 1.6mm 2mm;
+      vertical-align: top;
+    }
+    .summary-table th {
+      background: #f1f5f9;
+    }
+    .note-mini {
+      margin-top: 1mm;
+      font-size: 8.8pt;
+      color: #334155;
+    }
+    .c { text-align: center; }
+    .mono { font-family: "Courier New", Courier, monospace; }
+    .page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+    .ljk-guide {
+      font-size: 9.5pt;
+      margin: 2mm 0 3mm;
+    }
+    .ljk-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 2mm;
+      font-size: 9.5pt;
+    }
+    .ljk-cell {
+      border: 1px solid #000000;
+      padding: 1.5mm 2mm;
+      display: flex;
+      justify-content: space-between;
+    }
+    .ljk-no { font-weight: 700; }
+    @media print {
+      body { background: #ffffff; }
+      .toolbar { display: none !important; }
+      .sheet {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span>Pratinjau ${escapeHtml(docSubtitle)} (${selectedQuestions.length} Butir • Format A4)</span>
+    <button type="button" onclick="window.print()">Cetak / Simpan PDF (A4)</button>
+  </div>
+
+  <div class="sheet">
+    <div class="kop">
+      <h1>${escapeHtml(cfg.namaUniv || 'INSTITUSI PENDIDIKAN TINGGI')}</h1>
+      <p>${escapeHtml(docSubtitle)} &bull; ${escapeHtml(cfg.jenisUjian || 'EVALUASI PEMBELAJARAN')}</p>
+    </div>
+
+    <table class="meta-box">
+      <tr>
+        <td style="width:32mm;"><strong>Mata Kuliah</strong></td>
+        <td>[${escapeHtml(cfg.kodeUjian || '-')}] ${escapeHtml(cfg.namaMapel || '-')}</td>
+        <td style="width:28mm;"><strong>Paket Soal</strong></td>
+        <td style="width:48mm;"><span class="packet-badge">${escapeHtml(packetLabel)}</span></td>
+      </tr>
+      <tr>
+        <td><strong>Kelas / Program</strong></td>
+        <td>${escapeHtml(cfg.namaKelas || '-')}</td>
+        <td><strong>Waktu / Butir</strong></td>
+        <td>${escapeHtml(String(cfg.durasi || 60))} Menit &bull; ${selectedQuestions.length} Soal</td>
+      </tr>
+    </table>
+
+    ${mode === 'student' ? `
+      <table class="id-box">
+        <tr>
+          <td style="width:32mm;"><strong>Nama Peserta</strong></td>
+          <td>.....................................................................</td>
+          <td style="width:22mm;"><strong>NIM / Kelas</strong></td>
+          <td style="width:48mm;">.................................................</td>
+        </tr>
+      </table>
+      <div class="rules-box">
+        <strong>Petunjuk Pengerjaan:</strong>
+        1. Periksa kelengkapan nomor soal (${selectedQuestions.length} butir) sebelum mengerjakan.
+        2. Untuk soal <em>Pilihan Ganda</em> (◯), pilih <strong>satu</strong> jawaban yang paling tepat.${hasComplex ? ' 3. Untuk soal <em>Pilihan Ganda Kompleks</em> (☐), pilih <strong>lebih dari satu</strong> jawaban yang benar.' : ''}
+      </div>
+    ` : ''}
+
+    ${mainContentHtml}
+  </div>
+</body>
+</html>`);
+  printWin.document.close();
+  closePrintQuestionsModal();
+}
+
+window.openPrintQuestionsModal = openPrintQuestionsModal;
+window.closePrintQuestionsModal = closePrintQuestionsModal;
+window.togglePrintQuestionOptions = togglePrintQuestionOptions;
+window.onPrintQuestionOrderChange = onPrintQuestionOrderChange;
+window.executePrintQuestionBank = executePrintQuestionBank;
