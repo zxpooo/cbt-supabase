@@ -272,6 +272,7 @@ export async function handleBatchDeleteQuestions(deleteAll) {
 export function renderAdminQuestionsTable() {
   ensureAikenImportUi();
   ensureQuestionBankPrintUi();
+  ensureBatchDeleteDropdownUi('questions');
   const list = APP_STATE.adminData.questions;
   document.getElementById('admin-total-questions').textContent = list.length;
   const tbody = document.getElementById('admin-questions-tbody');
@@ -1439,3 +1440,86 @@ window.closePrintQuestionsModal = closePrintQuestionsModal;
 window.togglePrintQuestionOptions = togglePrintQuestionOptions;
 window.onPrintQuestionOrderChange = onPrintQuestionOrderChange;
 window.executePrintQuestionBank = executePrintQuestionBank;
+
+// =========================================================================
+// D. DROPDOWN IKON HAPUS TERPILIH & HAPUS SEMUA (BANK SOAL)
+// =========================================================================
+function createTrashDropdownWidget(scopeKey, onSelectedFnName, onAllFnName) {
+  const wrapper = document.createElement('div');
+  wrapper.id = `batch-delete-dd-${scopeKey}`;
+  wrapper.className = 'relative inline-block text-left';
+  wrapper.setAttribute('data-batch-dd', 'true');
+
+  wrapper.innerHTML = `
+    <button type="button" id="btn-batch-delete-dd-${scopeKey}"
+      onclick="event.stopPropagation(); toggleBatchDeleteDropdown('${scopeKey}')"
+      title="Opsi Hapus"
+      aria-label="Opsi Hapus"
+      class="notion-btn-utility inline-flex items-center justify-center p-2 text-[#793400] border-[#dd5b00]/30 hover:bg-[#dd5b00]/10">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#dd5b00] shrink-0" aria-hidden="true">
+        <path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+      </svg>
+    </button>
+    <div id="menu-batch-delete-dd-${scopeKey}"
+      onclick="event.stopPropagation()"
+      class="hidden absolute right-0 mt-1.5 w-44 rounded-[8px] bg-white border border-[#e6e6e6] shadow-lg py-1 z-40">
+      <button type="button"
+        onclick="closeAllBatchDeleteDropdowns(); ${onSelectedFnName}(false)"
+        class="w-full px-3.5 py-2 text-left text-[13px] font-medium text-[#31302e] hover:bg-[#f6f5f4] flex items-center gap-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#dd5b00]"></span>
+        <span>Hapus Terpilih</span>
+      </button>
+      <button type="button"
+        onclick="closeAllBatchDeleteDropdowns(); ${onAllFnName}(true)"
+        class="w-full px-3.5 py-2 text-left text-[13px] font-medium text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-2 border-t border-[#e6e6e6]">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#793400]"></span>
+        <span>Hapus Semua</span>
+      </button>
+    </div>
+  `;
+  return wrapper;
+}
+
+function bindGlobalBatchDeleteDropdownClose() {
+  if (window.__batchDeleteDdBound) return;
+  window.__batchDeleteDdBound = true;
+  document.addEventListener('click', () => {
+    document.querySelectorAll('[id^="menu-batch-delete-dd-"]').forEach(el => el.classList.add('hidden'));
+  });
+}
+
+function toggleBatchDeleteDropdown(scopeKey) {
+  bindGlobalBatchDeleteDropdownClose();
+  const targetMenu = document.getElementById(`menu-batch-delete-dd-${scopeKey}`);
+  const willOpen = targetMenu ? targetMenu.classList.contains('hidden') : false;
+  document.querySelectorAll('[id^="menu-batch-delete-dd-"]').forEach(el => el.classList.add('hidden'));
+  if (targetMenu && willOpen) {
+    targetMenu.classList.remove('hidden');
+  }
+}
+
+function closeAllBatchDeleteDropdowns() {
+  document.querySelectorAll('[id^="menu-batch-delete-dd-"]').forEach(el => el.classList.add('hidden'));
+}
+
+export function ensureBatchDeleteDropdownUi(scopeKey = 'questions') {
+  bindGlobalBatchDeleteDropdownClose();
+  if (document.getElementById(`batch-delete-dd-${scopeKey}`)) return;
+
+  const panel = document.getElementById('admin-panel-questions');
+  const batchBtns = Array.from((panel || document).querySelectorAll('[onclick*="handleBatchDeleteQuestions"]'));
+  if (batchBtns.length === 0) return;
+
+  const firstBtn = batchBtns[0];
+  const widget = createTrashDropdownWidget(scopeKey, 'handleBatchDeleteQuestions', 'handleBatchDeleteQuestions');
+  firstBtn.parentNode.insertBefore(widget, firstBtn);
+
+  batchBtns.forEach(btn => {
+    btn.style.display = 'none';
+  });
+}
+
+window.handleBatchDeleteQuestions = handleBatchDeleteQuestions;
+window.ensureBatchDeleteDropdownUi = ensureBatchDeleteDropdownUi;
+window.toggleBatchDeleteDropdown = toggleBatchDeleteDropdown;
+window.closeAllBatchDeleteDropdowns = closeAllBatchDeleteDropdowns;
