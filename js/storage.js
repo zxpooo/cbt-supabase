@@ -179,3 +179,44 @@ export async function syncProgressToServer(forceSync = false) {
     updateExamSyncStatus('offline');
   }
 }
+
+export function sanitizeGuideHtml(dirtyHtml) {
+  const allowedTags = new Set([
+    'H2', 'H3', 'P', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'SPAN', 'BR', 'DIV'
+  ]);
+  const allowedSizes = new Set(['12px', '13px', '14px', '15px', '16px', '18px']);
+
+  const temp = document.createElement('div');
+  temp.innerHTML = String(dirtyHtml || '');
+
+  const cleanNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return node.cloneNode(true);
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return document.createDocumentFragment();
+    }
+
+    const tag = node.tagName.toUpperCase();
+    if (!allowedTags.has(tag)) {
+      const frag = document.createDocumentFragment();
+      Array.from(node.childNodes).forEach(child => frag.appendChild(cleanNode(child)));
+      return frag;
+    }
+
+    const targetTag = tag === 'B' ? 'STRONG' : (tag === 'I' ? 'EM' : tag);
+    const el = document.createElement(targetTag);
+
+    const fontSize = node.style && node.style.fontSize ? node.style.fontSize.trim() : '';
+    if (allowedSizes.has(fontSize)) {
+      el.style.fontSize = fontSize;
+    }
+
+    Array.from(node.childNodes).forEach(child => el.appendChild(cleanNode(child)));
+    return el;
+  };
+
+  const output = document.createElement('div');
+  Array.from(temp.childNodes).forEach(child => output.appendChild(cleanNode(child)));
+  return output.innerHTML.trim();
+}
