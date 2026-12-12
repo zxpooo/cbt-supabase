@@ -1,6 +1,6 @@
-import { APP_STATE } from './state.js';
+import { APP_STATE, DEFAULT_CBT_GUIDE_HTML } from './state.js'; //
 import { showLoader, hideLoader, showToast, escapeHtml, runServer, switchView } from './api.js';
-import { restoreExamProgress, clearLocalExamStorage, updateExamSyncStatus } from './storage.js';
+import { restoreExamProgress, clearLocalExamStorage, updateExamSyncStatus, sanitizeGuideHtml } from './storage.js'; //[cite: 20]
 import { startStudentExamSession, renderStudentResultView } from './exam-student.js';
 import { loadAdminDashboard, switchAdminTab } from './admin-core.js';
 
@@ -27,6 +27,10 @@ export async function loadPublicExamList() {
     const res = await runServer('getActiveExamsPublic');
     const container = document.getElementById('public-exams-chips');
     if (!res || !res.success || !Array.isArray(res.exams)) return;
+    const rawGuide = res.cbtGuideHtml || APP_STATE.cbtGuideHtml || '';
+    const cleanGuide = sanitizeGuideHtml(rawGuide);
+    APP_STATE.cbtGuideHtml = cleanGuide || DEFAULT_CBT_GUIDE_HTML;
+    renderLoginCbtGuide();
 
     cachedPublicExams = res.exams;
     // Tampilkan ujian yang AKTIF maupun yang terjadwal (BELUM_DIBUKA)
@@ -63,6 +67,14 @@ export async function loadPublicExamList() {
       `;
     }).join('');
   } catch (e) {}
+}
+
+export function renderLoginCbtGuide() {
+  const container = document.getElementById('login-cbt-guide-content');
+  if (!container) return;
+
+  const clean = sanitizeGuideHtml(APP_STATE.cbtGuideHtml || '');
+  container.innerHTML = clean || DEFAULT_CBT_GUIDE_HTML;
 }
 
 export function fillExamCode(kode) {
@@ -214,6 +226,11 @@ export async function handleAdminLogin(e) {
     APP_STATE.role = 'admin';
     APP_STATE.token = res.token;
     await loadAdminDashboard(true);
+    const rawAdminGuide = (res && res.cbtGuideHtml) || APP_STATE.cbtGuideHtml || '';
+    const cleanAdminGuide = sanitizeGuideHtml(rawAdminGuide);
+    APP_STATE.cbtGuideHtml = cleanAdminGuide || DEFAULT_CBT_GUIDE_HTML;
+    syncAdminGuideEditorFromState();
+    initAdminGuideEditorEvents();
     hideLoader();
     switchView('view-admin');
     switchAdminTab('questions');
@@ -269,4 +286,128 @@ export function forceLogoutKickedSession(reasonMessage) {
   resetToLogin();
   showLoginAlert(msg, true);
   showToast(msg, 'error');
+}
+
+export function syncAdminGuideEditorFromState() {
+  const editor = document.getElementById('cbt-guide-editor');
+  const preview = document.getElementById('cbt-guide-preview');
+  if (!editor || !preview) return;
+
+  const clean = sanitizeGuideHtml(APP_STATE.cbtGuideHtml || '') || DEFAULT_CBT_GUIDE_HTML;
+  editor.innerHTML = clean;
+  preview.innerHTML = clean;
+}
+
+function updateGuideLivePreview() {
+  const editor = document.getElementById('cbt-guide-editor');
+  const preview = document.getElementById('cbt-guide-preview');
+  if (!editor || !preview) return;
+
+  preview.innerHTML = sanitizeGuideHtml(editor.innerHTML);
+}
+
+function applyGuideFontSize(sizePx) {
+  const editor = document.getElementById('cbt-guide-editor');
+  if (!editor || !sizePx) return;
+  editor.focus();
+
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  const range = sel.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return;
+
+  if (!range.collapsed) {
+    const span = document.createElement('span');
+    span.style.fontSize = sizePx;
+    try {
+      range.surroundContents(span);
+    } catch (e) {
+      const fragment = range.extractContents();
+      span.appendChild(fragment);
+      range.insertNode(span);
+    }
+    sel.removeAllRanges();
+    const newRange = document.createRange();
+    newRange.selectNodeContents(span);
+    sel.addRange(newRange);
+  }
+  updateGuideLivePreview();
+}
+
+let isGuideEditorInitialized = false;
+
+export function initAdminGuideEditorEvents() {
+  if (isGuideEditorInitialized) return;
+  const toolbar = document.getElementById('cbt-guide-toolbar');
+  const editor = document.getElementById('cbt-guide-editor');
+  const sizeSelect = document.getElementById('cbt-guide-fontsize');
+  const btnSave = document.getElementById('btn-save-cbt-guide');
+  const btnReset = document.getElementById('btn-reset-cbt-guide');
+
+  if (!editor && !btnSave && !btnReset) return;
+  isGuideEditorInitialized = true;
+
+  if (toolbar && editor) {
+    toolbar.addEventListener('click', (e) => {
+      const cmdBtn = e.target.closest('[data-cmd]');
+      const blockBtn = e.target.closest('[data-block]');
+      if (!cmdBtn && !blockBtn) return;
+
+      editor.focus();
+      if (cmdBtn) {
+        document.execCommand(cmdBtn.dataset.cmd, false, null);
+      } else if (blockBtn) {
+        document.execCommand('formatBlock', false, blockBtn.dataset.block);
+      }
+      updateGuideLivePreview();
+    });
+  }
+
+  if (sizeSelect) {
+    sizeSelect.addEventListener('change', (e) => {
+      if (e.target.value) {
+        applyGuideFontSize(e.target.value);
+        e.target.value = '';
+      }
+    });
+  }
+
+  if (editor) {
+    editor.addEventListener('input', updateGuideLivePreview);
+  }
+
+  if (btnReset) {
+    btnReset.addEventListener('click', () => {
+      const cleanDefault = sanitizeGuideHtml(DEFAULT_CBT_GUIDE_HTML);
+      APP_STATE.cbtGuideHtml = cleanDefault;
+      syncAdminGuideEditorFromState();
+      renderLoginCbtGuide();
+      showToast('Konten editor dikembalikan ke petunjuk default (belum disimpan ke server).', 'info');
+    });
+  }
+
+  if (btnSave) {
+    btnSave.addEventListener('click', async () => {
+      if (!editor) return;
+      const cleanHtml = sanitizeGuideHtml(editor.innerHTML);
+
+      showLoader('Menyimpan petunjuk CBT...');
+      try {
+        const res = await runServer('saveCbtGuide', APP_STATE.token, cleanHtml);
+        hideLoader();
+        if (res && res.success) {
+          const savedHtml = sanitizeGuideHtml(res.cbtGuideHtml || cleanHtml);
+          APP_STATE.cbtGuideHtml = savedHtml;
+          syncAdminGuideEditorFromState();
+          renderLoginCbtGuide();
+          showToast(res.message || 'Petunjuk penggunaan CBT berhasil disimpan.', 'success');
+        } else {
+          showToast((res && res.message) || 'Gagal menyimpan petunjuk CBT.', 'error');
+        }
+      } catch (err) {
+        hideLoader();
+        showToast(err.message || 'Terjadi kesalahan saat menyimpan petunjuk CBT.', 'error');
+      }
+    });
+  }
 }
