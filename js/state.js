@@ -1,3 +1,16 @@
+export const DEFAULT_CBT_GUIDE_HTML = `
+  <h2>Ketentuan Umum Ujian</h2>
+  <p>Bacalah seluruh petunjuk sebelum memulai sesi ujian agar proses berjalan lancar.</p>
+  <ol>
+    <li><strong>Login Peserta:</strong> Masukkan Nama Lengkap/NIM, Password, dan Kode Ujian yang sesuai.</li>
+    <li><strong>Ketertiban Layar:</strong> Hindari berpindah tab atau menutup jendela browser selama ujian berlangsung.</li>
+  </ol>
+  <h3>Hal yang Perlu Diperhatikan</h3>
+  <ul>
+    <li>Pastikan koneksi internet stabil sebelum menekan tombol mulai/kirim.</li>
+    <li>Hubungi pengawas apabila mengalami kendala teknis.</li>
+  </ul>
+`;
 // =========================================================================
 // STATE GLOBAL APLIKASI & STATE TABEL/MODAL UI
 // =========================================================================
@@ -19,6 +32,7 @@ export const APP_STATE = {
   isSubmitting: false,
   lastViolationTimestamp: 0,
   selectedExamId: null,
+  cbtGuideHtml: '',
   adminData: {
     exams: [],
     activeExamId: 'UJIAN-01',
