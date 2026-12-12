@@ -221,6 +221,62 @@ function parseJsonSafe(val, fallback) {
   }
 }
 
+function sanitizeCbtGuideHtmlServer(dirtyHtml) {
+  const raw = String(dirtyHtml || '');
+  if (!raw.trim()) return '';
+
+  // Hapus blok berbahaya dan event handler inline (on*) serta javascript: URI
+  let cleaned = raw
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<object\b[^>]*>[\s\S]*?<\/object>/gi, '')
+    .replace(/<embed\b[^>]*>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript\s*:/gi, '');
+
+  const allowedTags = new Set([
+    'h2', 'h3', 'p', 'ul', 'ol', 'li', 'strong', 'b', 'em', 'i', 'span', 'br', 'div'
+  ]);
+  const allowedSizes = new Set(['12px', '13px', '14px', '15px', '16px', '18px']);
+
+  cleaned = cleaned.replace(/<\/?([a-z0-9]+)(\s[^>]*)?>/gi, (fullMatch, tagName, attrsStr = '') => {
+    const lowerTag = String(tagName || '').toLowerCase();
+    if (!allowedTags.has(lowerTag)) return '';
+
+    if (fullMatch.startsWith('</')) {
+      const closeTag = lowerTag === 'b' ? 'strong' : (lowerTag === 'i' ? 'em' : lowerTag);
+      return `</${closeTag}>`;
+    }
+
+    const openTag = lowerTag === 'b' ? 'strong' : (lowerTag === 'i' ? 'em' : lowerTag);
+    if (openTag === 'br') return '<br>';
+
+    const fontSizeMatch = String(attrsStr).match(/font-size\s*:\s*(12px|13px|14px|15px|16px|18px)/i);
+    if (fontSizeMatch && (openTag === 'span' || openTag === 'p' || openTag === 'div' || openTag === 'li')) {
+      return `<${openTag} style="font-size: ${fontSizeMatch[1].toLowerCase()};">`;
+    }
+
+    return `<${openTag}>`;
+  });
+
+  return cleaned.trim();
+}
+
+async function getGlobalCbtGuideHtml(supabase) {
+  try {
+    const { data, error } = await supabase
+      .from('konfigurasi_ujian')
+      .select('cbt_guide_html')
+      .limit(1);
+
+    if (error || !data || data.length === 0) return '';
+    return sanitizeCbtGuideHtmlServer(data[0].cbt_guide_html || '');
+  } catch (e) {
+    return '';
+  }
+}
+
 function normalizeTimestampOrNull(val) {
   if (!val) return null;
   const str = String(val).trim();
@@ -484,6 +540,9 @@ module.exports = async function handler(req, res) {
       case 'saveExamConfig':
         result = await saveExamConfig(supabase, args[0], args[1], args[2]);
         break;
+      case 'saveCbtGuide':
+        result = await saveCbtGuide(supabase, args[0], args[1]);
+        break;
 
       // --- MANAJEMEN BANK SOAL (PER MATA KULIAH) ---
       case 'saveSingleQuestion':
@@ -588,7 +647,8 @@ async function getActiveExamsPublic(supabase) {
     waktuTutup: row.waktu_tutup || ''
   }));
 
-  return { success: true, exams };
+  const cbtGuideHtml = await getGlobalCbtGuideHtml(supabase);
+  return { success: true, exams, cbtGuideHtml };
 }
 
 // =========================================================================
@@ -1333,6 +1393,52 @@ async function changeAdminPassword(supabase, token, oldPass, newPass) {
   return { success: true, message: 'Password Administrator berhasil diperbarui.' };
 }
 
+async function saveCbtGuide(supabase, token, htmlInput) {
+  requireAdmin(token);
+  const rawInput = htmlInput && typeof htmlInput === 'object'
+    ? (htmlInput.cbtGuideHtml ?? htmlInput.html ?? '')
+    : (htmlInput ?? '');
+
+  const cleanHtml = sanitizeCbtGuideHtmlServer(rawInput);
+
+  const { data: existing } = await supabase.from('konfigurasi_ujian').select('*').limit(1);
+  if (existing && existing.length > 0) {
+    const rowId = existing[0].id !== undefined ? existing[0].id : 1;
+    const { error } = await supabase
+      .from('konfigurasi_ujian')
+      .update({ cbt_guide_html: cleanHtml })
+      .eq('id', rowId);
+
+    if (error) {
+      return {
+        success: false,
+        message: 'Gagal menyimpan petunjuk CBT: ' + error.message + '. Pastikan kolom cbt_guide_html sudah ada pada tabel konfigurasi_ujian.'
+      };
+    }
+  } else {
+    const { error } = await supabase
+      .from('konfigurasi_ujian')
+      .insert([{
+        id: 1,
+        password_admin: process.env.ADMIN_PASSWORD || 'admin123',
+        cbt_guide_html: cleanHtml
+      }]);
+
+    if (error) {
+      return {
+        success: false,
+        message: 'Gagal menyimpan petunjuk CBT: ' + error.message
+      };
+    }
+  }
+
+  return {
+    success: true,
+    message: 'Petunjuk Penggunaan CBT global berhasil disimpan.',
+    cbtGuideHtml: cleanHtml
+  };
+}
+
 async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   requireAdmin(token);
 
@@ -1493,13 +1599,14 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     };
   });
 
-  const analysis = computeItemAnalysis(questions, sortedResRows);
+  const cbtGuideHtml = await getGlobalCbtGuideHtml(supabase);
 
   return {
     success: true,
     exams,
     activeExamId,
     config: targetExam || {},
+    cbtGuideHtml,
     questions,
     students,
     hasNimColumn,
