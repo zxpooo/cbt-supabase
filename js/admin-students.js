@@ -17,9 +17,41 @@ export function populateStudentsClassFilter() {
   }
 }
 
+function ensureStudentsSortByNimUi() {
+  const classSelect = document.getElementById('filter-student-class');
+  if (!classSelect) return;
+
+  let sortSelect = document.getElementById('filter-student-sort');
+  if (!sortSelect) {
+    sortSelect = document.createElement('select');
+    sortSelect.id = 'filter-student-sort';
+    sortSelect.setAttribute('aria-label', 'Urutkan Akun Mahasiswa');
+    sortSelect.className = 'notion-input px-3 py-2 text-[14px] w-full sm:w-44 bg-white';
+    sortSelect.innerHTML = `
+      <option value="">Urut: Default</option>
+      <option value="name_asc">Urut: Nama (A–Z)</option>
+      <option value="nim_asc">Urut: NIM</option>
+    `;
+    sortSelect.addEventListener('change', () => {
+      renderAdminStudentsTable();
+    });
+    classSelect.parentNode.insertBefore(sortSelect, classSelect.nextSibling);
+    return;
+  }
+
+  const exists = Array.from(sortSelect.options).some(opt => opt.value === 'nim_asc');
+  if (!exists) {
+    const opt = document.createElement('option');
+    opt.value = 'nim_asc';
+    opt.textContent = 'Urut: NIM';
+    sortSelect.appendChild(opt);
+  }
+}
+
 export function renderAdminStudentsTable() {
   ensureStudentPrintCardsUi();
   ensureStudentsBatchDeleteDropdownUi();
+  ensureStudentsSortByNimUi();
   const allStudents = APP_STATE.adminData.students || [];
   const searchInput = document.getElementById('filter-student-search');
   const classSelect = document.getElementById('filter-student-class');
@@ -34,14 +66,33 @@ export function renderAdminStudentsTable() {
   document.getElementById('kpi-students-online').textContent = onlineTotal;
   document.getElementById('kpi-students-offline').textContent = offlineTotal;
 
-  const filtered = allStudents.filter(s => {
-    const matchSearch = !search ||
-      s.namaMahasiswa.toLowerCase().includes(search) ||
-      s.kelas.toLowerCase().includes(search) ||
-      (s.nim && s.nim.toLowerCase().includes(search));
-    const matchKelas = !kelasFilter || s.kelas === kelasFilter;
-    return matchSearch && matchKelas;
-  });
+  const sortSelect = document.getElementById('filter-student-sort');
+  const sortBy = sortSelect ? sortSelect.value : '';
+
+  const filtered = allStudents
+    .filter(s => {
+      const matchSearch = !search ||
+        s.namaMahasiswa.toLowerCase().includes(search) ||
+        s.kelas.toLowerCase().includes(search) ||
+        (s.nim && s.nim.toLowerCase().includes(search));
+      const matchKelas = !kelasFilter || s.kelas === kelasFilter;
+      return matchSearch && matchKelas;
+    })
+    .slice()
+    .sort((a, b) => {
+      if (sortBy === 'nim_asc') {
+        const nimA = String(a?.nim ?? a?.NIM ?? a?.nimMahasiswa ?? a?.nim_mahasiswa ?? '').trim();
+        const nimB = String(b?.nim ?? b?.NIM ?? b?.nimMahasiswa ?? b?.nim_mahasiswa ?? '').trim();
+        if (!nimA && !nimB) return 0;
+        if (!nimA) return 1;
+        if (!nimB) return -1;
+        return nimA.localeCompare(nimB, undefined, { numeric: true, sensitivity: 'base' });
+      }
+      if (sortBy === 'name_asc') {
+        return String(a.namaMahasiswa || '').localeCompare(String(b.namaMahasiswa || ''), undefined, { sensitivity: 'base' });
+      }
+      return 0;
+    });
 
   UI_STATE.currentFilteredStudents = filtered;
 
