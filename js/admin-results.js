@@ -62,26 +62,24 @@ function shouldShowNimColumn(rows) {
   return list.some(r => Boolean(resolveStudentNim(r)));
 }
 
-function ensureDoubleClassNimFilterUi() {
-  const classSelect = document.getElementById('filter-result-class');
-  if (!classSelect || document.getElementById('filter-result-nim')) return;
+function ensureResultsSortByNimOption() {
+  document.getElementById('filter-result-nim')?.remove();
+  const sortSelect = document.getElementById('filter-result-sort');
+  if (!sortSelect) return;
 
-  const nimInput = document.createElement('input');
-  nimInput.type = 'text';
-  nimInput.id = 'filter-result-nim';
-  nimInput.placeholder = 'Filter NIM...';
-  nimInput.setAttribute('aria-label', 'Filter NIM Mahasiswa');
-  nimInput.className = 'notion-input px-3 py-2 text-[14px] w-full sm:w-44 bg-white';
-  nimInput.addEventListener('input', () => {
-    renderResultsTable();
-  });
-
-  classSelect.parentNode.insertBefore(nimInput, classSelect.nextSibling);
+  const exists = Array.from(sortSelect.options).some(opt => opt.value === 'nim_asc');
+  if (!exists) {
+    const opt = document.createElement('option');
+    opt.value = 'nim_asc';
+    opt.textContent = 'Urut: NIM';
+    sortSelect.appendChild(opt);
+  }
 }
 
 export function populateResultsClassFilter() {
-  ensureDoubleClassNimFilterUi();
+  ensureResultsSortByNimOption();
   const select = document.getElementById('filter-result-class');
+  if (!select) return;
   const currentVal = select.value;
   const classes = Array.from(new Set(APP_STATE.adminData.results.map(r => r.kelas).filter(Boolean))).sort();
   select.innerHTML = '<option value="">Semua Kelas</option>' +
@@ -92,10 +90,9 @@ export function populateResultsClassFilter() {
 }
 
 export function getFilteredSortedResults() {
-  ensureDoubleClassNimFilterUi();
+  ensureResultsSortByNimOption();
   const search = (document.getElementById('filter-result-search')?.value || '').trim().toLowerCase();
   const kelasFilter = document.getElementById('filter-result-class')?.value || '';
-  const nimFilter = (document.getElementById('filter-result-nim')?.value || '').trim().toLowerCase();
   const sortBy = document.getElementById('filter-result-sort')?.value || '';
 
   let rows = (APP_STATE.adminData.results || []).filter(r => {
@@ -109,12 +106,19 @@ export function getFilteredSortedResults() {
       resolvedNim.includes(search);
 
     const matchKelas = !kelasFilter || r.kelas === kelasFilter;
-    const matchNim = !nimFilter || resolvedNim.includes(nimFilter);
 
-    return matchSearch && matchKelas && matchNim;
+    return matchSearch && matchKelas;
   });
 
   rows = rows.slice().sort((a, b) => {
+    if (sortBy === 'nim_asc') {
+      const nimA = resolveStudentNim(a);
+      const nimB = resolveStudentNim(b);
+      if (!nimA && !nimB) return 0;
+      if (!nimA) return 1;
+      if (!nimB) return -1;
+      return nimA.localeCompare(nimB, undefined, { numeric: true, sensitivity: 'base' });
+    }
     if (sortBy === 'score_desc') return b.nilaiAkhir - a.nilaiAkhir;
     if (sortBy === 'score_asc') return a.nilaiAkhir - b.nilaiAkhir;
     if (sortBy === 'name_asc') return a.namaMahasiswa.localeCompare(b.namaMahasiswa);
@@ -126,7 +130,7 @@ export function getFilteredSortedResults() {
 }
 
 export function renderResultsTable() {
-  ensureDoubleClassNimFilterUi();
+  ensureResultsSortByNimOption();
   ensureResultsExcelExportUi();
   ensureExamReportPrintUi();
   ensureResultsBatchDeleteDropdownUi();
