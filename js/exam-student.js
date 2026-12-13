@@ -271,7 +271,7 @@ export function renderCurrentQuestion() {
     nextBtn.className = 'notion-btn-utility flex items-center gap-1.5';
   }
 
-  saveProgressToLocal();
+  if (!APP_STATE.isSimulation) saveProgressToLocal();
   renderNavigationGrid();
 }
 
@@ -294,7 +294,7 @@ export function selectAnswerOption(idSoal, optionKey, isKompleks) {
     APP_STATE.answers[idSoal] = optionKey;
   }
 
-  saveProgressToLocal();
+  if (!APP_STATE.isSimulation) saveProgressToLocal();
   renderCurrentQuestion();
 }
 
@@ -307,7 +307,7 @@ export function toggleCurrentDoubtful() {
   } else {
     APP_STATE.doubtful.splice(idx, 1);
   }
-  saveProgressToLocal();
+  if (!APP_STATE.isSimulation) saveProgressToLocal();
   renderCurrentQuestion();
 }
 
@@ -438,6 +438,11 @@ export function handleTabOrWindowViolation(reasonOrPayload) {
   document.getElementById('modal-violation-message').textContent =
     `Pelanggaran terdeteksi (${jenisKejadian}). Tetap berada di halaman ujian selama waktu berlangsung.`;
   document.getElementById('modal-violation').classList.remove('hidden');
+  if (APP_STATE.isSimulation) {
+    document.getElementById('modal-violation-message').textContent =
+      `[Mode Simulasi] Pelanggaran terdeteksi (${jenisKejadian}). Pada ujian asli, aktivitas ini langsung dicatat ke server.`;
+    return;
+  }
 
   runServer('recordTabViolation', APP_STATE.token, {
     jenis: jenisKejadian,
@@ -495,6 +500,12 @@ export function closeSubmitConfirmationModal() {
 
 export async function executeExamSubmission(isAutoSubmit) {
   if (APP_STATE.isSubmitting) return;
+  if (APP_STATE.isSimulation) {
+    if (typeof window.finishExamSimulation === 'function') {
+      window.finishExamSimulation(Boolean(isAutoSubmit));
+    }
+    return;
+  }
   APP_STATE.isSubmitting = true;
   closeSubmitConfirmationModal();
   closeViolationModal();
@@ -533,6 +544,14 @@ export async function executeExamSubmission(isAutoSubmit) {
 
 export function renderStudentResultView(summary) {
   switchView('view-result');
+  const repeatSimBtn = document.getElementById('btn-repeat-simulation');
+  if (repeatSimBtn) {
+    if (summary && summary.isSimulation) {
+      repeatSimBtn.classList.remove('hidden');
+    } else {
+      repeatSimBtn.classList.add('hidden');
+    }
+  }
 
   document.getElementById('result-exam-subtitle').textContent =
     `[${APP_STATE.examInfo.kodeUjian}] ${APP_STATE.examInfo.jenisUjian} — ${APP_STATE.examInfo.namaMapel} (${APP_STATE.examInfo.namaUniversitas})`;
