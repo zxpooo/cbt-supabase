@@ -275,6 +275,25 @@
     .cbt-guide-viewer li {
       margin-bottom: 0.25rem;
     }
+
+    /* Styling Spotlight & Kartu Panduan Simulasi Ujian */
+    #sim-tour-spotlight {
+      position: fixed;
+      z-index: 60;
+      border-radius: 12px;
+      border: 2px solid var(--notion-primary);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.58);
+      pointer-events: none;
+      transition: top 260ms ease, left 260ms ease, width 260ms ease, height 260ms ease;
+    }
+
+    #sim-tour-popover {
+      position: fixed;
+      z-index: 65;
+      width: calc(100vw - 2rem);
+      max-width: 390px;
+      transition: top 260ms ease, left 260ms ease;
+    }
   </style>
 </head>
 <body class="bg-[#f6f5f4] text-[#000000] min-h-screen flex flex-col antialiased">
@@ -313,9 +332,16 @@
           <div id="login-cbt-guide-content" class="cbt-guide-viewer text-[14px] leading-relaxed text-[#31302e] space-y-2.5"></div>
         </div>
 
-        <!-- Catatan Bawah Sejajar Bagian Bawah Kartu Login -->
-        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3 text-[12.5px] leading-relaxed text-[#615d59]">
-          Pastikan nama/NIM, password, dan kode mata kuliah sesuai sebelum menekan tombol <strong class="text-[#31302e]">Masuk ke Ruang Ujian</strong>.
+       <!-- Area Simulasi & Tutorial Ujian (Bagian Bawah Kartu Petunjuk CBT) -->
+        <div class="pt-3 border-t border-[#e6e6e6] space-y-2.5">
+          <p class="text-[12.5px] leading-relaxed text-[#615d59]">
+            Baru pertama kali menggunakan CBT? Pelajari fungsi waktu ujian, stimulus, ragu-ragu, dan navigasi soal melalui latihan interaktif.
+          </p>
+          <button type="button" id="btn-start-exam-simulation" onclick="startExamSimulation()"
+            class="notion-btn-secondary w-full border-[#0075de]/30 text-[#0075de] hover:bg-[#0075de]/5 font-semibold flex items-center justify-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polygon points="10 8 16 12 10 16 10 8" /></svg>
+            <span>Coba Simulasi &amp; Tutorial Ujian</span>
+          </button>
         </div>
       </aside>
 
@@ -467,12 +493,31 @@
     </div>
   </main>
 
-<!-- ===================================================================== -->
+  <!-- ===================================================================== -->
   <!-- VIEW 2: ANTARMUKA UJIAN MAHASISWA (TIGA PANEL RESPONSIF - TEMA NOTION)-->
   <!-- ===================================================================== -->
   <section id="view-exam" class="hidden flex-1 flex flex-col min-h-screen exam-protected bg-[#f6f5f4] text-[#000000]">
     <!-- Header Ujian Tetap di Atas (nav-bar: #ffffff + hairline #e6e6e6) -->
     <header class="bg-white border-b border-[#e6e6e6] sticky top-0 z-30">
+      <!-- Bilah Informasi & Kontrol Khusus Mode Simulasi (Tersembunyi Saat Ujian Asli) -->
+    <div id="sim-mode-banner" class="hidden bg-[#213183] text-white border-b border-white/15">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+        <div class="flex items-center gap-2">
+          <span class="notion-pill bg-[#62aef0]/20 text-[#62aef0] border border-[#62aef0]/40 px-2.5 py-0.5">MODE SIMULASI</span>
+          <span class="text-white/90">Latihan interaktif — jawaban tidak dikirim ke server.</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="restartSimulationTour()"
+            class="min-h-[34px] px-3 py-1 rounded-[8px] bg-white/15 hover:bg-white/25 text-white font-medium transition-colors">
+            Buka Ulang Panduan Tur
+          </button>
+          <button type="button" onclick="exitExamSimulation()"
+            class="min-h-[34px] px-3 py-1 rounded-[8px] bg-white text-[#213183] hover:bg-[#f6f5f4] font-semibold transition-colors">
+            Keluar Simulasi
+          </button>
+        </div>
+      </div>
+    </div>
       <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <!-- Info Ujian & Institusi -->
         <div class="min-w-0 flex-1">
@@ -498,7 +543,7 @@
             <span>Tersimpan</span>
           </div>
 
-          <div title="Jumlah pelanggaran perpindahan tab/jendela"
+          <div id="exam-violation-badge" title="Jumlah pelanggaran perpindahan tab/jendela"
             class="flex items-center gap-1.5 text-[13px] font-medium px-3 py-1.5 rounded-full bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">
             <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
             <span class="hidden sm:inline text-[#615d59]">Pelanggaran:</span>
@@ -552,7 +597,7 @@
       </aside>
 
       <!-- PANEL 2: SOAL & PILIHAN JAWABAN (Tengah di Desktop, Utama di Ponsel) -->
-      <section class="lg:col-span-5 notion-card flex flex-col overflow-hidden">
+      <section id="panel-question-main" class="lg:col-span-5 notion-card flex flex-col overflow-hidden">  
         <!-- Header Nomor & Jenis Soal -->
         <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex items-center justify-between flex-wrap gap-2">
           <div class="flex items-center gap-2.5">
@@ -581,7 +626,7 @@
         </div>
 
         <!-- Footer Tombol Navigasi Soal (button-utility 8px radius, min-h 44px) -->
-        <div class="px-4 sm:px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex flex-wrap items-center justify-between gap-2.5">
+        <div id="question-nav-footer" class="px-4 sm:px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex flex-wrap items-center justify-between gap-2.5">
           <button type="button" id="btn-prev-question" onclick="navigateQuestion(-1)"
             class="notion-btn-utility disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg> Sebelumnya
@@ -648,7 +693,7 @@
           </div>
 
           <!-- Tombol Selesai & Kirim (Single Primary Pill CTA #0075de) -->
-          <button type="button" onclick="openSubmitConfirmationModal()"
+          <button type="button" id="btn-submit-exam" onclick="openSubmitConfirmationModal()"
             class="notion-btn-primary w-full flex items-center justify-center gap-2">
             <span>Selesai &amp; Kirim Ujian</span>
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /> <path d="M20.7 3.3 9.34 14.66" /></svg>
@@ -812,7 +857,12 @@
             <span>Kunci jawaban dan pembahasan tidak ditampilkan sesuai pengaturan administrator ujian.</span>
           </div>
 
-          <div class="flex justify-center pt-2">
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button type="button" id="btn-repeat-simulation" onclick="repeatExamSimulation()"
+              class="hidden notion-btn-secondary border-[#0075de]/30 text-[#0075de] hover:bg-[#0075de]/5 font-semibold flex items-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
+              <span>Ulangi Simulasi &amp; Tutorial</span>
+            </button>
             <button type="button" onclick="resetToLogin()"
               class="notion-btn-primary flex items-center gap-2">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m12 19-7-7 7-7" /> <path d="M19 12H5" /></svg>
@@ -821,6 +871,7 @@
           </div>
         </div>
       </div>
+      
 
       <!-- Kontainer Kunci & Pembahasan (Muncul Hanya Jika Diizinkan Admin) -->
       <div id="result-review-section" class="hidden space-y-4">
@@ -1897,6 +1948,46 @@
         <span class="text-[12px] text-[#615d59]">Catatan waktu memakai zona waktu server (WIB).</span>
         <button type="button" onclick="closeViolationLogModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">
           Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- OVERLAY TUTORIAL INTERAKTIF SIMULASI UJIAN (GUIDED SPOTLIGHT TOUR)    -->
+  <!-- ===================================================================== -->
+  <div id="sim-tour-overlay" class="hidden" aria-live="polite">
+    <!-- Kotak Sorotan Dinamis -->
+    <div id="sim-tour-spotlight"></div>
+
+    <!-- Kartu Balon Penjelasan -->
+    <div id="sim-tour-popover" class="notion-modal p-5 space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <span id="sim-tour-step-badge" class="notion-pill bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 px-2.5 py-0.5">
+          Langkah 1 dari 8
+        </span>
+        <button type="button" onclick="closeSimulationTour()"
+          class="min-h-[32px] px-2 text-[12.5px] font-medium text-[#615d59] hover:text-[#000000] underline">
+          Lewati Tur
+        </button>
+      </div>
+
+      <div class="space-y-1.5">
+        <h3 id="sim-tour-title" class="notion-title text-[#000000] text-[16px]">-</h3>
+        <p id="sim-tour-desc" class="text-[13.5px] leading-relaxed text-[#31302e]">-</p>
+      </div>
+
+      <!-- Tombol Aksi Latihan Khusus Langkah Tertentu (Mis. Tes Peringatan Tab) -->
+      <div id="sim-tour-extra-action" class="hidden pt-0.5"></div>
+
+      <div class="pt-2 border-t border-[#e6e6e6] flex items-center justify-between gap-2">
+        <button type="button" id="sim-tour-btn-prev" onclick="prevSimulationTourStep()"
+          class="notion-btn-utility min-h-[38px] px-3.5 py-1.5 text-[13px] disabled:opacity-40 disabled:cursor-not-allowed">
+          Sebelumnya
+        </button>
+        <button type="button" id="sim-tour-btn-next" onclick="nextSimulationTourStep()"
+          class="notion-btn-primary min-h-[38px] px-4 py-1.5 text-[13px]">
+          Lanjut
         </button>
       </div>
     </div>
