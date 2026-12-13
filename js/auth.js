@@ -98,6 +98,7 @@ export function switchLoginRole(role) {
   const tabAdmin = document.getElementById('tab-role-admin');
   const formStudent = document.getElementById('form-login-student');
   const formAdmin = document.getElementById('form-login-admin');
+  const guideCard = document.getElementById('login-cbt-guide-card');
   hideLoginAlert();
 
   if (role === 'student') {
@@ -105,11 +106,13 @@ export function switchLoginRole(role) {
     tabAdmin.className = 'min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
     formStudent.classList.remove('hidden');
     formAdmin.classList.add('hidden');
+    if (guideCard) guideCard.classList.remove('hidden');
   } else {
     tabAdmin.className = 'min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
     tabStudent.className = 'min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
     formAdmin.classList.remove('hidden');
     formStudent.classList.add('hidden');
+    if (guideCard) guideCard.classList.add('hidden');
   }
 }
 
