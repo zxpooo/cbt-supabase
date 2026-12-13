@@ -17,6 +17,7 @@ import {
 } from './storage.js';
 import {
   loadPublicExamList,
+  renderLoginCbtGuide,
   fillExamCode,
   switchLoginRole,
   showLoginAlert,
@@ -263,8 +264,10 @@ document.addEventListener('keydown', e => {
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
+    renderLoginCbtGuide();
     loadPublicExamList();
   });
 } else {
+  renderLoginCbtGuide();
   loadPublicExamList();
 }
