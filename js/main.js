@@ -47,6 +47,17 @@ import {
   renderStudentResultView
 } from './exam-student.js';
 import {
+  startExamSimulation,
+  repeatExamSimulation,
+  exitExamSimulation,
+  finishExamSimulation,
+  restartSimulationTour,
+  nextSimulationTourStep,
+  prevSimulationTourStep,
+  closeSimulationTour,
+  triggerSimulationViolationDemo
+} from './simulation.js';
+import {
   refreshAdminData,
   handleAdminExamSwitch,
   openNewExamModal,
@@ -148,6 +159,16 @@ Object.assign(window, {
   closeSubmitConfirmationModal,
   executeExamSubmission,
   renderStudentResultView,
+  // simulation.js
+  startExamSimulation,
+  repeatExamSimulation,
+  exitExamSimulation,
+  finishExamSimulation,
+  restartSimulationTour,
+  nextSimulationTourStep,
+  prevSimulationTourStep,
+  closeSimulationTour,
+  triggerSimulationViolationDemo,
   // admin-core.js
   refreshAdminData,
   handleAdminExamSwitch,
@@ -244,6 +265,13 @@ document.addEventListener('contextmenu', e => {
 });
 
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    const simTour = document.getElementById('sim-tour-overlay');
+    if (simTour && !simTour.classList.contains('hidden')) {
+      closeSimulationTour();
+      return;
+    }
+  }
   if (e.key === 'Escape' && !document.getElementById('modal-result-detail').classList.contains('hidden')) {
     closeStudentResultDetailModal();
   }
