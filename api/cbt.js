@@ -1600,6 +1600,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   });
 
   const cbtGuideHtml = await getGlobalCbtGuideHtml(supabase);
+  const analysis = computeItemAnalysis(questions, sortedResRows);
 
   return {
     success: true,
