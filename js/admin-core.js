@@ -1,5 +1,6 @@
-import { APP_STATE } from './state.js';
+import { APP_STATE, DEFAULT_CBT_GUIDE_HTML } from './state.js';
 import { showLoader, hideLoader, showToast, escapeHtml, runServer } from './api.js';
+import { sanitizeGuideHtml } from './storage.js';
 import { renderAdminQuestionsTable, resetQuestionForm } from './admin-questions.js';
 import { populateStudentsClassFilter, renderAdminStudentsTable } from './admin-students.js';
 import { populateResultsClassFilter, renderResultsTable, renderItemAnalysisTable } from './admin-results.js';
@@ -172,6 +173,11 @@ const statusBadge = document.getElementById('admin-exam-status-badge');
   if (resetFormAfter) {
     resetQuestionForm();
   }
+const rawGuide = res.cbtGuideHtml || APP_STATE.cbtGuideHtml || '';
+const cleanGuide = sanitizeGuideHtml(rawGuide);
+APP_STATE.cbtGuideHtml = cleanGuide || DEFAULT_CBT_GUIDE_HTML;
+syncAdminGuideEditorFromState();
+initAdminGuideEditorEvents();
 }
 
 export function switchAdminTab(tabName) {
@@ -392,4 +398,129 @@ export function confirmDestructiveAction(deleteAll, labelItem, totalCount) {
     return typed === 'HAPUS';
   }
   return true;
+}
+
+export function syncAdminGuideEditorFromState() {
+  const editor = document.getElementById('cbt-guide-editor');
+  const preview = document.getElementById('cbt-guide-preview');
+  if (!editor || !preview) return;
+
+  const clean = sanitizeGuideHtml(APP_STATE.cbtGuideHtml || '') || DEFAULT_CBT_GUIDE_HTML;
+  editor.innerHTML = clean;
+  preview.innerHTML = clean;
+}
+
+function updateGuideLivePreview() {
+  const editor = document.getElementById('cbt-guide-editor');
+  const preview = document.getElementById('cbt-guide-preview');
+  if (!editor || !preview) return;
+
+  preview.innerHTML = sanitizeGuideHtml(editor.innerHTML);
+}
+
+function applyGuideFontSize(sizePx) {
+  const editor = document.getElementById('cbt-guide-editor');
+  if (!editor || !sizePx) return;
+  editor.focus();
+
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  const range = sel.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return;
+
+  if (!range.collapsed) {
+    const span = document.createElement('span');
+    span.style.fontSize = sizePx;
+    try {
+      range.surroundContents(span);
+    } catch (e) {
+      const fragment = range.extractContents();
+      span.appendChild(fragment);
+      range.insertNode(span);
+    }
+    sel.removeAllRanges();
+    const newRange = document.createRange();
+    newRange.selectNodeContents(span);
+    sel.addRange(newRange);
+  }
+  updateGuideLivePreview();
+}
+
+let isGuideEditorInitialized = false;
+
+export function initAdminGuideEditorEvents() {
+  if (isGuideEditorInitialized) return;
+  const toolbar = document.getElementById('cbt-guide-toolbar');
+  const editor = document.getElementById('cbt-guide-editor');
+  const sizeSelect = document.getElementById('cbt-guide-fontsize');
+  const btnSave = document.getElementById('btn-save-cbt-guide');
+  const btnReset = document.getElementById('btn-reset-cbt-guide');
+
+  if (!editor && !btnSave && !btnReset) return;
+  isGuideEditorInitialized = true;
+
+  if (toolbar && editor) {
+    toolbar.addEventListener('click', (e) => {
+      const cmdBtn = e.target.closest('[data-cmd]');
+      const blockBtn = e.target.closest('[data-block]');
+      if (!cmdBtn && !blockBtn) return;
+
+      editor.focus();
+      if (cmdBtn) {
+        document.execCommand(cmdBtn.dataset.cmd, false, null);
+      } else if (blockBtn) {
+        document.execCommand('formatBlock', false, blockBtn.dataset.block);
+      }
+      updateGuideLivePreview();
+    });
+  }
+
+  if (sizeSelect) {
+    sizeSelect.addEventListener('change', (e) => {
+      if (e.target.value) {
+        applyGuideFontSize(e.target.value);
+        e.target.value = '';
+      }
+    });
+  }
+
+  if (editor) {
+    editor.addEventListener('input', updateGuideLivePreview);
+  }
+
+  if (btnReset) {
+    btnReset.addEventListener('click', () => {
+      APP_STATE.cbtGuideHtml = sanitizeGuideHtml(DEFAULT_CBT_GUIDE_HTML);
+      syncAdminGuideEditorFromState();
+      const loginGuide = document.getElementById('login-cbt-guide-content');
+      if (loginGuide) loginGuide.innerHTML = APP_STATE.cbtGuideHtml;
+      showToast('Konten editor dikembalikan ke petunjuk default (belum disimpan ke server).', 'info');
+    });
+  }
+
+  if (btnSave) {
+    btnSave.addEventListener('click', async () => {
+      if (!editor) return;
+      const cleanHtml = sanitizeGuideHtml(editor.innerHTML);
+
+      showLoader('Menyimpan petunjuk CBT...');
+      try {
+        const res = await runServer('saveCbtGuide', APP_STATE.token, cleanHtml);
+        hideLoader();
+        if (res && res.success) {
+          const savedHtml = sanitizeGuideHtml(res.cbtGuideHtml || cleanHtml);
+          APP_STATE.cbtGuideHtml = savedHtml;
+          syncAdminGuideEditorFromState();
+          const loginGuide = document.getElementById('login-cbt-guide-content');
+          if (loginGuide) loginGuide.innerHTML = savedHtml;
+          showToast(res.message || 'Petunjuk penggunaan CBT berhasil disimpan.', 'success');
+        } else {
+          showToast((res && res.message) || 'Gagal menyimpan petunjuk CBT.', 'error');
+        }
+      } catch (err) {
+        hideLoader();
+        showToast(err.message || 'Terjadi kesalahan saat menyimpan petunjuk CBT.', 'error');
+      }
+    });
+  }
 }
