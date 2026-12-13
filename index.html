@@ -298,8 +298,29 @@
   <!-- VIEW 1: HALAMAN LOGIN MULTI-ROLE & MULTI-MATA KULIAH (TEMA NOTION)    -->
   <!-- ===================================================================== -->
   <main id="view-login" class="flex-1 flex items-center justify-center p-4 sm:p-6">
-    <div class="w-full max-w-md space-y-5">
-      <div class="notion-card overflow-hidden">  
+    <div class="w-full max-w-[920px] flex flex-col md:flex-row items-stretch justify-center gap-5">
+
+      <!-- KOLOM KIRI (Desktop): Kartu Petunjuk Penggunaan CBT -->
+      <aside id="login-cbt-guide-card" class="order-2 md:order-1 w-full md:w-1/2 max-w-md mx-auto md:mx-0 notion-card p-5 sm:p-6 flex flex-col justify-between gap-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#e6e6e6]">
+            <h2 class="notion-title text-[#000000] flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+              <span>Petunjuk Penggunaan CBT</span>
+            </h2>
+            <span class="notion-pill bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] px-2.5 py-0.5">Panduan Peserta</span>
+          </div>
+          <div id="login-cbt-guide-content" class="cbt-guide-viewer text-[14px] leading-relaxed text-[#31302e] space-y-2.5"></div>
+        </div>
+
+        <!-- Catatan Bawah Sejajar Bagian Bawah Kartu Login -->
+        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3 text-[12.5px] leading-relaxed text-[#615d59]">
+          Pastikan nama/NIM, password, dan kode mata kuliah sesuai sebelum menekan tombol <strong class="text-[#31302e]">Masuk ke Ruang Ujian</strong>.
+        </div>
+      </aside>
+
+      <!-- KOLOM KANAN (Desktop): Kartu Login Utama -->
+      <div class="order-1 md:order-2 w-full md:w-1/2 max-w-md mx-auto md:mx-0 notion-card overflow-hidden">  
       <!-- Single Dark Indigo Hero Band (#213183) dengan Aksen Sticker Palette -->
       <div class="bg-[#213183] text-white p-6 sm:p-8 text-center relative overflow-hidden">
         <!-- Decorative Sticker Dots -->
@@ -442,16 +463,6 @@
           </div>
         </form>
       </div>
-      <!-- Kartu Petunjuk Penggunaan CBT di Halaman Login -->
-      <div id="login-cbt-guide-card" class="mt-5 notion-card p-5 sm:p-6 space-y-3">
-        <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#e6e6e6]">
-          <h2 class="notion-title text-[#000000] flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
-            <span>Petunjuk Penggunaan CBT</span>
-          </h2>
-          <span class="notion-pill bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] px-2.5 py-0.5">Panduan Peserta</span>
-        </div>
-        <div id="login-cbt-guide-content" class="cbt-guide-viewer text-[14px] leading-relaxed text-[#31302e] space-y-2.5"></div>
       </div>
     </div>
   </main>
