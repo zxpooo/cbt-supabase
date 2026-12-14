@@ -613,7 +613,6 @@ async function setupDatabase(supabase) {
   const { data: cfgRows } = await supabase.from('konfigurasi_ujian').select('*').limit(1);
   if (!cfgRows || cfgRows.length === 0) {
     await supabase.from('konfigurasi_ujian').insert([{
-      id: 1,
       password_admin: process.env.ADMIN_PASSWORD || 'admin123'
     }]);
   }
