@@ -317,7 +317,7 @@
   <!-- VIEW 1: HALAMAN LOGIN MULTI-ROLE & MULTI-MATA KULIAH (TEMA NOTION)    -->
   <!-- ===================================================================== -->
   <main id="view-login" class="flex-1 flex items-center justify-center p-4 sm:p-6">
-    <div class="w-full max-w-[920px] grid grid-cols-1 md:grid-cols-2 items-stretch gap-5 md:min-h-[540px]">
+    <div id="login-cards-container" class="w-full max-w-[920px] grid grid-cols-1 md:grid-cols-2 items-stretch gap-5 md:min-h-[540px]">
 
       <!-- KOLOM KIRI (Desktop): Kartu Petunjuk Penggunaan CBT -->
       <aside id="login-cbt-guide-card" class="order-2 md:order-1 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card p-5 sm:p-6 flex flex-col justify-between gap-3 md:h-0 md:min-h-full">
@@ -2004,12 +2004,15 @@
   <!-- ===================================================================== -->
   <script type="module" src="./js/main.js"></script>
   <script>
-    (function initCbtGuideScrollFade() {
+    (function initLoginLayoutAndGuideScroll() {
+      const container = document.getElementById('login-cards-container');
+      const guideCard = document.getElementById('login-cbt-guide-card');
+      const mainCard = document.getElementById('login-main-card');
       const viewer = document.getElementById('login-cbt-guide-content');
       const fade = document.getElementById('login-cbt-guide-fade');
-      if (!viewer || !fade) return;
 
       const updateFade = () => {
+        if (!viewer || !fade) return;
         const hasOverflow = viewer.scrollHeight > viewer.clientHeight + 2;
         const isAtBottom = viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 4;
         const showFade = hasOverflow && !isAtBottom;
@@ -2017,20 +2020,46 @@
         fade.classList.toggle('opacity-0', !showFade);
       };
 
-      viewer.addEventListener('scroll', updateFade, { passive: true });
+      const syncLoginCardCentering = () => {
+        if (!container || !guideCard || !mainCard) return;
+        const isSingleCard = guideCard.classList.contains('hidden');
+
+        if (isSingleCard) {
+          container.className = 'w-full max-w-md mx-auto';
+          mainCard.className = 'w-full notion-card overflow-hidden';
+        } else {
+          container.className = 'w-full max-w-[920px] grid grid-cols-1 md:grid-cols-2 items-stretch gap-5 md:min-h-[540px]';
+          mainCard.className = 'order-1 md:order-2 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card overflow-hidden';
+          requestAnimationFrame(updateFade);
+        }
+      };
+
+      if (viewer) {
+        viewer.addEventListener('scroll', updateFade, { passive: true });
+      }
       window.addEventListener('resize', updateFade);
 
-      if (typeof ResizeObserver !== 'undefined') {
+      if (typeof ResizeObserver !== 'undefined' && viewer) {
         new ResizeObserver(updateFade).observe(viewer);
       }
+
       if (typeof MutationObserver !== 'undefined') {
-        new MutationObserver(updateFade).observe(viewer, {
-          childList: true,
-          subtree: true,
-          characterData: true
-        });
+        if (viewer) {
+          new MutationObserver(updateFade).observe(viewer, {
+            childList: true,
+            subtree: true,
+            characterData: true
+          });
+        }
+        if (guideCard) {
+          new MutationObserver(syncLoginCardCentering).observe(guideCard, {
+            attributes: true,
+            attributeFilter: ['class']
+          });
+        }
       }
 
+      syncLoginCardCentering();
       requestAnimationFrame(updateFade);
     })();
   </script>
