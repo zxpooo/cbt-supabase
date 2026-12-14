@@ -1377,16 +1377,31 @@ async function changeAdminPassword(supabase, token, oldPass, newPass) {
 
   const { data: existing } = await supabase.from('konfigurasi_ujian').select('*').limit(1);
   if (existing && existing.length > 0) {
-    const rowId = existing[0].id !== undefined ? existing[0].id : 1;
-    const { error } = await supabase
+    const existingRow = existing[0];
+    let query = supabase
       .from('konfigurasi_ujian')
-      .update({ password_admin: String(newPass) })
-      .eq('id', rowId);
+      .update({ password_admin: String(newPass) });
+
+    if (existingRow.id !== undefined && existingRow.id !== null) {
+      query = query.eq('id', existingRow.id);
+    } else {
+      const matchKey = Object.keys(existingRow).find(
+        k => existingRow[k] !== null && existingRow[k] !== undefined && typeof existingRow[k] !== 'object'
+      );
+      if (matchKey) {
+        query = query.eq(matchKey, existingRow[matchKey]);
+      } else {
+        const firstCol = Object.keys(existingRow)[0];
+        if (firstCol) query = query.is(firstCol, null);
+      }
+    }
+
+    const { error } = await query;
     if (error) return { success: false, message: error.message };
   } else {
     const { error } = await supabase
       .from('konfigurasi_ujian')
-      .insert([{ id: 1, password_admin: String(newPass) }]);
+      .insert([{ password_admin: String(newPass) }]);
     if (error) return { success: false, message: error.message };
   }
 
@@ -1403,11 +1418,26 @@ async function saveCbtGuide(supabase, token, htmlInput) {
 
   const { data: existing } = await supabase.from('konfigurasi_ujian').select('*').limit(1);
   if (existing && existing.length > 0) {
-    const rowId = existing[0].id !== undefined ? existing[0].id : 1;
-    const { error } = await supabase
+    const existingRow = existing[0];
+    let query = supabase
       .from('konfigurasi_ujian')
-      .update({ cbt_guide_html: cleanHtml })
-      .eq('id', rowId);
+      .update({ cbt_guide_html: cleanHtml });
+
+    if (existingRow.id !== undefined && existingRow.id !== null) {
+      query = query.eq('id', existingRow.id);
+    } else {
+      const matchKey = Object.keys(existingRow).find(
+        k => existingRow[k] !== null && existingRow[k] !== undefined && typeof existingRow[k] !== 'object'
+      );
+      if (matchKey) {
+        query = query.eq(matchKey, existingRow[matchKey]);
+      } else {
+        const firstCol = Object.keys(existingRow)[0];
+        if (firstCol) query = query.is(firstCol, null);
+      }
+    }
+
+    const { error } = await query;
 
     if (error) {
       return {
@@ -1419,7 +1449,6 @@ async function saveCbtGuide(supabase, token, htmlInput) {
     const { error } = await supabase
       .from('konfigurasi_ujian')
       .insert([{
-        id: 1,
         password_admin: process.env.ADMIN_PASSWORD || 'admin123',
         cbt_guide_html: cleanHtml
       }]);
@@ -1438,7 +1467,6 @@ async function saveCbtGuide(supabase, token, htmlInput) {
     cbtGuideHtml: cleanHtml
   };
 }
-
 async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   requireAdmin(token);
 
