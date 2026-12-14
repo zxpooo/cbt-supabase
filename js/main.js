@@ -44,7 +44,11 @@ import {
   openSubmitConfirmationModal,
   closeSubmitConfirmationModal,
   executeExamSubmission,
-  renderStudentResultView
+  renderStudentResultView,
+  enqueueExamStateChange,
+  flushExamSyncQueue,
+  handleExamNetworkOffline,
+  hasPendingQueueItems
 } from './exam-student.js';
 import {
   startExamSimulation,
@@ -159,6 +163,10 @@ Object.assign(window, {
   closeSubmitConfirmationModal,
   executeExamSubmission,
   renderStudentResultView,
+  enqueueExamStateChange,
+  flushExamSyncQueue,
+  handleExamNetworkOffline,
+  hasPendingQueueItems,
   // simulation.js
   startExamSimulation,
   repeatExamSimulation,
@@ -224,24 +232,32 @@ Object.assign(window, {
 // GLOBAL EVENT LISTENERS (JARINGAN, ANTI-KECURANGAN & INISIALISASI)
 // =========================================================================
 window.addEventListener('online', () => {
-  if (APP_STATE.role === 'student' && APP_STATE.idSesi) {
-    showToast('Koneksi internet kembali pulih. Menyinkronkan jawaban...', 'success');
-    updateExamSyncStatus('syncing');
-    syncProgressToServer(true);
+  if (APP_STATE.role === 'student' && APP_STATE.idSesi && !APP_STATE.isSimulation) {
+    showToast('Koneksi internet kembali pulih. Mengirim antrean jawaban...', 'success');
+    flushExamSyncQueue(true);
   }
 });
 
 window.addEventListener('offline', () => {
-  if (APP_STATE.role === 'student' && APP_STATE.idSesi) {
-    saveLocalExamBackup();
-    updateExamSyncStatus('offline');
-    showToast('Koneksi terputus. Jawaban Anda tetap disimpan aman di perangkat.', 'warning');
+  if (APP_STATE.role === 'student' && APP_STATE.idSesi && !APP_STATE.isSimulation) {
+    handleExamNetworkOffline();
+    showToast('Koneksi terputus. Jawaban Anda disimpan aman di antrean perangkat.', 'warning');
+  }
+});
+
+window.addEventListener('beforeunload', e => {
+  if (hasPendingQueueItems()) {
+    e.preventDefault();
+    e.returnValue = 'Masih ada jawaban ujian yang sedang menunggu koneksi untuk dikirim ke server.';
+    return e.returnValue;
   }
 });
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     handleTabOrWindowViolation('Tab browser disembunyikan / berpindah tab');
+  } else if (APP_STATE.role === 'student' && APP_STATE.idSesi && !APP_STATE.isSimulation && hasPendingQueueItems()) {
+    flushExamSyncQueue(false);
   }
 });
 
