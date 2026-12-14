@@ -1,13 +1,373 @@
 import { APP_STATE } from './state.js';
 import { showLoader, hideLoader, showToast, escapeHtml, sanitizeStimulusHtml, runServer, switchView } from './api.js';
-import { saveProgressToLocal, clearLocalExamStorage, clearLocalExamBackup, updateExamSyncStatus, syncProgressToServer } from './storage.js';
+import {
+  saveProgressToLocal,
+  saveLocalExamBackup,
+  clearLocalExamStorage,
+  clearLocalExamBackup,
+  updateExamSyncStatus
+} from './storage.js';
 import { forceLogoutKickedSession } from './auth.js';
+
+// =========================================================================
+// MESIN ANTREAN JAWABAN LOKAL TAHAN PUTUS KONEKSI (FASE 2 - FITUR #8)
+// =========================================================================
+const SYNC_QUEUE_STORAGE_PREFIX = 'cbt_sync_queue_';
+const DEBOUNCE_SYNC_DELAY_MS = 2500;
+const HEARTBEAT_INTERVAL_MS = 25000;
+const RETRY_BACKOFF_STEPS_MS = [2000, 4000, 8000, 15000];
+
+const SYNC_QUEUE_RUNTIME = {
+  rev: 0,
+  syncedRev: 0,
+  retryAttempt: 0,
+  isFlushing: false,
+  debounceTimerId: null,
+  retryTimerId: null,
+  pendingSubmit: false,
+  isAutoSubmit: false
+};
+
+function getSyncQueueStorageKey(idSesi) {
+  const cleanId = String(idSesi || APP_STATE.idSesi || '').trim();
+  return cleanId ? `${SYNC_QUEUE_STORAGE_PREFIX}${cleanId}` : '';
+}
+
+function readPersistedSyncQueue(idSesi) {
+  const key = getSyncQueueStorageKey(idSesi);
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writePersistedSyncQueue() {
+  if (APP_STATE.isSimulation) return;
+  const key = getSyncQueueStorageKey(APP_STATE.idSesi);
+  if (!key) return;
+  try {
+    const payload = {
+      idSesi: APP_STATE.idSesi,
+      idUjian: APP_STATE.examInfo ? APP_STATE.examInfo.idUjian : '',
+      rev: SYNC_QUEUE_RUNTIME.rev,
+      syncedRev: SYNC_QUEUE_RUNTIME.syncedRev,
+      answers: Object.assign({}, APP_STATE.answers || {}),
+      doubtful: Array.isArray(APP_STATE.doubtful) ? APP_STATE.doubtful.slice() : [],
+      pendingSubmit: Boolean(SYNC_QUEUE_RUNTIME.pendingSubmit),
+      isAutoSubmit: Boolean(SYNC_QUEUE_RUNTIME.isAutoSubmit),
+      updatedAt: Date.now()
+    };
+    localStorage.setItem(key, JSON.stringify(payload));
+  } catch (e) {}
+}
+
+export function clearPersistedSyncQueue(idSesi) {
+  if (SYNC_QUEUE_RUNTIME.debounceTimerId) {
+    clearTimeout(SYNC_QUEUE_RUNTIME.debounceTimerId);
+    SYNC_QUEUE_RUNTIME.debounceTimerId = null;
+  }
+  if (SYNC_QUEUE_RUNTIME.retryTimerId) {
+    clearTimeout(SYNC_QUEUE_RUNTIME.retryTimerId);
+    SYNC_QUEUE_RUNTIME.retryTimerId = null;
+  }
+  SYNC_QUEUE_RUNTIME.rev = 0;
+  SYNC_QUEUE_RUNTIME.syncedRev = 0;
+  SYNC_QUEUE_RUNTIME.retryAttempt = 0;
+  SYNC_QUEUE_RUNTIME.isFlushing = false;
+  SYNC_QUEUE_RUNTIME.pendingSubmit = false;
+  SYNC_QUEUE_RUNTIME.isAutoSubmit = false;
+
+  const key = getSyncQueueStorageKey(idSesi);
+  if (key) {
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {}
+  }
+  hideOfflineQueueBanner();
+}
+
+export function hasPendingQueueItems() {
+  if (APP_STATE.isSimulation || APP_STATE.role !== 'student') return false;
+  return SYNC_QUEUE_RUNTIME.pendingSubmit || SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev;
+}
+
+function hydrateExamStateFromLocalQueue() {
+  if (APP_STATE.isSimulation) return;
+  const saved = readPersistedSyncQueue(APP_STATE.idSesi);
+  if (!saved) {
+    SYNC_QUEUE_RUNTIME.rev = 0;
+    SYNC_QUEUE_RUNTIME.syncedRev = 0;
+    SYNC_QUEUE_RUNTIME.pendingSubmit = false;
+    SYNC_QUEUE_RUNTIME.isAutoSubmit = false;
+    return;
+  }
+
+  const savedRev = Number(saved.rev) || 0;
+  const savedSyncedRev = Number(saved.syncedRev) || 0;
+
+  if (savedRev > savedSyncedRev || saved.pendingSubmit) {
+    if (saved.answers && typeof saved.answers === 'object') {
+      APP_STATE.answers = Object.assign({}, APP_STATE.answers || {}, saved.answers);
+    }
+    if (Array.isArray(saved.doubtful)) {
+      APP_STATE.doubtful = saved.doubtful.slice();
+    }
+  }
+
+  SYNC_QUEUE_RUNTIME.rev = savedRev;
+  SYNC_QUEUE_RUNTIME.syncedRev = savedSyncedRev;
+  SYNC_QUEUE_RUNTIME.pendingSubmit = Boolean(saved.pendingSubmit);
+  SYNC_QUEUE_RUNTIME.isAutoSubmit = Boolean(saved.isAutoSubmit);
+}
+
+function renderQueueStatusIndicator(mode, pendingDelta) {
+  const count = Math.max(0, Number(pendingDelta) || 0);
+  if (mode === 'offline' || mode === 'retrying') {
+    updateExamSyncStatus('offline');
+  } else if (mode === 'syncing') {
+    updateExamSyncStatus('syncing');
+  } else {
+    updateExamSyncStatus('synced');
+  }
+
+  const statusTextEl = document.getElementById('exam-sync-status-text') || document.getElementById('sync-status-text');
+  if (statusTextEl) {
+    if (mode === 'offline' || mode === 'retrying') {
+      statusTextEl.textContent = count > 0
+        ? `Antrean Offline (${count} perubahan menunggu koneksi)`
+        : 'Koneksi Terputus (Mode Offline)';
+    } else if (mode === 'syncing') {
+      statusTextEl.textContent = count > 0
+        ? `Mengirim ${count} jawaban tertunda...`
+        : 'Menyinkronkan...';
+    } else {
+      statusTextEl.textContent = 'Tersimpan di Server';
+    }
+  }
+
+  if (mode === 'offline' || mode === 'retrying') {
+    showOfflineQueueBanner(count, SYNC_QUEUE_RUNTIME.pendingSubmit);
+  } else if (mode === 'synced' && !SYNC_QUEUE_RUNTIME.pendingSubmit) {
+    hideOfflineQueueBanner();
+  }
+}
+
+function showOfflineQueueBanner(pendingCount, isSubmittingMode) {
+  const examView = document.getElementById('view-exam');
+  if (!examView || examView.classList.contains('hidden')) return;
+
+  let banner = document.getElementById('exam-offline-queue-banner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'exam-offline-queue-banner';
+    banner.className = 'bg-[#fff8eb] border-b border-[#f5c26b] text-[#793400] px-4 py-2 text-[13px] flex flex-wrap items-center justify-between gap-2';
+    const headerEl = examView.querySelector('header');
+    if (headerEl && headerEl.parentNode) {
+      headerEl.parentNode.insertBefore(banner, headerEl.nextSibling);
+    } else {
+      examView.prepend(banner);
+    }
+  }
+
+  const detailMsg = isSubmittingMode
+    ? 'Koneksi terputus saat mengumpulkan ujian. Jawaban akhir Anda sudah dikunci di perangkat dan akan otomatis terkirim begitu internet kembali (jangan tutup halaman ini).'
+    : `Koneksi internet terputus. ${pendingCount > 0 ? `${pendingCount} perubahan jawaban terakhir ` : 'Progres Anda '}disimpan aman di antrean lokal dan akan otomatis dikirim saat koneksi pulih.`;
+
+  banner.innerHTML = `
+    <div class="flex items-center gap-2 font-medium">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#dd5b00] animate-ping shrink-0"></span>
+      <span>${escapeHtml(detailMsg)}</span>
+    </div>
+    <button type="button" onclick="flushExamSyncQueue(true)"
+      class="px-2.5 py-1 rounded-[6px] bg-white border border-[#e6b45c] text-[#793400] font-semibold text-[12px] hover:bg-[#fdf2dc] transition-colors shrink-0">
+      Coba Kirim Sekarang
+    </button>
+  `;
+  banner.classList.remove('hidden');
+}
+
+function hideOfflineQueueBanner() {
+  const banner = document.getElementById('exam-offline-queue-banner');
+  if (banner) {
+    banner.classList.add('hidden');
+  }
+}
+
+function scheduleQueueRetry() {
+  if (SYNC_QUEUE_RUNTIME.retryTimerId) {
+    clearTimeout(SYNC_QUEUE_RUNTIME.retryTimerId);
+  }
+  const stepIdx = Math.min(SYNC_QUEUE_RUNTIME.retryAttempt, RETRY_BACKOFF_STEPS_MS.length - 1);
+  const delayMs = SYNC_QUEUE_RUNTIME.pendingSubmit ? 3000 : RETRY_BACKOFF_STEPS_MS[stepIdx];
+  SYNC_QUEUE_RUNTIME.retryAttempt += 1;
+
+  SYNC_QUEUE_RUNTIME.retryTimerId = setTimeout(() => {
+    SYNC_QUEUE_RUNTIME.retryTimerId = null;
+    flushExamSyncQueue(true);
+  }, delayMs);
+}
+
+export function enqueueExamStateChange() {
+  if (APP_STATE.isSimulation || APP_STATE.role !== 'student' || !APP_STATE.idSesi) return;
+
+  SYNC_QUEUE_RUNTIME.rev += 1;
+  saveProgressToLocal();
+  if (typeof saveLocalExamBackup === 'function') {
+    saveLocalExamBackup();
+  }
+  writePersistedSyncQueue();
+
+  const pendingDelta = SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev;
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    renderQueueStatusIndicator('offline', pendingDelta);
+    scheduleQueueRetry();
+    return;
+  }
+
+  if (SYNC_QUEUE_RUNTIME.debounceTimerId) {
+    clearTimeout(SYNC_QUEUE_RUNTIME.debounceTimerId);
+  }
+  SYNC_QUEUE_RUNTIME.debounceTimerId = setTimeout(() => {
+    SYNC_QUEUE_RUNTIME.debounceTimerId = null;
+    flushExamSyncQueue(false);
+  }, DEBOUNCE_SYNC_DELAY_MS);
+}
+
+export function handleExamNetworkOffline() {
+  if (APP_STATE.isSimulation || APP_STATE.role !== 'student' || !APP_STATE.idSesi) return;
+  saveProgressToLocal();
+  if (typeof saveLocalExamBackup === 'function') {
+    saveLocalExamBackup();
+  }
+  writePersistedSyncQueue();
+  const pendingDelta = SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev;
+  renderQueueStatusIndicator('offline', pendingDelta);
+  scheduleQueueRetry();
+}
+
+export async function flushExamSyncQueue(forceHeartbeat = false) {
+  if (APP_STATE.isSimulation || APP_STATE.role !== 'student' || !APP_STATE.token || !APP_STATE.idSesi) {
+    return;
+  }
+
+  // Jika ada pengumpulan ujian yang tertunda akibat putus koneksi, prioritaskan pengiriman submit
+  if (SYNC_QUEUE_RUNTIME.pendingSubmit) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      renderQueueStatusIndicator('offline', SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev);
+      scheduleQueueRetry();
+      return;
+    }
+    await executeExamSubmission(SYNC_QUEUE_RUNTIME.isAutoSubmit, true);
+    return;
+  }
+
+  if (APP_STATE.isSubmitting) return;
+
+  const hasDirtyChanges = SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev;
+  if (!hasDirtyChanges && !forceHeartbeat) return;
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    renderQueueStatusIndicator('offline', SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev);
+    scheduleQueueRetry();
+    return;
+  }
+
+  if (SYNC_QUEUE_RUNTIME.isFlushing) return;
+  SYNC_QUEUE_RUNTIME.isFlushing = true;
+
+  const targetRev = SYNC_QUEUE_RUNTIME.rev;
+  const pendingDelta = targetRev - SYNC_QUEUE_RUNTIME.syncedRev;
+  renderQueueStatusIndicator('syncing', pendingDelta);
+
+  try {
+    const res = await runServer(
+      'syncStudentProgress',
+      APP_STATE.token,
+      APP_STATE.answers || {},
+      APP_STATE.doubtful || []
+    );
+
+    if (!res) {
+      throw new Error('Tidak ada respons dari server.');
+    }
+
+    if (res.sessionKicked) {
+      clearPersistedSyncQueue(APP_STATE.idSesi);
+      forceLogoutKickedSession(res.message);
+      return;
+    }
+
+    // Penutupan ujian oleh pengawas (Fase 1 - Fitur #5) atau waktu habis dari server
+    if (res.examClosed || (res.timeExpired && res.resultSummary)) {
+      if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
+      if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
+      clearPersistedSyncQueue(APP_STATE.idSesi);
+      clearLocalExamStorage(APP_STATE.idSesi);
+      clearLocalExamBackup(APP_STATE.idSesi);
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      updateExamSyncStatus('done');
+      if (res.message) showToast(res.message, 'warning');
+      if (res.resultSummary) {
+        renderStudentResultView(res.resultSummary);
+      }
+      return;
+    }
+
+    if (res.timeExpired && !APP_STATE.isSubmitting) {
+      executeExamSubmission(true);
+      return;
+    }
+
+    if (!res.success) {
+      throw new Error(res.message || 'Sinkronisasi gagal.');
+    }
+
+    // Sinkronisasi sisa waktu server (mendukung penambahan waktu ekstra pengawas di Fase 3)
+    if (typeof res.sisaDetik === 'number' && res.sisaDetik > 0) {
+      APP_STATE.serverDeadlineMs = Date.now() + res.sisaDetik * 1000;
+    }
+
+    SYNC_QUEUE_RUNTIME.syncedRev = Math.max(SYNC_QUEUE_RUNTIME.syncedRev, targetRev);
+    SYNC_QUEUE_RUNTIME.retryAttempt = 0;
+    writePersistedSyncQueue();
+
+    const remainingDelta = SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev;
+    if (remainingDelta === 0) {
+      renderQueueStatusIndicator('synced', 0);
+    }
+  } catch (err) {
+    const remainingDelta = SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev;
+    renderQueueStatusIndicator('retrying', remainingDelta);
+    scheduleQueueRetry();
+  } finally {
+    SYNC_QUEUE_RUNTIME.isFlushing = false;
+    if (SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev && navigator.onLine !== false) {
+      if (SYNC_QUEUE_RUNTIME.debounceTimerId) clearTimeout(SYNC_QUEUE_RUNTIME.debounceTimerId);
+      SYNC_QUEUE_RUNTIME.debounceTimerId = setTimeout(() => {
+        SYNC_QUEUE_RUNTIME.debounceTimerId = null;
+        flushExamSyncQueue(false);
+      }, 600);
+    }
+  }
+}
+
+window.flushExamSyncQueue = flushExamSyncQueue;
 
 // =========================================================================
 // SESI UJIAN MAHASISWA: RENDER TIGA PANEL, TIMER, & NAVIGASI
 // =========================================================================
 export function startStudentExamSession() {
   switchView('view-exam');
+
+  // Pulihkan antrean jawaban lokal yang tertunda jika sebelumnya terputus/refresh
+  hydrateExamStateFromLocalQueue();
 
   document.getElementById('exam-header-code').textContent = APP_STATE.examInfo.kodeUjian || 'MK-01';
   document.getElementById('exam-header-title').textContent = APP_STATE.examInfo.jenisUjian;
@@ -23,7 +383,20 @@ export function startStudentExamSession() {
   startExamCountdownTimer();
 
   if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
-  APP_STATE.syncIntervalId = setInterval(syncProgressToServer, 25000);
+  APP_STATE.syncIntervalId = setInterval(() => {
+    flushExamSyncQueue(true);
+  }, HEARTBEAT_INTERVAL_MS);
+
+  // Jika ada antrean lokal yang belum terkirim atau submit tertunda, segera kirim
+  if (!APP_STATE.isSimulation) {
+    if (SYNC_QUEUE_RUNTIME.pendingSubmit) {
+      executeExamSubmission(SYNC_QUEUE_RUNTIME.isAutoSubmit, true);
+    } else if (SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev) {
+      flushExamSyncQueue(false);
+    } else {
+      renderQueueStatusIndicator('synced', 0);
+    }
+  }
 }
 
 const EXAM_FONT_STORAGE_KEY = 'cbt_exam_font_scale';
@@ -114,7 +487,7 @@ export function startExamCountdownTimer() {
     if (remainingMs <= 0) {
       document.getElementById('exam-timer-display').textContent = '00:00:00';
       clearInterval(APP_STATE.timerIntervalId);
-      if (!APP_STATE.isSubmitting) {
+      if (!APP_STATE.isSubmitting && !SYNC_QUEUE_RUNTIME.pendingSubmit) {
         showToast('Waktu ujian habis! Jawaban dikumpulkan otomatis...', 'warning');
         executeExamSubmission(true);
       }
@@ -276,6 +649,8 @@ export function renderCurrentQuestion() {
 }
 
 export function selectAnswerOption(idSoal, optionKey, isKompleks) {
+  if (SYNC_QUEUE_RUNTIME.pendingSubmit) return;
+
   if (isKompleks) {
     const current = APP_STATE.answers[idSoal] ? APP_STATE.answers[idSoal].split(',') : [];
     const idx = current.indexOf(optionKey);
@@ -294,11 +669,15 @@ export function selectAnswerOption(idSoal, optionKey, isKompleks) {
     APP_STATE.answers[idSoal] = optionKey;
   }
 
-  if (!APP_STATE.isSimulation) saveProgressToLocal();
+  if (!APP_STATE.isSimulation) {
+    enqueueExamStateChange();
+  }
   renderCurrentQuestion();
 }
 
 export function toggleCurrentDoubtful() {
+  if (SYNC_QUEUE_RUNTIME.pendingSubmit) return;
+
   const q = APP_STATE.questions[APP_STATE.currentIndex];
   if (!q) return;
   const idx = APP_STATE.doubtful.indexOf(q.idSoal);
@@ -307,7 +686,9 @@ export function toggleCurrentDoubtful() {
   } else {
     APP_STATE.doubtful.splice(idx, 1);
   }
-  if (!APP_STATE.isSimulation) saveProgressToLocal();
+  if (!APP_STATE.isSimulation) {
+    enqueueExamStateChange();
+  }
   renderCurrentQuestion();
 }
 
@@ -404,7 +785,7 @@ export function closeMobilePanels() {
 // DETEKSI PERPINDAHAN TAB / JENDELA & PEMBATASAN BROWSER
 // =========================================================================
 export function handleTabOrWindowViolation(reasonOrPayload) {
-  if (APP_STATE.role !== 'student' || APP_STATE.isSubmitting) return;
+  if (APP_STATE.role !== 'student' || APP_STATE.isSubmitting || SYNC_QUEUE_RUNTIME.pendingSubmit) return;
   if (document.getElementById('view-exam').classList.contains('hidden')) return;
 
   const now = Date.now();
@@ -450,6 +831,7 @@ export function handleTabOrWindowViolation(reasonOrPayload) {
   })
     .then(res => {
       if (res && res.sessionKicked) {
+        clearPersistedSyncQueue(APP_STATE.idSesi);
         forceLogoutKickedSession(res.message);
         return;
       }
@@ -467,9 +849,14 @@ export function closeViolationModal() {
 }
 
 // =========================================================================
-// KONFIRMASI & PENGUMPULAN UJIAN MAHASISWA
+// KONFIRMASI & PENGUMPULAN UJIAN MAHASISWA (TAHAN PUTUS KONEKSI)
 // =========================================================================
 export function openSubmitConfirmationModal() {
+  if (SYNC_QUEUE_RUNTIME.pendingSubmit) {
+    flushExamSyncQueue(true);
+    return;
+  }
+
   let answered = 0;
   let doubtful = 0;
   let unanswered = 0;
@@ -498,7 +885,7 @@ export function closeSubmitConfirmationModal() {
   document.getElementById('modal-confirm-submit').classList.add('hidden');
 }
 
-export async function executeExamSubmission(isAutoSubmit) {
+export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false) {
   if (APP_STATE.isSubmitting) return;
   if (APP_STATE.isSimulation) {
     if (typeof window.finishExamSimulation === 'function') {
@@ -506,31 +893,70 @@ export async function executeExamSubmission(isAutoSubmit) {
     }
     return;
   }
-  APP_STATE.isSubmitting = true;
+
+  // Kunci niat pengumpulan di antrean lokal agar tidak pernah hilang meski offline
+  SYNC_QUEUE_RUNTIME.pendingSubmit = true;
+  SYNC_QUEUE_RUNTIME.isAutoSubmit = Boolean(isAutoSubmit);
+  saveProgressToLocal();
+  writePersistedSyncQueue();
+
   closeSubmitConfirmationModal();
   closeViolationModal();
 
   if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
-  if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
+  if (SYNC_QUEUE_RUNTIME.debounceTimerId) {
+    clearTimeout(SYNC_QUEUE_RUNTIME.debounceTimerId);
+    SYNC_QUEUE_RUNTIME.debounceTimerId = null;
+  }
 
-  showLoader(isAutoSubmit ? 'Waktu habis! Mengumpulkan jawaban otomatis...' : 'Mengirim dan menilai jawaban Anda...');
+  // Jika offline saat mencoba submit, langsung masuk ke antrean kirim ulang tanpa memblokir UI
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    renderQueueStatusIndicator('offline', SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev);
+    if (!isRetryAttempt) {
+      showToast('Koneksi terputus. Jawaban akhir dikunci dan akan dikirim otomatis saat internet pulih.', 'warning');
+    }
+    scheduleQueueRetry();
+    return;
+  }
+
+  APP_STATE.isSubmitting = true;
+  if (!isRetryAttempt) {
+    showLoader(isAutoSubmit ? 'Waktu habis! Mengumpulkan jawaban otomatis...' : 'Mengirim dan menilai jawaban Anda...');
+  } else {
+    renderQueueStatusIndicator('syncing', 0);
+  }
 
   try {
     const res = await runServer('submitStudentExam', APP_STATE.token, APP_STATE.answers, Boolean(isAutoSubmit));
     hideLoader();
 
+    if (!res) {
+      throw new Error('Server tidak merespons.');
+    }
+
     if (!res.success) {
       APP_STATE.isSubmitting = false;
       if (res.sessionKicked) {
+        clearPersistedSyncQueue(APP_STATE.idSesi);
         forceLogoutKickedSession(res.message);
         return;
       }
-      showToast(res.message || 'Gagal mengumpulkan ujian. Silakan coba lagi.', 'error');
+      // Jika ditolak karena error jaringan/sementara, pertahankan antrean retry
+      renderQueueStatusIndicator('retrying', 0);
+      if (!isRetryAttempt) {
+        showToast(res.message || 'Gagal mengirim ke server. Mencoba ulang otomatis...', 'warning');
+      }
+      scheduleQueueRetry();
       return;
     }
 
-    clearLocalExamStorage(APP_STATE.idSesi);
-    clearLocalExamBackup(APP_STATE.idSesi);
+    if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
+    const finishedSessionId = APP_STATE.idSesi;
+    clearPersistedSyncQueue(finishedSessionId);
+    clearLocalExamStorage(finishedSessionId);
+    clearLocalExamBackup(finishedSessionId);
+
+    APP_STATE.isSubmitting = false;
     APP_STATE.role = null;
     APP_STATE.token = null;
     updateExamSyncStatus('done');
@@ -538,7 +964,11 @@ export async function executeExamSubmission(isAutoSubmit) {
   } catch (err) {
     hideLoader();
     APP_STATE.isSubmitting = false;
-    showToast('Terjadi kesalahan jaringan saat mengirim: ' + err.message, 'error');
+    renderQueueStatusIndicator('retrying', 0);
+    if (!isRetryAttempt) {
+      showToast('Koneksi terganggu saat mengirim. Sistem akan otomatis mengirim ulang jawaban Anda...', 'warning');
+    }
+    scheduleQueueRetry();
   }
 }
 
