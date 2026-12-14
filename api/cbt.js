@@ -245,7 +245,6 @@ function sanitizeCbtGuideHtmlServer(dirtyHtml) {
   const raw = String(dirtyHtml || '');
   if (!raw.trim()) return '';
 
-  // Hapus blok berbahaya dan event handler inline (on*) serta javascript: URI
   let cleaned = raw
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
     .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
@@ -423,7 +422,6 @@ function isStudentClassAllowed(studentKelas, examNamaKelas) {
     if (!targetNorm) return false;
     if (studentNorm === targetNorm) return true;
 
-    // Mendukung kecocokan "Kelas A" <-> "A" tanpa membuat "TK I REG 1" cocok dengan "TK I REG 2"
     const targetStripped = targetNorm.replace(/^kelas\s+/, '');
     return Boolean(studentStripped && targetStripped && studentStripped === targetStripped);
   });
@@ -625,6 +623,22 @@ module.exports = async function handler(req, res) {
         result = await getAdminDashboardData(supabase, args[0], args[1]);
         break;
 
+      // --- FASE 3: LIVE PROCTORING & KONTROL WAKTU EKSTRA ---
+      case 'getLiveProctoringSessions':
+        result = await getLiveProctoringSessions(supabase, args[0], args[1]);
+        break;
+      case 'addExtraTimeToSession':
+        result = await addExtraTimeToSession(supabase, args[0], args[1], args[2], args[3]);
+        break;
+      case 'forceFinishStudentSession':
+      case 'forceSubmitStudentSession':
+        result = await forceSubmitStudentSession(supabase, args[0], args[1]);
+        break;
+      case 'resetStudentExamSession':
+      case 'resetStudentSession':
+        result = await resetStudentSession(supabase, args[0], args[1]);
+        break;
+
       // --- MANAJEMEN DAFTAR UJIAN / MATA KULIAH ---
       case 'createNewExam':
         result = await createNewExam(supabase, args[0], args[1]);
@@ -665,12 +679,6 @@ module.exports = async function handler(req, res) {
         break;
       case 'deleteStudentsBatch':
         result = await deleteStudentsBatch(supabase, args[0], args[1], args[2]);
-        break;
-      case 'resetStudentSession':
-        result = await resetStudentSession(supabase, args[0], args[1]);
-        break;
-      case 'forceSubmitStudentSession':
-        result = await forceSubmitStudentSession(supabase, args[0], args[1]);
         break;
 
       // --- MANAJEMEN REKAP HASIL (PER MATA KULIAH) ---
@@ -845,7 +853,6 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     };
   }
 
-  // Berhasil login -> reset penghitung gagal login
   await clearLoginRateLimit(supabase, rateKey);
 
   // Migrasi otomatis password teks biasa ke scrypt
@@ -867,7 +874,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     kelas: studentRow.kelas || '-'
   };
 
-  // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI (Kueri terfilter)
+  // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI
   const identityOrFilter = buildStudentIdentityOrFilter(student);
   let resQuery = supabase
     .from('hasil_ujian')
@@ -894,7 +901,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     };
   }
 
-  // 4. FITUR #4: Validasi Whitelist Kelas Peserta terhadap Target Kelas Mata Kuliah
+  // 4. Validasi Whitelist Kelas Peserta terhadap Target Kelas Mata Kuliah
   if (!isStudentClassAllowed(student.kelas, examInfo.namaKelas)) {
     return {
       success: false,
@@ -920,7 +927,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     };
   }
 
-  // 6. Cek apakah sudah ada sesi BERLANGSUNG (Kueri terfilter) -> Single-Device Lock (Last-Login Wins)
+  // 6. Cek apakah sudah ada sesi BERLANGSUNG -> Single-Device Lock (Last-Login Wins)
   let sessQuery = supabase
     .from('log_sesi_ujian')
     .select('id_sesi, id_ujian, mahasiswa_id, nim, nama_mahasiswa, kelas, waktu_mulai, durasi_menit, status, jawaban_sementara, pelanggaran_tab, log_pelanggaran')
@@ -953,7 +960,6 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
       };
     }
 
-    // Rotasi active_token agar sesi di perangkat lama otomatis tertendang (Last-Login Wins)
     const rotatedToken = createSessionToken(sess.id_sesi);
     const nowIso = new Date().toISOString();
 
@@ -1097,7 +1103,6 @@ async function getQuestionsForStudent(supabase, token) {
     };
   }
 
-  // FITUR #5: Jika pengawas menutup ujian secara manual saat peserta memuat/refresh soal
   if (examInfo.statusManual === 'DITUTUP') {
     const summary = await finalizeSessionSubmission(
       supabase,
@@ -1192,7 +1197,6 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
 
   const cleanAnswers = answersObj && typeof answersObj === 'object' ? answersObj : {};
 
-  // FITUR #5: Validasi status DITUTUP saat sinkronisasi berjalan
   if (examInfo.statusManual === 'DITUTUP') {
     const summary = await finalizeSessionSubmission(
       supabase,
@@ -1231,7 +1235,12 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
     })
     .eq('id_sesi', session.id_sesi);
 
-  return { success: true, sisaDetik, lastPingAt: nowIso };
+  return {
+    success: true,
+    sisaDetik,
+    durasiMenit: Number(session.durasi_menit) || examInfo.durasiMenit,
+    lastPingAt: nowIso
+  };
 }
 
 async function recordTabViolation(supabase, token, reasonOrPayload) {
@@ -1303,7 +1312,6 @@ async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit)
     };
   }
 
-  // FITUR #5: Validasi status DITUTUP saat submit
   const isClosedByProctor = examInfo.statusManual === 'DITUTUP';
   const customStatus = isClosedByProctor ? 'Otomatis (Ujian Ditutup Pengawas)' : undefined;
 
@@ -1330,7 +1338,6 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     nama: session.nama_mahasiswa || ''
   };
 
-  // Kueri terfilter untuk mencegah duplikasi hasil ujian
   const identityOrFilter = buildStudentIdentityOrFilter(studentIdentity);
   let resQuery = supabase
     .from('hasil_ujian')
@@ -1514,7 +1521,7 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
 }
 
 // =========================================================================
-// 3. AUTENTIKASI ADMIN (DENGAN RATE LIMITING) & DATA DASHBOARD TEROPTIMASI
+// 3. AUTENTIKASI ADMIN & DATA DASHBOARD TEROPTIMASI
 // =========================================================================
 function requireAdmin(token) {
   if (!verifyAdminToken(token)) {
@@ -1666,7 +1673,55 @@ async function saveCbtGuide(supabase, token, htmlInput) {
   };
 }
 
-// FITUR #6: Optimasi penuh kueri dashboard admin (kolom spesifik, paralel, tanpa password/JSON sesi besar)
+// =========================================================================
+// HELPER FASE 3: SERIALISASI SESI LIVE PROCTORING
+// =========================================================================
+function buildProctoringSessionDto(sess, examMap, questionCountMap) {
+  const examObj = examMap[sess.id_ujian] || {};
+  const startMs = new Date(sess.waktu_mulai).getTime();
+  const baseDurMin = Number(examObj.durasiMenit) || 60;
+  const durMin = Number(sess.durasi_menit) || baseDurMin;
+  const endMs = !Number.isNaN(startMs) ? startMs + durMin * 60 * 1000 : Date.now();
+  const remainingSeconds = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+
+  const ansObj = parseJsonSafe(sess.jawaban_sementara, {});
+  const answeredCount = ansObj && typeof ansObj === 'object'
+    ? Object.values(ansObj).filter(v => v !== null && v !== undefined && String(v).trim() !== '').length
+    : 0;
+
+  const bankCount = Number(questionCountMap[sess.id_ujian] || 0);
+  const poolLimit = Number(examObj.jumlahSoalTampil || 0);
+  const totalQuestions = Math.max(
+    1,
+    poolLimit > 0 && bankCount > 0 ? Math.min(poolLimit, bankCount) : (bankCount || 1)
+  );
+
+  const explicitExtra = sess.extra_minutes !== undefined && sess.extra_minutes !== null
+    ? Number(sess.extra_minutes)
+    : Math.max(0, durMin - baseDurMin);
+
+  const rawLogs = parseJsonSafe(sess.log_pelanggaran, []);
+
+  return {
+    sessionId: String(sess.id_sesi || ''),
+    studentName: sess.nama_mahasiswa || '-',
+    studentNim: sess.nim || '',
+    studentClass: sess.kelas || '-',
+    examId: String(sess.id_ujian || ''),
+    examCode: examObj.kodeUjian || sess.id_ujian || '-',
+    examMapel: examObj.namaMapel || 'Mata Kuliah',
+    answeredCount,
+    totalQuestions,
+    expiresAt: !Number.isNaN(endMs) ? new Date(endMs).toISOString() : null,
+    remainingSeconds,
+    lastHeartbeatAt: sess.last_ping_at || sess.waktu_mulai || null,
+    extraMinutes: Math.max(0, explicitExtra),
+    extraTimeReason: sess.extra_time_reason || '',
+    violationCount: Number(sess.pelanggaran_tab) || 0,
+    violationLogs: Array.isArray(rawLogs) ? rawLogs : []
+  };
+}
+
 async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   requireAdmin(token);
 
@@ -1684,21 +1739,24 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   const targetExam = exams.find(e => e.idUjian === selectedIdUjian) || exams[0];
   const activeExamId = targetExam ? targetExam.idUjian : 'UJIAN-01';
 
-  // Jalankan seluruh kueri pendukung secara paralel & hanya ambil kolom yang dibutuhkan
-  const [soalRes, mhsRes, runningRes, hasilRes, cbtGuideHtml] = await Promise.all([
+  const [soalRes, allSoalMetaRes, mhsRes, runningRes, hasilRes, cbtGuideHtml] = await Promise.all([
     supabase
       .from('master_soal')
       .select('id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot')
       .eq('id_ujian', activeExamId)
       .order('nomor_soal', { ascending: true }),
     supabase
+      .from('master_soal')
+      .select('id_ujian'),
+    supabase
       .from('master_mahasiswa')
       .select('id, nama_mahasiswa, kelas, nim')
       .order('nama_mahasiswa', { ascending: true }),
     supabase
       .from('log_sesi_ujian')
-      .select('id_sesi, id_ujian, mahasiswa_id, nim, nama_mahasiswa, kelas, waktu_mulai, last_ping_at, durasi_menit, status, pelanggaran_tab')
-      .eq('status', 'BERLANGSUNG'),
+      .select('*')
+      .eq('status', 'BERLANGSUNG')
+      .order('waktu_mulai', { ascending: false }),
     supabase
       .from('hasil_ujian')
       .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, timestamp, created_at')
@@ -1710,6 +1768,12 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   const mhsRows = mhsRes.data || [];
   const runningSessions = runningRes.data || [];
   const resRows = hasilRes.data || [];
+
+  const questionCountMap = {};
+  (allSoalMetaRes.data || []).forEach(row => {
+    const k = row.id_ujian || 'UJIAN-01';
+    questionCountMap[k] = (questionCountMap[k] || 0) + 1;
+  });
 
   const questions = soalRows.map(q => ({
     idSoal: q.id_soal,
@@ -1833,6 +1897,10 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     };
   });
 
+  const proctoringSessions = runningSessions.map(sess =>
+    buildProctoringSessionDto(sess, examMap, questionCountMap)
+  );
+
   const analysis = computeItemAnalysis(questions, sortedResRows);
 
   return {
@@ -1845,7 +1913,189 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     students,
     hasNimColumn,
     results,
+    proctoringSessions,
     analysis
+  };
+}
+
+// =========================================================================
+// 3B. FASE 3: ENDPOINT LIVE PROCTORING & TAMBAH WAKTU EKSTRA PER PESERTA
+// =========================================================================
+async function getLiveProctoringSessions(supabase, token) {
+  requireAdmin(token);
+
+  const [examsRes, soalMetaRes, sessionsRes] = await Promise.all([
+    supabase
+      .from('daftar_ujian')
+      .select('id_ujian, kode_ujian, nama_mapel, durasi_menit, jumlah_soal_tampil'),
+    supabase
+      .from('master_soal')
+      .select('id_ujian'),
+    supabase
+      .from('log_sesi_ujian')
+      .select('*')
+      .eq('status', 'BERLANGSUNG')
+      .order('waktu_mulai', { ascending: false })
+  ]);
+
+  if (sessionsRes.error) {
+    return {
+      success: false,
+      message: 'Gagal memuat sesi aktif peserta: ' + sessionsRes.error.message,
+      sessions: []
+    };
+  }
+
+  const examMap = {};
+  (examsRes.data || []).forEach(row => {
+    examMap[row.id_ujian] = {
+      idUjian: row.id_ujian,
+      kodeUjian: row.kode_ujian || row.id_ujian,
+      namaMapel: row.nama_mapel || 'Mata Kuliah',
+      durasiMenit: Number(row.durasi_menit) || 60,
+      jumlahSoalTampil: Math.max(0, Number(row.jumlah_soal_tampil) || 0)
+    };
+  });
+
+  const questionCountMap = {};
+  (soalMetaRes.data || []).forEach(row => {
+    const k = row.id_ujian || 'UJIAN-01';
+    questionCountMap[k] = (questionCountMap[k] || 0) + 1;
+  });
+
+  const sessions = (sessionsRes.data || []).map(sess =>
+    buildProctoringSessionDto(sess, examMap, questionCountMap)
+  );
+
+  return {
+    success: true,
+    sessions,
+    serverTime: new Date().toISOString()
+  };
+}
+
+async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput, reasonInput) {
+  requireAdmin(token);
+
+  const cleanId = String(idSesi || '').trim();
+  const extraMinutes = parseInt(extraMinutesInput, 10);
+  const reason = String(reasonInput || '').trim();
+
+  if (!cleanId) {
+    return { success: false, message: 'ID sesi peserta tidak valid.' };
+  }
+  if (!Number.isFinite(extraMinutes) || extraMinutes < 1 || extraMinutes > 180) {
+    return { success: false, message: 'Durasi tambahan harus antara 1 hingga 180 menit.' };
+  }
+
+  const { data: sessions, error: fetchErr } = await supabase
+    .from('log_sesi_ujian')
+    .select('*')
+    .eq('id_sesi', cleanId)
+    .limit(1);
+
+  if (fetchErr || !sessions || sessions.length === 0) {
+    return { success: false, message: 'Sesi ujian peserta tidak ditemukan atau sudah dihapus.' };
+  }
+
+  const sess = sessions[0];
+  if (sess.status === 'SELESAI') {
+    return { success: false, message: 'Sesi ujian ini sudah selesai dan dikumpulkan.' };
+  }
+
+  const { data: examRows } = await supabase
+    .from('daftar_ujian')
+    .select('id_ujian, kode_ujian, nama_mapel, durasi_menit, jumlah_soal_tampil')
+    .eq('id_ujian', sess.id_ujian)
+    .limit(1);
+
+  const examRow = examRows && examRows[0] ? examRows[0] : {};
+  const baseExamDur = Number(examRow.durasi_menit) || 60;
+  const currentDur = Number(sess.durasi_menit) || baseExamDur;
+  const startMs = new Date(sess.waktu_mulai).getTime();
+  const nowMs = Date.now();
+
+  let newDurasiMenit = currentDur + extraMinutes;
+  if (!Number.isNaN(startMs)) {
+    const currentEndMs = startMs + currentDur * 60 * 1000;
+    const effectiveBaseMs = Math.max(nowMs, currentEndMs);
+    const targetEndMs = effectiveBaseMs + extraMinutes * 60 * 1000;
+    newDurasiMenit = Math.ceil((targetEndMs - startMs) / 60000);
+  }
+
+  const prevExtra = sess.extra_minutes !== undefined && sess.extra_minutes !== null
+    ? Number(sess.extra_minutes)
+    : Math.max(0, currentDur - baseExamDur);
+  const totalExtraMinutes = prevExtra + extraMinutes;
+  const finalReason = reason || sess.extra_time_reason || '';
+
+  // Coba simpan ke kolom durasi_menit + metadata ekstra; fallback otomatis jika kolom opsional belum ditambahkan
+  let updateResult = await supabase
+    .from('log_sesi_ujian')
+    .update({
+      durasi_menit: newDurasiMenit,
+      extra_minutes: totalExtraMinutes,
+      extra_time_reason: finalReason
+    })
+    .eq('id_sesi', cleanId)
+    .select('*')
+    .limit(1);
+
+  if (updateResult.error) {
+    const errMsg = String(updateResult.error.message || '').toLowerCase();
+    if (errMsg.includes('extra_minutes') || errMsg.includes('extra_time_reason') || errMsg.includes('column')) {
+      updateResult = await supabase
+        .from('log_sesi_ujian')
+        .update({ durasi_menit: newDurasiMenit })
+        .eq('id_sesi', cleanId)
+        .select('*')
+        .limit(1);
+    }
+  }
+
+  if (updateResult.error) {
+    return {
+      success: false,
+      message: 'Gagal memperbarui waktu ujian peserta: ' + updateResult.error.message
+    };
+  }
+
+  const updatedRow = (updateResult.data && updateResult.data[0]) || {
+    ...sess,
+    durasi_menit: newDurasiMenit,
+    extra_minutes: totalExtraMinutes,
+    extra_time_reason: finalReason
+  };
+
+  const { count: soalCount } = await supabase
+    .from('master_soal')
+    .select('id_soal', { count: 'exact', head: true })
+    .eq('id_ujian', sess.id_ujian);
+
+  const examMap = {
+    [sess.id_ujian]: {
+      idUjian: sess.id_ujian,
+      kodeUjian: examRow.kode_ujian || sess.id_ujian,
+      namaMapel: examRow.nama_mapel || 'Mata Kuliah',
+      durasiMenit: baseExamDur,
+      jumlahSoalTampil: Math.max(0, Number(examRow.jumlah_soal_tampil) || 0)
+    }
+  };
+
+  const sessionDto = buildProctoringSessionDto(
+    {
+      ...updatedRow,
+      extra_minutes: totalExtraMinutes,
+      extra_time_reason: finalReason
+    },
+    examMap,
+    { [sess.id_ujian]: soalCount || 1 }
+  );
+
+  return {
+    success: true,
+    message: `Berhasil menambahkan +${extraMinutes} menit untuk ${sess.nama_mahasiswa}.`,
+    session: sessionDto
   };
 }
 
@@ -2124,7 +2374,7 @@ async function deleteQuestionsBatch(supabase, token, selectedIds, deleteAll, idU
 }
 
 // =========================================================================
-// 6. MANAJEMEN AKUN MAHASISWA (FITUR #6: KUERI TERFILTER TANPA FULL SCAN)
+// 6. MANAJEMEN AKUN MAHASISWA
 // =========================================================================
 async function saveStudentAccount(supabase, token, payload) {
   requireAdmin(token);
@@ -2141,7 +2391,6 @@ async function saveStudentAccount(supabase, token, payload) {
     return { success: false, message: 'Nama lengkap dan kelas mahasiswa wajib diisi.' };
   }
 
-  // Kueri terfilter untuk mencari akun existing tanpa menarik seluruh master_mahasiswa
   let existingRow = null;
   if (targetId) {
     const { data } = await supabase
@@ -2175,7 +2424,6 @@ async function saveStudentAccount(supabase, token, payload) {
     ) || null;
   }
 
-  // Cek duplikasi NIM secara terfilter di database
   if (nim) {
     let dupQuery = supabase
       .from('master_mahasiswa')
@@ -2272,7 +2520,6 @@ async function importStudentsBatch(supabase, token, rows) {
     return { success: false, message: 'Data mahasiswa dari file Excel kosong.' };
   }
 
-  // Hanya tarik kolom identitas ringan (tanpa hash password)
   const { data: existingRows, error: fetchErr } = await supabase
     .from('master_mahasiswa')
     .select('id, nama_mahasiswa, kelas, nim');
@@ -2513,7 +2760,7 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
 }
 
 // =========================================================================
-// 7. PENGHAPUSAN REKAP HASIL (FITUR #6: BATCH DELETE TANPA LOOP)
+// 7. PENGHAPUSAN REKAP HASIL (BATCH DELETE TANPA LOOP)
 // =========================================================================
 async function deleteExamResultsBatch(supabase, token, targets, deleteAll, idUjianParam) {
   requireAdmin(token);
