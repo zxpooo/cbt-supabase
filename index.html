@@ -317,23 +317,29 @@
   <!-- VIEW 1: HALAMAN LOGIN MULTI-ROLE & MULTI-MATA KULIAH (TEMA NOTION)    -->
   <!-- ===================================================================== -->
   <main id="view-login" class="flex-1 flex items-center justify-center p-4 sm:p-6">
-    <div class="w-full max-w-[920px] flex flex-col md:flex-row items-stretch justify-center gap-5">
+    <div class="w-full max-w-[920px] grid grid-cols-1 md:grid-cols-2 items-stretch gap-5 md:min-h-[540px]">
 
       <!-- KOLOM KIRI (Desktop): Kartu Petunjuk Penggunaan CBT -->
-      <aside id="login-cbt-guide-card" class="order-2 md:order-1 w-full md:w-1/2 max-w-md mx-auto md:mx-0 notion-card p-5 sm:p-6 flex flex-col justify-between gap-4">
-        <div class="space-y-3">
-          <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#e6e6e6]">
-            <h2 class="notion-title text-[#000000] flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
-              <span>Selamat Datang</span>
-            </h2>
-            <span class="notion-pill bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] px-2.5 py-0.5">Panduan Peserta</span>
-          </div>
-          <div id="login-cbt-guide-content" class="cbt-guide-viewer text-[14px] leading-relaxed text-[#31302e] space-y-2.5"></div>
+      <aside id="login-cbt-guide-card" class="order-2 md:order-1 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card p-5 sm:p-6 flex flex-col justify-between gap-3 md:h-0 md:min-h-full">
+        <!-- Header Kartu -->
+        <div class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-[#e6e6e6]">
+          <h2 class="notion-title text-[#000000] flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+            <span>Selamat Datang</span>
+          </h2>
+          <span class="notion-pill bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] px-2.5 py-0.5">Panduan Peserta</span>
         </div>
 
-       <!-- Area Simulasi & Tutorial Ujian (Bagian Bawah Kartu Petunjuk CBT) -->
-        <div class="pt-3 border-t border-[#e6e6e6] space-y-2.5">
+        <!-- Kontainer Scrollable Petunjuk CBT + Gradasi Bawah -->
+        <div class="relative flex-1 min-h-0 flex flex-col">
+          <div id="login-cbt-guide-content"
+            class="cbt-guide-viewer flex-1 min-h-0 max-h-[320px] md:max-h-none overflow-y-auto custom-scroll pr-2 pb-3 text-[14px] leading-relaxed text-[#31302e] space-y-2.5"></div>
+          <div id="login-cbt-guide-fade" aria-hidden="true"
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-white via-white/85 to-transparent transition-opacity duration-200 opacity-0"></div>
+        </div>
+
+        <!-- Area Simulasi & Tutorial Ujian (Batas Garis Kuning) -->
+        <div class="shrink-0 pt-3 border-t border-[#e6e6e6] space-y-2.5">
           <p class="text-[12.5px] leading-relaxed text-[#615d59]">
             Baru pertama kali menggunakan CBT? Pelajari fungsi waktu ujian, stimulus, ragu-ragu, dan navigasi soal melalui latihan interaktif.
           </p>
@@ -346,7 +352,7 @@
       </aside>
 
       <!-- KOLOM KANAN (Desktop): Kartu Login Utama -->
-      <div class="order-1 md:order-2 w-full md:w-1/2 max-w-md mx-auto md:mx-0 notion-card overflow-hidden">  
+      <div class="order-1 md:order-2 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card overflow-hidden">
       <!-- Single Dark Indigo Hero Band (#213183) dengan Aksen Sticker Palette -->
       <div class="bg-[#213183] text-white p-6 sm:p-8 text-center relative overflow-hidden">
         <!-- Decorative Sticker Dots -->
@@ -1997,5 +2003,36 @@
   <!-- JAVASCRIPT UTAMA APLIKASI SPA (TERHUBUNG KE /api/cbt -> SUPABASE)      -->
   <!-- ===================================================================== -->
   <script type="module" src="./js/main.js"></script>
+  <script>
+    (function initCbtGuideScrollFade() {
+      const viewer = document.getElementById('login-cbt-guide-content');
+      const fade = document.getElementById('login-cbt-guide-fade');
+      if (!viewer || !fade) return;
+
+      const updateFade = () => {
+        const hasOverflow = viewer.scrollHeight > viewer.clientHeight + 2;
+        const isAtBottom = viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 4;
+        const showFade = hasOverflow && !isAtBottom;
+        fade.classList.toggle('opacity-100', showFade);
+        fade.classList.toggle('opacity-0', !showFade);
+      };
+
+      viewer.addEventListener('scroll', updateFade, { passive: true });
+      window.addEventListener('resize', updateFade);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(updateFade).observe(viewer);
+      }
+      if (typeof MutationObserver !== 'undefined') {
+        new MutationObserver(updateFade).observe(viewer, {
+          childList: true,
+          subtree: true,
+          characterData: true
+        });
+      }
+
+      requestAnimationFrame(updateFade);
+    })();
+  </script>
 </body>
 </html>
