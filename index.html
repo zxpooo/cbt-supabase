@@ -294,6 +294,25 @@
       max-width: 390px;
       transition: top 260ms ease, left 260ms ease;
     }
+
+    /* Pusatkan kartu login saat tab Administrator aktif */
+    #view-login > div:has(#login-cbt-guide-card.hidden),
+    #view-login > div:has(#form-login-admin:not(.hidden)) {
+      display: flex !important;
+      justify-content: center !important;
+      max-width: 28rem !important;
+      min-height: 0 !important;
+      margin-left: auto !important;
+      margin-right: auto !important;
+    }
+
+    #view-login > div:has(#login-cbt-guide-card.hidden) > div,
+    #view-login > div:has(#form-login-admin:not(.hidden)) > div {
+      width: 100% !important;
+      max-width: 28rem !important;
+      margin-left: auto !important;
+      margin-right: auto !important;
+    }
   </style>
 </head>
 <body class="bg-[#f6f5f4] text-[#000000] min-h-screen flex flex-col antialiased">
@@ -2005,9 +2024,10 @@
   <script type="module" src="./js/main.js"></script>
   <script>
     (function initLoginLayoutAndGuideScroll() {
-      const container = document.getElementById('login-cards-container');
       const guideCard = document.getElementById('login-cbt-guide-card');
-      const mainCard = document.getElementById('login-main-card');
+      const adminForm = document.getElementById('form-login-admin');
+      const container = guideCard ? guideCard.parentElement : null;
+      const mainCard = adminForm ? adminForm.closest('.notion-card') : null;
       const viewer = document.getElementById('login-cbt-guide-content');
       const fade = document.getElementById('login-cbt-guide-fade');
 
@@ -2021,15 +2041,25 @@
       };
 
       const syncLoginCardCentering = () => {
-        if (!container || !guideCard || !mainCard) return;
-        const isSingleCard = guideCard.classList.contains('hidden');
+        if (!container || !mainCard) return;
+        const guideHidden = !guideCard || guideCard.classList.contains('hidden') || guideCard.style.display === 'none';
+        const adminActive = adminForm && !adminForm.classList.contains('hidden');
+        const isSingleCard = guideHidden || adminActive;
 
         if (isSingleCard) {
-          container.className = 'w-full max-w-md mx-auto';
-          mainCard.className = 'w-full notion-card overflow-hidden';
+          container.style.display = 'flex';
+          container.style.justifyContent = 'center';
+          container.style.maxWidth = '28rem';
+          container.style.minHeight = '0';
+          mainCard.style.width = '100%';
+          mainCard.style.maxWidth = '28rem';
         } else {
-          container.className = 'w-full max-w-[920px] grid grid-cols-1 md:grid-cols-2 items-stretch gap-5 md:min-h-[540px]';
-          mainCard.className = 'order-1 md:order-2 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card overflow-hidden';
+          container.style.display = '';
+          container.style.justifyContent = '';
+          container.style.maxWidth = '';
+          container.style.minHeight = '';
+          mainCard.style.width = '';
+          mainCard.style.maxWidth = '';
           requestAnimationFrame(updateFade);
         }
       };
@@ -2051,12 +2081,12 @@
             characterData: true
           });
         }
-        if (guideCard) {
-          new MutationObserver(syncLoginCardCentering).observe(guideCard, {
+        [guideCard, adminForm].filter(Boolean).forEach(el => {
+          new MutationObserver(syncLoginCardCentering).observe(el, {
             attributes: true,
-            attributeFilter: ['class']
+            attributeFilter: ['class', 'style']
           });
-        }
+        });
       }
 
       syncLoginCardCentering();
