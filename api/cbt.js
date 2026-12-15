@@ -1029,7 +1029,10 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
 
 async function getSessionAndExamByToken(supabase, token) {
   if (!token || typeof token !== 'string') {
-    throw new Error('Token sesi tidak valid.');
+    return {
+      sessionReset: true,
+      message: 'Token sesi tidak valid. Silakan login kembali.'
+    };
   }
 
   let sessions = null;
@@ -1054,8 +1057,15 @@ async function getSessionAndExamByToken(supabase, token) {
     error = resLegacy.error;
   }
 
-  if (error || !sessions || sessions.length === 0) {
-    throw new Error('Sesi ujian tidak ditemukan atau telah direset oleh pengawas.');
+  if (error) {
+    throw new Error('Gagal memeriksa status sesi: ' + error.message);
+  }
+
+  if (!sessions || sessions.length === 0) {
+    return {
+      sessionReset: true,
+      message: 'Sesi ujian Anda telah direset oleh pengawas. Silakan login kembali untuk memulai sesi baru.'
+    };
   }
 
   const session = sessions[0];
@@ -1092,11 +1102,15 @@ async function getSessionAndExamByToken(supabase, token) {
         jumlahSoalTampil: 0
       };
 
-  return { session, examInfo, sessionKicked };
+  return { session, examInfo, sessionKicked, sessionReset: false };
 }
 
 async function getQuestionsForStudent(supabase, token) {
-  const { session, examInfo, sessionKicked } = await getSessionAndExamByToken(supabase, token);
+  const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionReset) {
+    return { success: false, sessionReset: true, message };
+  }
 
   if (sessionKicked) {
     return {
@@ -1188,7 +1202,11 @@ async function getQuestionsForStudent(supabase, token) {
 }
 
 async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
-  const { session, examInfo, sessionKicked } = await getSessionAndExamByToken(supabase, token);
+  const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionReset) {
+    return { success: false, sessionReset: true, message };
+  }
 
   if (sessionKicked) {
     return {
@@ -1223,7 +1241,19 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
   const sisaDetik = Math.floor((startMs + durationMs - Date.now()) / 1000);
 
   if (session.status === 'SELESAI' || sisaDetik <= 0) {
-    return { success: false, timeExpired: true };
+    const summary = await finalizeSessionSubmission(supabase, session, examInfo, cleanAnswers, true);
+    const isStoppedByProctor = session.status === 'SELESAI' &&
+      String(summary.statusPengumpulan || '').toLowerCase().includes('pengawas');
+
+    return {
+      success: false,
+      timeExpired: true,
+      forceFinished: isStoppedByProctor,
+      message: isStoppedByProctor
+        ? 'Ujian Anda telah dihentikan oleh pengawas. Jawaban terakhir Anda telah dikumpulkan.'
+        : 'Waktu ujian telah habis. Jawaban Anda telah dikumpulkan.',
+      resultSummary: summary
+    };
   }
 
   const cleanDoubtful = Array.isArray(doubtfulArr) ? doubtfulArr : [];
@@ -1242,12 +1272,17 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
     success: true,
     sisaDetik,
     durasiMenit: Number(session.durasi_menit) || examInfo.durasiMenit,
+    extraMinutes: Number(session.extra_minutes) || 0,
     lastPingAt: nowIso
   };
 }
 
 async function recordTabViolation(supabase, token, reasonOrPayload) {
-  const { session, examInfo, sessionKicked } = await getSessionAndExamByToken(supabase, token);
+  const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionReset) {
+    return { success: false, sessionReset: true, message };
+  }
 
   if (sessionKicked) {
     return {
@@ -1305,7 +1340,11 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
 }
 
 async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit) {
-  const { session, examInfo, sessionKicked } = await getSessionAndExamByToken(supabase, token);
+  const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionReset) {
+    return { success: false, sessionReset: true, message };
+  }
 
   if (sessionKicked) {
     return {
