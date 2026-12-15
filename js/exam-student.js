@@ -297,19 +297,23 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       throw new Error('Tidak ada respons dari server.');
     }
 
-    if (res.sessionKicked) {
-      clearPersistedSyncQueue(APP_STATE.idSesi);
+    if (res.sessionReset || res.sessionKicked) {
+      const terminatedId = APP_STATE.idSesi;
+      clearPersistedSyncQueue(terminatedId);
+      clearLocalExamStorage(terminatedId);
+      clearLocalExamBackup(terminatedId);
       forceLogoutKickedSession(res.message);
       return;
     }
 
-    // Penutupan ujian oleh pengawas (Fase 1 - Fitur #5) atau waktu habis dari server
-    if (res.examClosed || (res.timeExpired && res.resultSummary)) {
+    // Penutupan ujian, Paksa Selesai oleh pengawas, atau waktu habis dari server
+    if (res.examClosed || res.forceFinished || (res.timeExpired && res.resultSummary)) {
       if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
       if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
-      clearPersistedSyncQueue(APP_STATE.idSesi);
-      clearLocalExamStorage(APP_STATE.idSesi);
-      clearLocalExamBackup(APP_STATE.idSesi);
+      const finishedId = APP_STATE.idSesi;
+      clearPersistedSyncQueue(finishedId);
+      clearLocalExamStorage(finishedId);
+      clearLocalExamBackup(finishedId);
       APP_STATE.role = null;
       APP_STATE.token = null;
       updateExamSyncStatus('done');
@@ -329,9 +333,21 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       throw new Error(res.message || 'Sinkronisasi gagal.');
     }
 
-    // Sinkronisasi sisa waktu server (mendukung penambahan waktu ekstra pengawas di Fase 3)
+    // Sinkronisasi sisa waktu server & deteksi penambahan waktu ekstra pengawas
     if (typeof res.sisaDetik === 'number' && res.sisaDetik > 0) {
-      APP_STATE.serverDeadlineMs = Date.now() + res.sisaDetik * 1000;
+      const prevDeadlineMs = Number(APP_STATE.serverDeadlineMs) || 0;
+      const newDeadlineMs = Date.now() + res.sisaDetik * 1000;
+      const addedSec = prevDeadlineMs > 0 ? Math.round((newDeadlineMs - prevDeadlineMs) / 1000) : 0;
+
+      APP_STATE.serverDeadlineMs = newDeadlineMs;
+      if (typeof res.durasiMenit === 'number' && APP_STATE.examInfo) {
+        APP_STATE.examInfo.durasiMenit = res.durasiMenit;
+      }
+
+      if (addedSec >= 30) {
+        const addedMin = Math.max(1, Math.round(addedSec / 60));
+        showToast(`Pengawas menambahkan waktu ekstra (+${addedMin} menit) pada sesi ujian Anda.`, 'info');
+      }
     }
 
     SYNC_QUEUE_RUNTIME.syncedRev = Math.max(SYNC_QUEUE_RUNTIME.syncedRev, targetRev);
@@ -830,8 +846,11 @@ export function handleTabOrWindowViolation(reasonOrPayload) {
     keterangan: keteranganKejadian
   })
     .then(res => {
-      if (res && res.sessionKicked) {
-        clearPersistedSyncQueue(APP_STATE.idSesi);
+      if (res && (res.sessionReset || res.sessionKicked)) {
+        const terminatedId = APP_STATE.idSesi;
+        clearPersistedSyncQueue(terminatedId);
+        clearLocalExamStorage(terminatedId);
+        clearLocalExamBackup(terminatedId);
         forceLogoutKickedSession(res.message);
         return;
       }
@@ -936,8 +955,11 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
 
     if (!res.success) {
       APP_STATE.isSubmitting = false;
-      if (res.sessionKicked) {
-        clearPersistedSyncQueue(APP_STATE.idSesi);
+      if (res.sessionReset || res.sessionKicked) {
+        const terminatedId = APP_STATE.idSesi;
+        clearPersistedSyncQueue(terminatedId);
+        clearLocalExamStorage(terminatedId);
+        clearLocalExamBackup(terminatedId);
         forceLogoutKickedSession(res.message);
         return;
       }
