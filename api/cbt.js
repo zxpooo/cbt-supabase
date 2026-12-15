@@ -878,7 +878,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   const identityOrFilter = buildStudentIdentityOrFilter(student);
   let resQuery = supabase
     .from('hasil_ujian')
-    .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp, created_at')
+    .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp')
     .eq('id_ujian', examInfo.idUjian)
     .limit(5);
 
@@ -886,7 +886,10 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     resQuery = resQuery.or(identityOrFilter);
   }
 
-  const { data: examResults } = await resQuery;
+  const { data: examResults, error: examResultsErr } = await resQuery;
+  if (examResultsErr) {
+    return { success: false, message: 'Gagal memeriksa riwayat pengumpulan ujian: ' + examResultsErr.message };
+  }
   const matchedResult = (examResults || []).find(r => isSameStudentRecord(r, student));
 
   if (matchedResult) {
@@ -1341,7 +1344,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const identityOrFilter = buildStudentIdentityOrFilter(studentIdentity);
   let resQuery = supabase
     .from('hasil_ujian')
-    .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp, created_at')
+    .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp')
     .eq('id_ujian', examInfo.idUjian)
     .limit(5);
 
@@ -1349,7 +1352,10 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     resQuery = resQuery.or(identityOrFilter);
   }
 
-  const { data: examResults } = await resQuery;
+  const { data: examResults, error: examResultsErr } = await resQuery;
+  if (examResultsErr) {
+    throw new Error('Gagal memverifikasi status hasil ujian: ' + examResultsErr.message);
+  }
   const matchedExisting = (examResults || []).find(r => isSameStudentRecord(r, studentIdentity));
 
   if (matchedExisting) {
@@ -1436,7 +1442,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     })
     .eq('id_sesi', session.id_sesi);
 
-  const { data: insertedRows } = await supabase
+  const { data: insertedRows, error: insertResErr } = await supabase
     .from('hasil_ujian')
     .insert([{
       id_ujian: examInfo.idUjian,
@@ -1454,10 +1460,14 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
       status_pengumpulan: statusPengumpulan,
       detail_jawaban: detailJawaban
     }])
-    .select('timestamp, created_at');
+    .select('timestamp');
+
+  if (insertResErr) {
+    throw new Error('Gagal menyimpan rekap hasil ujian: ' + insertResErr.message);
+  }
 
   const savedTs = insertedRows && insertedRows[0]
-    ? (insertedRows[0].timestamp || insertedRows[0].created_at || nowIso)
+    ? (insertedRows[0].timestamp || nowIso)
     : nowIso;
 
   return {
@@ -1509,7 +1519,7 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
   }
 
   return {
-    timestamp: formatDateTimeId(resRow.timestamp || resRow.created_at),
+    timestamp: formatDateTimeId(resRow.timestamp),
     nilaiAkhir: Number(resRow.nilai_akhir) || 0,
     totalBenar: Number(resRow.total_benar) || 0,
     totalSalah: Number(resRow.total_salah) || 0,
@@ -1759,10 +1769,14 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       .order('waktu_mulai', { ascending: false }),
     supabase
       .from('hasil_ujian')
-      .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, timestamp, created_at')
+      .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, timestamp')
       .eq('id_ujian', activeExamId),
     getGlobalCbtGuideHtml(supabase)
   ]);
+
+  if (hasilRes.error) {
+    return { success: false, message: 'Gagal memuat rekap hasil ujian: ' + hasilRes.error.message };
+  }
 
   const soalRows = soalRes.data || [];
   const mhsRows = mhsRes.data || [];
@@ -1869,8 +1883,8 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   });
 
   const sortedResRows = resRows.slice().sort((a, b) => {
-    const tA = new Date(a.timestamp || a.created_at || 0).getTime();
-    const tB = new Date(b.timestamp || b.created_at || 0).getTime();
+    const tA = new Date(a.timestamp || 0).getTime();
+    const tB = new Date(b.timestamp || 0).getTime();
     return tB - tA;
   });
 
@@ -1881,8 +1895,8 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       idUjian: r.id_ujian || activeExamId,
       idSesi: r.id_sesi || '',
       kodeSesi: r.kode_sesi || (targetExam ? targetExam.kodeUjian : ''),
-      timestampIso: r.timestamp || r.created_at || '',
-      timestamp: formatDateTimeId(r.timestamp || r.created_at),
+      timestampIso: r.timestamp || '',
+      timestamp: formatDateTimeId(r.timestamp),
       mahasiswaId: r.mahasiswa_id || '',
       namaMahasiswa: r.nama_mahasiswa || '-',
       nim: r.nim || '',
