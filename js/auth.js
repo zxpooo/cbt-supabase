@@ -1,6 +1,6 @@
-import { APP_STATE, DEFAULT_CBT_GUIDE_HTML } from './state.js'; //
+import { APP_STATE, DEFAULT_CBT_GUIDE_HTML } from './state.js';
 import { showLoader, hideLoader, showToast, escapeHtml, runServer, switchView } from './api.js';
-import { restoreExamProgress, clearLocalExamStorage, updateExamSyncStatus, sanitizeGuideHtml } from './storage.js'; //[cite: 20]
+import { restoreExamProgress, clearLocalExamStorage, updateExamSyncStatus, sanitizeGuideHtml } from './storage.js';
 import { startStudentExamSession, renderStudentResultView } from './exam-student.js';
 import { loadAdminDashboard, switchAdminTab } from './admin-core.js';
 
@@ -215,44 +215,68 @@ export async function handleStudentLogin(e) {
 export async function handleAdminLogin(e) {
   e.preventDefault();
   hideLoginAlert();
+  const usernameEl = document.getElementById('input-admin-username');
+  const username = usernameEl ? usernameEl.value.trim() : '';
   const pass = document.getElementById('input-admin-pass').value;
 
-  showLoader('Memverifikasi kredensial Administrator...');
+  showLoader('Memverifikasi kredensial pengelola...');
   try {
-    const res = await runServer('verifyAdminLogin', pass);
+    const res = await runServer('verifyStaffLogin', username, pass);
     if (!res.success) {
       hideLoader();
       showLoginAlert(res.message, true);
       return;
     }
 
-    APP_STATE.role = 'admin';
+    const staffProfile = res.staffProfile || {
+      role: 'admin',
+      isSuperAdmin: true,
+      dosenId: null,
+      nidn: '',
+      nama: 'Super Administrator',
+      assignedExamIds: []
+    };
+
+    APP_STATE.role = staffProfile.role || 'admin';
+    APP_STATE.staffProfile = staffProfile;
     APP_STATE.token = res.token;
+    APP_STATE.selectedExamId = null;
+
     await loadAdminDashboard(true);
     hideLoader();
     switchView('view-admin');
     switchAdminTab('questions');
-    showToast('Selamat datang di Dashboard Administrator.', 'success');
+
+    const welcomeLabel = staffProfile.isSuperAdmin
+      ? 'Super Administrator'
+      : (staffProfile.nama || 'Dosen Pengampu');
+    showToast(`Selamat datang, ${welcomeLabel}.`, 'success');
   } catch (err) {
     hideLoader();
-    showLoginAlert('Gagal login admin: ' + err.message, true);
+    showLoginAlert('Gagal login pengelola: ' + err.message, true);
   }
 }
 
 export async function handleAdminLogout() {
+  const wasDosen = Boolean(APP_STATE.staffProfile && !APP_STATE.staffProfile.isSuperAdmin);
   try {
     if (APP_STATE.token) {
       await runServer('logoutSession', APP_STATE.token);
     }
   } catch (e) {}
   resetToLogin();
-  showToast('Anda telah keluar dari sesi Admin.', 'info');
+  showToast(
+    wasDosen ? 'Anda telah keluar dari sesi Dosen.' : 'Anda telah keluar dari sesi Administrator.',
+    'info'
+  );
 }
 
 export function resetToLogin() {
   APP_STATE.role = null;
+  APP_STATE.staffProfile = null;
   APP_STATE.token = null;
   APP_STATE.idSesi = null;
+  APP_STATE.selectedExamId = null;
   APP_STATE.student = null;
   APP_STATE.questions = [];
   APP_STATE.answers = {};
