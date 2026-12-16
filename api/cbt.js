@@ -627,6 +627,28 @@ function buildQuestionOptionOrder(row, sessionId, shouldShuffleOptions) {
   return [...shuffledFilled, ...emptyCodes];
 }
 
+function mergeItemTimeMaps(existingRaw, incomingRaw) {
+  const existing = parseJsonSafe(existingRaw, {});
+  const incoming = parseJsonSafe(incomingRaw, {});
+  const merged = {};
+
+  const applyMap = (src) => {
+    if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+    Object.keys(src).forEach(idSoal => {
+      const cleanKey = String(idSoal || '').trim();
+      if (!cleanKey) return;
+      const valSec = Math.min(86400, Math.max(0, Math.round(Number(src[idSoal]) || 0)));
+      const prevSec = Number(merged[cleanKey]) || 0;
+      merged[cleanKey] = Math.max(prevSec, valSec);
+    });
+  };
+
+  applyMap(existing);
+  applyMap(incoming);
+  return merged;
+}
+
+
 // =========================================================================
 // HANDLER UTAMA SERVERLESS VERCEL (/api/cbt)
 // =========================================================================
@@ -677,13 +699,13 @@ module.exports = async function handler(req, res) {
         result = await getQuestionsForStudent(supabase, args[0]);
         break;
       case 'syncStudentProgress':
-        result = await syncStudentProgress(supabase, args[0], args[1], args[2]);
+        result = await syncStudentProgress(supabase, args[0], args[1], args[2], args[3]);
         break;
       case 'recordTabViolation':
         result = await recordTabViolation(supabase, args[0], args[1]);
         break;
       case 'submitStudentExam':
-        result = await submitStudentExam(supabase, args[0], args[1], args[2]);
+        result = await submitStudentExam(supabase, args[0], args[1], args[2], args[3]);
         break;
 
       // --- AUTENTIKASI & DASHBOARD ADMIN / DOSEN (FASE 4) ---
@@ -1099,6 +1121,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     status: 'BERLANGSUNG',
     jawaban_sementara: {},
     ragu_ragu: [],
+    waktu_per_soal: {},
     pelanggaran_tab: 0,
     log_pelanggaran: []
   }]);
@@ -1286,14 +1309,16 @@ async function getQuestionsForStudent(supabase, token) {
     questions,
     savedProgress: {
       answers: parseJsonSafe(session.jawaban_sementara, {}),
-      doubtful: parseJsonSafe(session.ragu_ragu, [])
+      doubtful: parseJsonSafe(session.ragu_ragu, []),
+      waktuPerSoal: parseJsonSafe(session.waktu_per_soal, {})
     },
+
     sisaDetik,
     pelanggaranTab: Number(session.pelanggaran_tab) || 0
   };
 }
 
-async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
+async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, waktuPerSoalObj) {
   const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
 
   if (sessionReset) {
@@ -1309,6 +1334,7 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
   }
 
   const cleanAnswers = answersObj && typeof answersObj === 'object' ? answersObj : {};
+  const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, waktuPerSoalObj);
 
   if (examInfo.statusManual === 'DITUTUP') {
     const summary = await finalizeSessionSubmission(
@@ -1317,7 +1343,8 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
       examInfo,
       cleanAnswers,
       true,
-      'Otomatis (Ujian Ditutup Pengawas)'
+      'Otomatis (Ujian Ditutup Pengawas)',
+      mergedWaktuPerSoal
     );
     return {
       success: false,
@@ -1333,7 +1360,15 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
   const sisaDetik = Math.floor((startMs + durationMs - Date.now()) / 1000);
 
   if (session.status === 'SELESAI' || sisaDetik <= 0) {
-    const summary = await finalizeSessionSubmission(supabase, session, examInfo, cleanAnswers, true);
+    const summary = await finalizeSessionSubmission(
+      supabase,
+      session,
+      examInfo,
+      cleanAnswers,
+      true,
+      undefined,
+      mergedWaktuPerSoal
+    );
     const isStoppedByProctor = session.status === 'SELESAI' &&
       String(summary.statusPengumpulan || '').toLowerCase().includes('pengawas');
 
@@ -1356,6 +1391,7 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr) {
     .update({
       jawaban_sementara: cleanAnswers,
       ragu_ragu: cleanDoubtful,
+      waktu_per_soal: mergedWaktuPerSoal,
       last_ping_at: nowIso
     })
     .eq('id_sesi', session.id_sesi);
@@ -1431,7 +1467,7 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
   };
 }
 
-async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit) {
+async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit, waktuPerSoalObj) {
   const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
 
   if (sessionReset) {
@@ -1455,7 +1491,8 @@ async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit)
     examInfo,
     finalAnswersObj,
     Boolean(isAutoSubmit) || isClosedByProctor,
-    customStatus
+    customStatus,
+    waktuPerSoalObj
   );
 
   return {
@@ -1465,7 +1502,8 @@ async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit)
   };
 }
 
-async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswersObj, isAutoSubmit, customStatus) {
+
+async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswersObj, isAutoSubmit, customStatus, finalWaktuPerSoalObj) {
   const studentIdentity = {
     id: session.mahasiswa_id || '',
     nim: session.nim || '',
@@ -1502,6 +1540,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const savedAnswers = parseJsonSafe(session.jawaban_sementara, {});
   const mergedAnswers = Object.assign({}, savedAnswers, finalAnswersObj && typeof finalAnswersObj === 'object' ? finalAnswersObj : {});
   const sessionViolationsLog = parseJsonSafe(session.log_pelanggaran, []);
+  const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, finalWaktuPerSoalObj);
 
   const { data: soalRows } = await supabase
     .from('master_soal')
@@ -1535,7 +1574,8 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     detailJawaban[q.id_soal] = {
       jawaban: studentAnsNorm || '-',
       benar: isCorrect,
-      skor: isCorrect ? bobot : 0
+      skor: isCorrect ? bobot : 0,
+      durasiDetik: Number(mergedWaktuPerSoal[q.id_soal]) || 0
     };
 
     if (examInfo.tampilkanPembahasan === 'YA') {
@@ -1569,7 +1609,8 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
       status: 'SELESAI',
       waktu_selesai: nowIso,
       last_ping_at: nowIso,
-      jawaban_sementara: mergedAnswers
+      jawaban_sementara: mergedAnswers,
+      waktu_per_soal: mergedWaktuPerSoal
     })
     .eq('id_sesi', session.id_sesi);
 
@@ -1589,7 +1630,8 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
       pelanggaran_tab: pelanggaranTab,
       log_pelanggaran: Array.isArray(sessionViolationsLog) ? sessionViolationsLog : [],
       status_pengumpulan: statusPengumpulan,
-      detail_jawaban: detailJawaban
+      detail_jawaban: detailJawaban,
+      waktu_per_soal: mergedWaktuPerSoal
     }])
     .select('timestamp');
 
@@ -2129,7 +2171,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       .order('waktu_mulai', { ascending: false }),
     supabase
       .from('hasil_ujian')
-      .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, timestamp')
+      .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, waktu_per_soal, timestamp')
       .eq('id_ujian', activeExamId),
     getGlobalCbtGuideHtml(supabase)
   ]);
@@ -2273,6 +2315,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       logPelanggaran: Array.isArray(rawLogs) ? rawLogs : [],
       statusPengumpulan: r.status_pengumpulan || 'Selesai',
       detailJawaban: parseJsonSafe(r.detail_jawaban, {})
+      waktuPerSoal: parseJsonSafe(r.waktu_per_soal, {})
     };
   });
 
