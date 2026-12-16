@@ -2085,7 +2085,7 @@ async function saveCbtGuide(supabase, token, htmlInput) {
 // =========================================================================
 // HELPER FASE 3: SERIALISASI SESI LIVE PROCTORING
 // =========================================================================
-function buildProctoringSessionDto(sess, examMap, questionCountMap) {
+function buildProctoringSessionDto(sess, examMap, questionCountMap, questionMetaMap = {}) {
   const examObj = examMap[sess.id_ujian] || {};
   const startMs = new Date(sess.waktu_mulai).getTime();
   const baseDurMin = Number(examObj.durasiMenit) || 60;
@@ -2094,9 +2094,38 @@ function buildProctoringSessionDto(sess, examMap, questionCountMap) {
   const remainingSeconds = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
 
   const ansObj = parseJsonSafe(sess.jawaban_sementara, {});
-  const answeredCount = ansObj && typeof ansObj === 'object'
-    ? Object.values(ansObj).filter(v => v !== null && v !== undefined && String(v).trim() !== '').length
-    : 0;
+  const cleanAnsObj = ansObj && typeof ansObj === 'object' && !Array.isArray(ansObj) ? ansObj : {};
+  const answeredCount = Object.values(cleanAnsObj).filter(
+    v => v !== null && v !== undefined && String(v).trim() !== ''
+  ).length;
+
+  const rawWaktu = parseJsonSafe(sess.waktu_per_soal, {});
+  const waktuPerSoal = {};
+  if (rawWaktu && typeof rawWaktu === 'object' && !Array.isArray(rawWaktu)) {
+    Object.entries(rawWaktu).forEach(([idSoal, secVal]) => {
+      const cleanKey = String(idSoal || '').trim();
+      if (!cleanKey) return;
+      waktuPerSoal[cleanKey] = Math.min(86400, Math.max(0, Math.round(Number(secVal) || 0)));
+    });
+  }
+
+  // Susun rincian waktu per butir soal (gabungan ID dari waktu_per_soal & jawaban_sementara)
+  const allItemIds = Array.from(new Set([...Object.keys(waktuPerSoal), ...Object.keys(cleanAnsObj)]));
+  const itemTimings = allItemIds
+    .map((idSoal, idx) => {
+      const meta = questionMetaMap[idSoal] || {};
+      const ansVal = cleanAnsObj[idSoal];
+      const isAnswered = ansVal !== null && ansVal !== undefined && String(ansVal).trim() !== '';
+      return {
+        idSoal,
+        nomorSoal: Number(meta.nomorSoal) || idx + 1,
+        jenisSoal: meta.jenisSoal || 'Pilihan Ganda',
+        detik: Number(waktuPerSoal[idSoal]) || 0,
+        dijawab: isAnswered,
+        jawaban: isAnswered ? String(ansVal) : ''
+      };
+    })
+    .sort((a, b) => a.nomorSoal - b.nomorSoal);
 
   const bankCount = Number(questionCountMap[sess.id_ujian] || 0);
   const poolLimit = Number(examObj.jumlahSoalTampil || 0);
@@ -2127,7 +2156,9 @@ function buildProctoringSessionDto(sess, examMap, questionCountMap) {
     extraMinutes: Math.max(0, explicitExtra),
     extraTimeReason: sess.extra_time_reason || '',
     violationCount: Number(sess.pelanggaran_tab) || 0,
-    violationLogs: Array.isArray(rawLogs) ? rawLogs : []
+    violationLogs: Array.isArray(rawLogs) ? rawLogs : [],
+    waktuPerSoal,
+    itemTimings
   };
 }
 
@@ -2159,7 +2190,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       .order('nomor_soal', { ascending: true }),
     supabase
       .from('master_soal')
-      .select('id_ujian'),
+      .select('id_soal, id_ujian, nomor_soal, jenis_soal'),
     supabase
       .from('master_mahasiswa')
       .select('id, nama_mahasiswa, kelas, nim')
@@ -2191,10 +2222,18 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   const resRows = hasilRes.data || [];
 
   const questionCountMap = {};
+  const questionMetaMap = {};
   (allSoalMetaRes.data || []).forEach(row => {
     const k = row.id_ujian || 'UJIAN-01';
     questionCountMap[k] = (questionCountMap[k] || 0) + 1;
+    if (row.id_soal) {
+      questionMetaMap[row.id_soal] = {
+        nomorSoal: Number(row.nomor_soal) || 0,
+        jenisSoal: row.jenis_soal || 'Pilihan Ganda'
+      };
+    }
   });
+
 
   const questions = soalRows.map(q => ({
     idSoal: q.id_soal,
@@ -2314,13 +2353,13 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       pelanggaranTab: Number(r.pelanggaran_tab) || 0,
       logPelanggaran: Array.isArray(rawLogs) ? rawLogs : [],
       statusPengumpulan: r.status_pengumpulan || 'Selesai',
-      detailJawaban: parseJsonSafe(r.detail_jawaban, {})
+      detailJawaban: parseJsonSafe(r.detail_jawaban, {}),
       waktuPerSoal: parseJsonSafe(r.waktu_per_soal, {})
     };
   });
 
   const proctoringSessions = runningSessions.map(sess =>
-    buildProctoringSessionDto(sess, examMap, questionCountMap)
+    buildProctoringSessionDto(sess, examMap, questionCountMap, questionMetaMap)
   );
 
   const analysis = computeItemAnalysis(questions, sortedResRows);
@@ -2363,7 +2402,7 @@ async function getLiveProctoringSessions(supabase, token) {
       .select('id_ujian, kode_ujian, nama_mapel, durasi_menit, jumlah_soal_tampil'),
     supabase
       .from('master_soal')
-      .select('id_ujian'),
+      .select('id_soal, id_ujian, nomor_soal, jenis_soal'),
     supabase
       .from('log_sesi_ujian')
       .select('*')
@@ -2390,10 +2429,17 @@ async function getLiveProctoringSessions(supabase, token) {
     };
   });
 
-  const questionCountMap = {};
+    const questionCountMap = {};
+  const questionMetaMap = {};
   (soalMetaRes.data || []).forEach(row => {
     const k = row.id_ujian || 'UJIAN-01';
     questionCountMap[k] = (questionCountMap[k] || 0) + 1;
+    if (row.id_soal) {
+      questionMetaMap[row.id_soal] = {
+        nomorSoal: Number(row.nomor_soal) || 0,
+        jenisSoal: row.jenis_soal || 'Pilihan Ganda'
+      };
+    }
   });
 
   const scopedSessions = staffCtx.isSuperAdmin
@@ -2401,8 +2447,9 @@ async function getLiveProctoringSessions(supabase, token) {
     : (sessionsRes.data || []).filter(s => staffCtx.assignedExamIds.includes(String(s.id_ujian || '')));
 
   const sessions = scopedSessions.map(sess =>
-    buildProctoringSessionDto(sess, examMap, questionCountMap)
+    buildProctoringSessionDto(sess, examMap, questionCountMap, questionMetaMap)
   );
+
 
   return {
     success: true,
