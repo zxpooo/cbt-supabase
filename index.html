@@ -395,7 +395,7 @@
         </button>
         <button type="button" id="tab-role-admin" onclick="switchLoginRole('admin')"
           class="min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg> Administrator
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg> Admin / Dosen
         </button>
       </div>
 
@@ -476,21 +476,38 @@
           </div>
         </form>
 
-        <!-- Form Login Admin -->
+        <!-- Form Login Admin & Dosen -->
         <form id="form-login-admin" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
           <div>
+            <label for="input-admin-username" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+              NIDN / Username Dosen <span class="font-normal normal-case text-[#615d59]">(Opsional)</span>
+            </label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg>
+              </span>
+              <input type="text" id="input-admin-username" autocomplete="username"
+                placeholder="NIDN Dosen (kosongkan jika Super Admin)"
+                class="notion-input w-full pl-9 pr-3 py-2" />
+            </div>
+            <p class="text-[12px] text-[#615d59] mt-1">
+              Kosongkan kolom ini jika login sebagai <strong>Super Admin</strong>.
+            </p>
+          </div>
+
+          <div>
             <label for="input-admin-pass" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Password Administrator
+              Password Pengelola
             </label>
             <div class="relative">
               <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg>
               </span>
               <input type="password" id="input-admin-pass" required autocomplete="current-password"
-                placeholder="Masukkan password admin"
+                placeholder="Masukkan password Super Admin atau Dosen"
                 class="notion-input w-full pl-9 pr-11 py-2" />
               <button type="button" onclick="togglePasswordVisibility('input-admin-pass', this)"
-                aria-label="Tampilkan atau sembunyikan password admin"
+                aria-label="Tampilkan atau sembunyikan password pengelola"
                 class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
               </button>
@@ -500,7 +517,7 @@
           <div class="pt-1">
             <button type="submit"
               class="notion-btn-primary w-full flex items-center justify-center gap-2">
-              <span>Masuk Dashboard Admin</span>
+              <span>Masuk Dashboard Pengelola</span>
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></svg>
             </button>
           </div>
@@ -920,7 +937,10 @@
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></svg>
           </div>
           <div>
-            <h1 class="notion-title text-[#000000]">Dashboard Administrator CBT</h1>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 id="admin-header-title" class="notion-title text-[#000000]">Dashboard Pengelola CBT</h1>
+              <span id="admin-role-badge" class="notion-pill px-2.5 py-0.5 bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 text-[11px] font-semibold">Super Admin</span>
+            </div>
             <p id="admin-header-subtitle" class="text-[13px] text-[#615d59]">Manajemen Multi-Mata Kuliah, Bank Soal, &amp; Analisis Butir</p>
           </div>
         </div>
@@ -953,7 +973,7 @@
             </span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div id="admin-exam-crud-actions" class="flex items-center gap-2">
             <button type="button" onclick="openNewExamModal()"
               class="notion-btn-primary py-2 px-4 text-[14px] flex items-center gap-1.5">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /> <path d="M12 5v14" /></svg> Tambah Mata Kuliah
@@ -990,6 +1010,10 @@
           <button type="button" id="admin-tab-btn-students" onclick="switchAdminTab('students')"
             class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg> Akun Mahasiswa
+          </button>
+          <button type="button" id="admin-tab-btn-dosen" onclick="switchAdminTab('dosen')"
+            class="hidden admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z" /><path d="M20 21a8 8 0 0 0-16 0" /><path d="m16 11 2 2 4-4" /></svg> Akun Dosen
           </button>
           <button type="button" id="admin-tab-btn-settings" onclick="switchAdminTab('settings')"
             class="admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors">
@@ -1606,6 +1630,78 @@
       </div>
 
       <!-- ================================================================= -->
+      <!-- TAB E2: MANAJEMEN AKUN DOSEN & PENUGASAN MATA KULIAH (SUPER ADMIN)-->
+      <!-- ================================================================= -->
+      <div id="admin-panel-dosen" class="hidden space-y-6">
+        <!-- Ringkasan Status Akun Dosen -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#0075de]"></span> Total Akun Dosen
+            </span>
+            <div id="kpi-dosen-total" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
+          </div>
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Dosen Aktif
+            </span>
+            <div id="kpi-dosen-active" class="text-2xl font-bold text-[#1aae39] mt-1.5 tracking-tight">0</div>
+          </div>
+          <div class="notion-card p-5">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#2a9d99]"></span> Total Mata Kuliah Tersedia
+            </span>
+            <div id="kpi-dosen-assigned-exams" class="text-2xl font-bold text-[#31302e] mt-1.5 tracking-tight">0</div>
+          </div>
+        </div>
+
+        <!-- Bilah Pencarian, Filter Status, & Aksi Akun Dosen -->
+        <div class="notion-card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5 flex-1">
+            <div class="relative min-w-[220px] flex-1 sm:flex-initial">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#a39e98] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none shrink-0" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>
+              <input type="text" id="filter-dosen-search" oninput="renderAdminDosenTable()"
+                placeholder="Cari nama atau NIDN dosen..."
+                class="notion-input w-full pl-9 pr-3 py-2" />
+            </div>
+
+            <select id="filter-dosen-status" onchange="renderAdminDosenTable()"
+              class="notion-input px-3 py-2">
+              <option value="">Semua Status</option>
+              <option value="AKTIF">AKTIF</option>
+              <option value="NONAKTIF">NONAKTIF</option>
+            </select>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="openDosenAccountModal('add')"
+              class="notion-btn-primary py-2 px-4 text-[14px] inline-flex items-center gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              <span>Tambah Dosen</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabel Daftar Akun Dosen -->
+        <div class="notion-card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-[14px]">
+              <thead>
+                <tr class="bg-[#f6f5f4] border-b border-[#e6e6e6] notion-eyebrow uppercase text-[#615d59]">
+                  <th class="py-3 px-4">NIDN / Username</th>
+                  <th class="py-3 px-4">Nama Lengkap Dosen</th>
+                  <th class="py-3 px-4">Mata Kuliah Diampu</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="admin-dosen-tbody" class="divide-y divide-[#e6e6e6] bg-white"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
       <!-- TAB F: PENGATURAN UJIAN & PASSWORD ADMINISTRATOR                  -->
       <!-- ================================================================= -->
       <div id="admin-panel-settings" class="hidden max-w-3xl mx-auto space-y-6">
@@ -1732,9 +1828,9 @@
             </div>
           </form>
 
-          <!-- Ubah Password Admin -->
-          <div class="border-t border-[#e6e6e6] pt-5 space-y-3">
-            <h3 class="notion-eyebrow uppercase text-[#31302e]">Ganti Password Administrator</h3>
+          <!-- Ubah Password Super Admin -->
+          <div id="admin-superadmin-password-section" class="border-t border-[#e6e6e6] pt-5 space-y-3">
+            <h3 class="notion-eyebrow uppercase text-[#31302e]">Ganti Password Super Administrator</h3>
             <form onsubmit="handleChangeAdminPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input type="password" id="cfg-old-admin-pass" required placeholder="Password Lama"
                 class="notion-input px-3 py-2" />
@@ -2144,6 +2240,94 @@
           </button>
           <button type="submit" id="btn-submit-student-modal" class="notion-btn-primary">
             Simpan Akun
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL TAMBAH / EDIT AKUN DOSEN & PENUGASAN MATA KULIAH (SUPER ADMIN)  -->
+  <!-- ===================================================================== -->
+  <div id="modal-dosen-account" onclick="if(event.target === this) closeDosenAccountModal()"
+    class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="notion-modal max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-center justify-between shrink-0">
+        <h3 id="dosen-modal-title" class="notion-title text-[#000000] flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+          <span>Tambah Akun Dosen</span>
+        </h3>
+        <button type="button" onclick="closeDosenAccountModal()" aria-label="Tutup modal akun dosen"
+          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+
+      <form id="form-dosen-account-modal" onsubmit="handleSaveDosenAccount(event)" class="p-6 overflow-y-auto custom-scroll space-y-4 bg-white">
+        <input type="hidden" id="dosen-edit-id" value="" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="dosen-nidn" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+              NIDN / Username *
+            </label>
+            <input type="text" id="dosen-nidn" required placeholder="Contoh: 0612038801"
+              class="notion-input w-full px-3 py-2 font-mono" />
+          </div>
+
+          <div>
+            <label for="dosen-status" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+              Status Akun *
+            </label>
+            <select id="dosen-status" class="notion-input w-full px-3 py-2">
+              <option value="AKTIF">AKTIF</option>
+              <option value="NONAKTIF">NONAKTIF</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="dosen-nama" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+            Nama Lengkap &amp; Gelar Dosen *
+          </label>
+          <input type="text" id="dosen-nama" required placeholder="Contoh: Dr. Budi Santoso, M.Kes."
+            class="notion-input w-full px-3 py-2" />
+        </div>
+
+        <div>
+          <label for="dosen-password" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+            Password Login <span id="dosen-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span>
+          </label>
+          <div class="relative">
+            <input type="password" id="dosen-password" placeholder="Masukkan password login dosen"
+              class="notion-input w-full pl-3 pr-11 py-2" />
+            <button type="button" onclick="togglePasswordVisibility('dosen-password', this)"
+              aria-label="Tampilkan atau sembunyikan password dosen"
+              class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="block notion-eyebrow uppercase text-[#31302e]">
+              Mata Kuliah Diampu (Hak Akses Ujian)
+            </label>
+            <span class="text-[12px] text-[#615d59]">Pilih 1 atau lebih</span>
+          </div>
+          <div id="dosen-assigned-exams-list"
+            class="max-h-44 overflow-y-auto custom-scroll border border-[#e6e6e6] rounded-[8px] p-3 bg-[#f6f5f4] space-y-2 text-[13px]">
+            <!-- Daftar checkbox mata kuliah diisi dinamis oleh JS -->
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-[#e6e6e6]">
+          <button type="button" onclick="closeDosenAccountModal()" class="notion-btn-secondary">
+            Batal
+          </button>
+          <button type="submit" id="btn-submit-dosen-modal" class="notion-btn-primary">
+            Simpan Akun Dosen
           </button>
         </div>
       </form>
