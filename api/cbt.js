@@ -146,27 +146,104 @@ function getSigningSecret() {
   return process.env.SUPABASE_SERVICE_ROLE_KEY || 'cbt-fallback-secret-key';
 }
 
-function createAdminToken() {
-  const payload = {
-    role: 'admin',
+function createStaffToken(payloadObj) {
+  const payload = Object.assign({}, payloadObj, {
     exp: Date.now() + 12 * 60 * 60 * 1000 // Berlaku 12 jam
-  };
+  });
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
-function verifyAdminToken(token) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
+function decodeAndVerifyStaffToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const [encoded, sig] = token.split('.');
   const expectedSig = crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
-  if (sig !== expectedSig) return false;
+  if (sig !== expectedSig) return null;
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-    return payload.role === 'admin' && typeof payload.exp === 'number' && Date.now() < payload.exp;
+    if (!payload || typeof payload.exp !== 'number' || Date.now() >= payload.exp) return null;
+    if (payload.role === 'admin' || payload.role === 'superadmin') {
+      return { role: 'superadmin', dosenId: null, nidn: 'ADMIN', nama: 'Super Administrator' };
+    }
+    if (payload.role === 'dosen' && payload.dosenId) {
+      return {
+        role: 'dosen',
+        dosenId: String(payload.dosenId),
+        nidn: String(payload.nidn || ''),
+        nama: String(payload.nama || 'Dosen Pengampu')
+      };
+    }
+    return null;
   } catch (e) {
-    return false;
+    return null;
   }
+}
+
+async function requireStaffContext(supabase, token) {
+  const decoded = decodeAndVerifyStaffToken(token);
+  if (!decoded) {
+    throw new Error('Sesi pengelola telah berakhir atau tidak valid. Silakan login ulang.');
+  }
+
+  if (decoded.role === 'superadmin') {
+    return {
+      role: 'superadmin',
+      isSuperAdmin: true,
+      dosenId: null,
+      nidn: 'ADMIN',
+      nama: 'Super Administrator',
+      assignedExamIds: null // null = akses semua mata kuliah
+    };
+  }
+
+  // Validasi status aktif & daftar mata kuliah terbaru dosen dari database
+  const { data: rows, error } = await supabase
+    .from('master_dosen')
+    .select('id, nidn, nama_dosen, assigned_exam_ids, is_active')
+    .eq('id', decoded.dosenId)
+    .limit(1);
+
+  if (error || !rows || rows.length === 0) {
+    throw new Error('Akun dosen tidak ditemukan. Hubungi Super Administrator.');
+  }
+
+  const dosen = rows[0];
+  if (dosen.is_active === false) {
+    throw new Error('Akun dosen Anda sedang dinonaktifkan oleh Administrator.');
+  }
+
+  const rawAssigned = parseJsonSafe(dosen.assigned_exam_ids, []);
+  const assignedExamIds = Array.isArray(rawAssigned)
+    ? rawAssigned.map(id => String(id).trim()).filter(Boolean)
+    : [];
+
+  return {
+    role: 'dosen',
+    isSuperAdmin: false,
+    dosenId: String(dosen.id),
+    nidn: String(dosen.nidn || ''),
+    nama: String(dosen.nama_dosen || decoded.nama),
+    assignedExamIds
+  };
+}
+
+function requireSuperAdmin(staffCtx) {
+  if (!staffCtx || !staffCtx.isSuperAdmin) {
+    throw new Error('Akses ditolak: Fitur ini hanya tersedia untuk Super Administrator.');
+  }
+}
+
+function assertExamAccess(staffCtx, idUjian) {
+  if (!staffCtx) {
+    throw new Error('Konteks otorisasi tidak valid.');
+  }
+  if (staffCtx.isSuperAdmin) return true;
+  const targetId = String(idUjian || '').trim();
+  if (!targetId || !staffCtx.assignedExamIds.includes(targetId)) {
+    throw new Error('Akses ditolak: Anda tidak memiliki hak akses untuk mengelola mata kuliah ini.');
+  }
+  return true;
 }
 
 function createSessionToken(idSesi) {
@@ -609,18 +686,33 @@ module.exports = async function handler(req, res) {
         result = await submitStudentExam(supabase, args[0], args[1], args[2]);
         break;
 
-      // --- AUTENTIKASI & DASHBOARD ADMIN ---
+      // --- AUTENTIKASI & DASHBOARD ADMIN / DOSEN (FASE 4) ---
       case 'verifyAdminLogin':
-        result = await verifyAdminLogin(supabase, args[0]);
+      case 'verifyStaffLogin':
+        result = args.length >= 2
+          ? await verifyStaffLogin(supabase, args[0], args[1])
+          : await verifyStaffLogin(supabase, 'ADMIN', args[0]);
         break;
       case 'logoutSession':
         result = { success: true };
         break;
       case 'changeAdminPassword':
-        result = await changeAdminPassword(supabase, args[0], args[1], args[2]);
+      case 'changeStaffPassword':
+        result = await changeStaffPassword(supabase, args[0], args[1], args[2]);
         break;
       case 'getAdminDashboardData':
         result = await getAdminDashboardData(supabase, args[0], args[1]);
+        break;
+
+      // --- FASE 4: MANAJEMEN AKUN DOSEN (KHUSUS SUPER ADMIN) ---
+      case 'getDosenList':
+        result = await getDosenList(supabase, args[0]);
+        break;
+      case 'saveDosenAccount':
+        result = await saveDosenAccount(supabase, args[0], args[1]);
+        break;
+      case 'deleteDosenAccount':
+        result = await deleteDosenAccount(supabase, args[0], args[1]);
         break;
 
       // --- FASE 3: LIVE PROCTORING & KONTROL WAKTU EKSTRA ---
@@ -1570,14 +1662,8 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
 }
 
 // =========================================================================
-// 3. AUTENTIKASI ADMIN & DATA DASHBOARD TEROPTIMASI
+// 3. AUTENTIKASI MULTI-ROLE (SUPER ADMIN & DOSEN) SERTA ISOLASI DATA
 // =========================================================================
-function requireAdmin(token) {
-  if (!verifyAdminToken(token)) {
-    throw new Error('Sesi Administrator telah berakhir atau tidak valid. Silakan login ulang.');
-  }
-}
-
 async function getStoredAdminPassword(supabase) {
   const { data } = await supabase
     .from('konfigurasi_ujian')
@@ -1597,81 +1683,313 @@ async function getStoredAdminPassword(supabase) {
   return process.env.ADMIN_PASSWORD || 'admin123';
 }
 
-async function verifyAdminLogin(supabase, passwordInput) {
+async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
+  const idClean = String(identifierInput || '').trim();
   const passClean = String(passwordInput || '');
+
   if (!passClean) {
-    return { success: false, message: 'Password administrator wajib diisi.' };
+    return { success: false, message: 'Password wajib diisi.' };
   }
 
-  const adminRateKey = 'admin:account';
-  const rateCheck = await checkLoginRateLimit(supabase, adminRateKey);
+  const normalizedId = idClean.toLowerCase();
+  const isSuperAdminAttempt = !idClean || normalizedId === 'admin' || normalizedId === 'superadmin';
+
+  // 1. Jalur Login Super Administrator
+  if (isSuperAdminAttempt) {
+    const adminRateKey = 'admin:account';
+    const rateCheck = await checkLoginRateLimit(supabase, adminRateKey);
+    if (!rateCheck.allowed) {
+      return { success: false, message: rateCheck.message };
+    }
+
+    const storedPass = await getStoredAdminPassword(supabase);
+    if (passClean !== storedPass) {
+      const failInfo = await recordFailedLoginAttempt(supabase, adminRateKey);
+      const suffix = failInfo.locked
+        ? ' Akses login admin dikunci selama 5 menit karena 5 kali percobaan gagal.'
+        : ` (Sisa percobaan: ${failInfo.remaining} kali)`;
+      return {
+        success: false,
+        message: `Password Super Administrator tidak sesuai.${suffix}`
+      };
+    }
+
+    await clearLoginRateLimit(supabase, adminRateKey);
+
+    const profile = {
+      role: 'superadmin',
+      isSuperAdmin: true,
+      dosenId: null,
+      nidn: 'ADMIN',
+      nama: 'Super Administrator',
+      assignedExamIds: null
+    };
+
+    return {
+      success: true,
+      token: createStaffToken(profile),
+      staffProfile: profile
+    };
+  }
+
+  // 2. Jalur Login Akun Dosen (berdasarkan NIDN / Username)
+  const dosenRateKey = `dosen:${normalizedId}`;
+  const rateCheck = await checkLoginRateLimit(supabase, dosenRateKey);
   if (!rateCheck.allowed) {
     return { success: false, message: rateCheck.message };
   }
 
-  const storedPass = await getStoredAdminPassword(supabase);
-  if (passClean !== storedPass) {
-    const failInfo = await recordFailedLoginAttempt(supabase, adminRateKey);
+  const escapedId = escapeIlike(idClean);
+  const { data: dosenRows, error: dosenErr } = await supabase
+    .from('master_dosen')
+    .select('id, nidn, nama_dosen, email, password, assigned_exam_ids, is_active')
+    .or(`nidn.ilike.${escapedId},email.ilike.${escapedId}`)
+    .limit(5);
+
+  if (dosenErr) {
+    return { success: false, message: 'Gagal memeriksa akun dosen: ' + dosenErr.message };
+  }
+
+  const dosenRow = (dosenRows || []).find(r => {
+    const rNidn = String(r.nidn || '').trim().toLowerCase();
+    const rEmail = String(r.email || '').trim().toLowerCase();
+    return (rNidn && rNidn === normalizedId) || (rEmail && rEmail === normalizedId);
+  });
+
+  if (!dosenRow || !verifyPassword(passClean, dosenRow.password)) {
+    const failInfo = await recordFailedLoginAttempt(supabase, dosenRateKey);
     const suffix = failInfo.locked
-      ? ' Akses login admin dikunci selama 5 menit karena 5 kali percobaan gagal.'
+      ? ' Akun dikunci selama 5 menit karena 5 kali percobaan gagal.'
       : ` (Sisa percobaan: ${failInfo.remaining} kali)`;
     return {
       success: false,
-      message: `Password administrator tidak sesuai.${suffix}`
+      message: `NIDN/Username atau password dosen tidak sesuai.${suffix}`
     };
   }
 
-  await clearLoginRateLimit(supabase, adminRateKey);
+  if (dosenRow.is_active === false) {
+    return {
+      success: false,
+      message: 'Akun dosen Anda sedang dinonaktifkan. Hubungi Super Administrator.'
+    };
+  }
+
+  await clearLoginRateLimit(supabase, dosenRateKey);
+
+  // Migrasi otomatis password teks biasa ke scrypt jika ada
+  if (!String(dosenRow.password || '').startsWith('scrypt$')) {
+    await supabase
+      .from('master_dosen')
+      .update({ password: hashPassword(passClean) })
+      .eq('id', dosenRow.id);
+  }
+
+  const rawAssigned = parseJsonSafe(dosenRow.assigned_exam_ids, []);
+  const assignedExamIds = Array.isArray(rawAssigned)
+    ? rawAssigned.map(id => String(id).trim()).filter(Boolean)
+    : [];
+
+  const profile = {
+    role: 'dosen',
+    isSuperAdmin: false,
+    dosenId: String(dosenRow.id),
+    nidn: String(dosenRow.nidn || ''),
+    nama: String(dosenRow.nama_dosen || 'Dosen Pengampu'),
+    assignedExamIds
+  };
 
   return {
     success: true,
-    token: createAdminToken()
+    token: createStaffToken(profile),
+    staffProfile: profile
   };
 }
 
-async function changeAdminPassword(supabase, token, oldPass, newPass) {
-  requireAdmin(token);
-  const storedPass = await getStoredAdminPassword(supabase);
+async function changeStaffPassword(supabase, token, oldPass, newPass) {
+  const staffCtx = await requireStaffContext(supabase, token);
 
-  if (String(oldPass || '') !== storedPass) {
-    return { success: false, message: 'Password lama tidak cocok.' };
-  }
   if (!newPass || String(newPass).length < 6) {
     return { success: false, message: 'Password baru minimal 6 karakter.' };
   }
 
-  const { data: existing } = await supabase
-    .from('konfigurasi_ujian')
-    .select('kunci_pengaturan')
-    .limit(1);
+  // Ganti password Dosen
+  if (!staffCtx.isSuperAdmin && staffCtx.dosenId) {
+    const { data: rows } = await supabase
+      .from('master_dosen')
+      .select('id, password')
+      .eq('id', staffCtx.dosenId)
+      .limit(1);
 
-  if (existing && existing.length > 0) {
+    if (!rows || rows.length === 0 || !verifyPassword(oldPass, rows[0].password)) {
+      return { success: false, message: 'Password lama dosen tidak cocok.' };
+    }
+
     const { error } = await supabase
-      .from('konfigurasi_ujian')
-      .upsert([{
-        kunci_pengaturan: 'ADMIN_PASSWORD_PLAIN',
-        nilai_pengaturan: String(newPass),
-        keterangan: 'Password Administrator CBT',
+      .from('master_dosen')
+      .update({
+        password: hashPassword(String(newPass)),
         updated_at: new Date().toISOString()
-      }], { onConflict: 'kunci_pengaturan' });
+      })
+      .eq('id', staffCtx.dosenId);
 
     if (error) return { success: false, message: error.message };
-  } else {
-    const { error } = await supabase
-      .from('konfigurasi_ujian')
-      .insert([{
-        kunci_pengaturan: 'ADMIN_PASSWORD_PLAIN',
-        nilai_pengaturan: String(newPass),
-        keterangan: 'Password Administrator CBT'
-      }]);
-    if (error) return { success: false, message: error.message };
+    return { success: true, message: 'Password akun dosen berhasil diperbarui.' };
   }
 
-  return { success: true, message: 'Password Administrator berhasil diperbarui.' };
+  // Ganti password Super Admin
+  const storedPass = await getStoredAdminPassword(supabase);
+  if (String(oldPass || '') !== storedPass) {
+    return { success: false, message: 'Password lama Super Administrator tidak cocok.' };
+  }
+
+  const { error } = await supabase
+    .from('konfigurasi_ujian')
+    .upsert([{
+      kunci_pengaturan: 'ADMIN_PASSWORD_PLAIN',
+      nilai_pengaturan: String(newPass),
+      keterangan: 'Password Administrator CBT',
+      updated_at: new Date().toISOString()
+    }], { onConflict: 'kunci_pengaturan' });
+
+  if (error) return { success: false, message: error.message };
+  return { success: true, message: 'Password Super Administrator berhasil diperbarui.' };
+}
+
+// =========================================================================
+// 3C. FASE 4: CRUD AKUN DOSEN & PENUGASAN MATA KULIAH (SUPER ADMIN ONLY)
+// =========================================================================
+async function getDosenList(supabase, token) {
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
+
+  const { data, error } = await supabase
+    .from('master_dosen')
+    .select('id, nidn, nama_dosen, email, assigned_exam_ids, is_active, created_at')
+    .order('nama_dosen', { ascending: true });
+
+  if (error) {
+    return { success: false, message: 'Gagal memuat daftar dosen: ' + error.message, dosenList: [] };
+  }
+
+  const dosenList = (data || []).map(row => {
+    const rawAssigned = parseJsonSafe(row.assigned_exam_ids, []);
+    return {
+      id: String(row.id),
+      nidn: row.nidn || '',
+      namaDosen: row.nama_dosen || '',
+      email: row.email || '',
+      assignedExamIds: Array.isArray(rawAssigned) ? rawAssigned.map(String) : [],
+      isActive: row.is_active !== false
+    };
+  });
+
+  return { success: true, dosenList };
+}
+
+async function saveDosenAccount(supabase, token, payload) {
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
+
+  const p = payload || {};
+  const targetId = String(p.id || '').trim();
+  const nidn = String(p.nidn || '').trim();
+  const namaDosen = String(p.namaDosen || '').trim();
+  const email = String(p.email || '').trim();
+  const password = String(p.password || '').trim();
+  const isActive = p.isActive !== false;
+  const assignedExamIds = Array.isArray(p.assignedExamIds)
+    ? Array.from(new Set(p.assignedExamIds.map(id => String(id).trim()).filter(Boolean)))
+    : [];
+
+  if (!nidn || !namaDosen) {
+    return { success: false, message: 'NIDN/Username dan Nama Dosen wajib diisi.' };
+  }
+
+  if (['admin', 'superadmin'].includes(nidn.toLowerCase())) {
+    return { success: false, message: 'Username "admin" atau "superadmin" dicadangkan untuk sistem.' };
+  }
+
+  // Cek duplikasi NIDN
+  let dupQuery = supabase
+    .from('master_dosen')
+    .select('id, nama_dosen')
+    .ilike('nidn', escapeIlike(nidn))
+    .limit(1);
+
+  if (targetId) {
+    dupQuery = dupQuery.neq('id', targetId);
+  }
+
+  const { data: dupRows } = await dupQuery;
+  if (dupRows && dupRows.length > 0) {
+    return { success: false, message: `NIDN/Username "${nidn}" sudah digunakan oleh ${dupRows[0].nama_dosen}.` };
+  }
+
+  const nowIso = new Date().toISOString();
+
+  if (targetId) {
+    const updateObj = {
+      nidn,
+      nama_dosen: namaDosen,
+      email: email || null,
+      assigned_exam_ids: assignedExamIds,
+      is_active: isActive,
+      updated_at: nowIso
+    };
+    if (password) {
+      if (password.length < 6) {
+        return { success: false, message: 'Password baru minimal 6 karakter.' };
+      }
+      updateObj.password = hashPassword(password);
+    }
+
+    const { error } = await supabase
+      .from('master_dosen')
+      .update(updateObj)
+      .eq('id', targetId);
+
+    if (error) return { success: false, message: 'Gagal memperbarui akun dosen: ' + error.message };
+    return { success: true, message: `Akun dosen "${namaDosen}" berhasil diperbarui.` };
+  }
+
+  if (!password || password.length < 6) {
+    return { success: false, message: 'Password wajib diisi minimal 6 karakter untuk akun dosen baru.' };
+  }
+
+  const { error } = await supabase
+    .from('master_dosen')
+    .insert([{
+      nidn,
+      nama_dosen: namaDosen,
+      email: email || null,
+      password: hashPassword(password),
+      assigned_exam_ids: assignedExamIds,
+      is_active: isActive
+    }]);
+
+  if (error) return { success: false, message: 'Gagal menambahkan akun dosen: ' + error.message };
+  return { success: true, message: `Akun dosen "${namaDosen}" berhasil ditambahkan.` };
+}
+
+async function deleteDosenAccount(supabase, token, dosenId) {
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
+
+  const cleanId = String(dosenId || '').trim();
+  if (!cleanId) return { success: false, message: 'ID dosen tidak valid.' };
+
+  const { error } = await supabase
+    .from('master_dosen')
+    .delete()
+    .eq('id', cleanId);
+
+  if (error) return { success: false, message: 'Gagal menghapus akun dosen: ' + error.message };
+  return { success: true, message: 'Akun dosen berhasil dihapus.' };
 }
 
 async function saveCbtGuide(supabase, token, htmlInput) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
   const rawInput = htmlInput && typeof htmlInput === 'object'
     ? (htmlInput.cbtGuideHtml ?? htmlInput.html ?? '')
     : (htmlInput ?? '');
@@ -1772,7 +2090,7 @@ function buildProctoringSessionDto(sess, examMap, questionCountMap) {
 }
 
 async function getAdminDashboardData(supabase, token, selectedIdUjian) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
 
   const { data: examRows, error: examErr } = await supabase
     .from('daftar_ujian')
@@ -1784,9 +2102,12 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     return { success: false, message: 'Gagal memuat daftar ujian: ' + examErr.message };
   }
 
-  const exams = (examRows || []).map(mapExamRow);
-  const targetExam = exams.find(e => e.idUjian === selectedIdUjian) || exams[0];
-  const activeExamId = targetExam ? targetExam.idUjian : 'UJIAN-01';
+  const allExams = (examRows || []).map(mapExamRow);
+  const exams = staffCtx.isSuperAdmin
+    ? allExams
+    : allExams.filter(e => staffCtx.assignedExamIds.includes(e.idUjian));
+  const targetExam = exams.find(e => e.idUjian === selectedIdUjian) || exams[0] || null;
+  const activeExamId = targetExam ? targetExam.idUjian : '__NO_ASSIGNED_EXAM__';
 
   const [soalRes, allSoalMetaRes, mhsRes, runningRes, hasilRes, cbtGuideHtml] = await Promise.all([
     supabase
@@ -1818,8 +2139,13 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   }
 
   const soalRows = soalRes.data || [];
-  const mhsRows = mhsRes.data || [];
-  const runningSessions = runningRes.data || [];
+  const allowedExamIdSet = new Set(exams.map(e => e.idUjian));
+  const mhsRows = staffCtx.isSuperAdmin
+    ? (mhsRes.data || [])
+    : (mhsRes.data || []).filter(s => exams.some(ex => isStudentClassAllowed(s.kelas, ex.namaKelas)));
+  const runningSessions = staffCtx.isSuperAdmin
+    ? (runningRes.data || [])
+    : (runningRes.data || []).filter(s => allowedExamIdSet.has(s.id_ujian));
   const resRows = hasilRes.data || [];
 
   const questionCountMap = {};
@@ -1956,8 +2282,19 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
 
   const analysis = computeItemAnalysis(questions, sortedResRows);
 
+  const dosenData = staffCtx.isSuperAdmin ? await getDosenList(supabase, token) : { dosenList: [] };
+
   return {
     success: true,
+    staffProfile: {
+      role: staffCtx.role,
+      isSuperAdmin: staffCtx.isSuperAdmin,
+      dosenId: staffCtx.dosenId,
+      nidn: staffCtx.nidn,
+      nama: staffCtx.nama,
+      assignedExamIds: staffCtx.assignedExamIds
+    },
+    dosenList: dosenData.dosenList || [],
     exams,
     activeExamId,
     config: targetExam || {},
@@ -1975,7 +2312,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
 // 3B. FASE 3: ENDPOINT LIVE PROCTORING & TAMBAH WAKTU EKSTRA PER PESERTA
 // =========================================================================
 async function getLiveProctoringSessions(supabase, token) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
 
   const [examsRes, soalMetaRes, sessionsRes] = await Promise.all([
     supabase
@@ -2016,7 +2353,11 @@ async function getLiveProctoringSessions(supabase, token) {
     questionCountMap[k] = (questionCountMap[k] || 0) + 1;
   });
 
-  const sessions = (sessionsRes.data || []).map(sess =>
+  const scopedSessions = staffCtx.isSuperAdmin
+    ? (sessionsRes.data || [])
+    : (sessionsRes.data || []).filter(s => staffCtx.assignedExamIds.includes(String(s.id_ujian || '')));
+
+  const sessions = scopedSessions.map(sess =>
     buildProctoringSessionDto(sess, examMap, questionCountMap)
   );
 
@@ -2028,7 +2369,7 @@ async function getLiveProctoringSessions(supabase, token) {
 }
 
 async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput, reasonInput) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
 
   const cleanId = String(idSesi || '').trim();
   const extraMinutes = parseInt(extraMinutesInput, 10);
@@ -2052,6 +2393,7 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
   }
 
   const sess = sessions[0];
+  assertExamAccess(staffCtx, sess.id_ujian);
   if (sess.status === 'SELESAI') {
     return { success: false, message: 'Sesi ujian ini sudah selesai dan dikumpulkan.' };
   }
@@ -2156,7 +2498,8 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
 // 4. MANAJEMEN DAFTAR UJIAN / MATA KULIAH
 // =========================================================================
 async function createNewExam(supabase, token, payload) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
   const p = payload || {};
   const namaMapel = String(p.namaMapel || '').trim();
   const kodeUjian = String(p.kodeUjian || '').trim().toUpperCase();
@@ -2212,7 +2555,8 @@ async function createNewExam(supabase, token, payload) {
 }
 
 async function deleteExam(supabase, token, idUjian) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
   if (!idUjian) return { success: false, message: 'ID Ujian tidak valid.' };
 
   const { data: allExams } = await supabase.from('daftar_ujian').select('id_ujian').limit(2);
@@ -2236,9 +2580,10 @@ async function deleteExam(supabase, token, idUjian) {
 }
 
 async function saveExamConfig(supabase, token, payload, idUjianParam) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
   const p = payload || {};
   const targetId = p.idUjian || idUjianParam || 'UJIAN-01';
+  assertExamAccess(staffCtx, targetId);
   const kodeUjian = String(p.kodeUjian || p.kodeSesi || '').trim().toUpperCase();
 
   if (!kodeUjian) {
@@ -2299,9 +2644,10 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
 // 5. MANAJEMEN BANK SOAL (TERISOLASI PER id_ujian)
 // =========================================================================
 async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
   const p = payload || {};
   const targetIdUjian = p.idUjian || idUjianParam || 'UJIAN-01';
+  assertExamAccess(staffCtx, targetIdUjian);
   const isEdit = Boolean(p.idSoal && String(p.idSoal).trim());
   const idSoal = isEdit ? String(p.idSoal).trim() : generateRandomId('SOAL');
 
@@ -2339,7 +2685,17 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
 }
 
 async function deleteSingleQuestion(supabase, token, idSoal, idUjianParam) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
+  let targetExamId = String(idUjianParam || '').trim();
+  if (!targetExamId && !staffCtx.isSuperAdmin) {
+    const { data: qRows } = await supabase
+      .from('master_soal')
+      .select('id_ujian')
+      .eq('id_soal', idSoal)
+      .limit(1);
+    targetExamId = qRows && qRows[0] ? String(qRows[0].id_ujian || '').trim() : '';
+  }
+  assertExamAccess(staffCtx, targetExamId);
   let query = supabase.from('master_soal').delete().eq('id_soal', idSoal);
   if (idUjianParam) {
     query = query.eq('id_ujian', idUjianParam);
@@ -2350,8 +2706,9 @@ async function deleteSingleQuestion(supabase, token, idSoal, idUjianParam) {
 }
 
 async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
   const targetIdUjian = idUjianParam || 'UJIAN-01';
+  assertExamAccess(staffCtx, targetIdUjian);
   if (!Array.isArray(rows) || rows.length === 0) {
     return { success: false, message: 'Data soal kosong.' };
   }
@@ -2400,8 +2757,9 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
 }
 
 async function deleteQuestionsBatch(supabase, token, selectedIds, deleteAll, idUjianParam) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
   const targetIdUjian = idUjianParam || 'UJIAN-01';
+  assertExamAccess(staffCtx, targetIdUjian);
 
   if (deleteAll) {
     const { error } = await supabase
@@ -2430,7 +2788,8 @@ async function deleteQuestionsBatch(supabase, token, selectedIds, deleteAll, idU
 // 6. MANAJEMEN AKUN MAHASISWA
 // =========================================================================
 async function saveStudentAccount(supabase, token, payload) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
   const p = payload || {};
   const targetId = String(p.id || '').trim();
   const originalNama = String(p.originalNamaMahasiswa || '').trim();
@@ -2536,7 +2895,8 @@ async function saveStudentAccount(supabase, token, payload) {
 }
 
 async function deleteStudentAccount(supabase, token, identifier) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
   const cleanId = String(identifier || '').trim();
   if (!cleanId) return { success: false, message: 'Identitas akun tidak valid.' };
 
@@ -2568,7 +2928,8 @@ async function deleteStudentAccount(supabase, token, identifier) {
 }
 
 async function importStudentsBatch(supabase, token, rows) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
   if (!Array.isArray(rows) || rows.length === 0) {
     return { success: false, message: 'Data mahasiswa dari file Excel kosong.' };
   }
@@ -2671,7 +3032,8 @@ async function importStudentsBatch(supabase, token, rows) {
 }
 
 async function deleteStudentsBatch(supabase, token, selectedTargets, deleteAll) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
   if (deleteAll) {
     const { error } = await supabase
       .from('master_mahasiswa')
@@ -2724,7 +3086,7 @@ async function deleteStudentsBatch(supabase, token, selectedTargets, deleteAll) 
 }
 
 async function resetStudentSession(supabase, token, idSesi) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
   const cleanId = String(idSesi || '').trim();
   if (!cleanId) {
     return { success: false, message: 'ID sesi ujian tidak valid.' };
@@ -2732,7 +3094,7 @@ async function resetStudentSession(supabase, token, idSesi) {
 
   const { data: sessions, error: fetchErr } = await supabase
     .from('log_sesi_ujian')
-    .select('id_sesi, nama_mahasiswa, status')
+    .select('id_sesi, id_ujian, nama_mahasiswa, status')
     .eq('id_sesi', cleanId)
     .limit(1);
 
@@ -2741,6 +3103,7 @@ async function resetStudentSession(supabase, token, idSesi) {
   }
 
   const sess = sessions[0];
+  assertExamAccess(staffCtx, sess.id_ujian);
   if (sess.status === 'SELESAI') {
     return { success: false, message: 'Sesi ini sudah selesai dan dikumpulkan.' };
   }
@@ -2761,7 +3124,7 @@ async function resetStudentSession(supabase, token, idSesi) {
 }
 
 async function forceSubmitStudentSession(supabase, token, idSesi) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
   const cleanId = String(idSesi || '').trim();
   if (!cleanId) {
     return { success: false, message: 'ID sesi ujian tidak valid.' };
@@ -2778,6 +3141,7 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
   }
 
   const sess = sessions[0];
+  assertExamAccess(staffCtx, sess.id_ujian);
   const { data: exams } = await supabase
     .from('daftar_ujian')
     .select('*')
@@ -2816,8 +3180,9 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
 // 7. PENGHAPUSAN REKAP HASIL (BATCH DELETE TANPA LOOP)
 // =========================================================================
 async function deleteExamResultsBatch(supabase, token, targets, deleteAll, idUjianParam) {
-  requireAdmin(token);
+  const staffCtx = await requireStaffContext(supabase, token);
   const targetIdUjian = idUjianParam || 'UJIAN-01';
+  assertExamAccess(staffCtx, targetIdUjian);
 
   if (deleteAll) {
     await Promise.all([
