@@ -1440,7 +1440,7 @@
       <!-- ================================================================= -->
       <div id="admin-panel-proctoring" class="hidden space-y-6">
         <!-- Ringkasan KPI Live Proctoring -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-4">
           <div class="notion-card p-5">
             <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
               <span class="w-2 h-2 rounded-full bg-[#0075de]"></span> Total Sesi Ujian Aktif
@@ -1465,7 +1465,14 @@
             </span>
             <div id="kpi-proctor-flagged" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
           </div>
+          <div class="notion-card p-5 col-span-2 sm:col-span-1">
+            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Speeding Alert
+            </span>
+            <div id="kpi-proctor-speeding" class="text-2xl font-bold text-[#793400] mt-1.5 tracking-tight">0</div>
+          </div>
         </div>
+
 
         <!-- Bilah Kontrol Real-Time & Filter Pengawasan -->
         <div class="notion-card p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1489,6 +1496,7 @@
               <option value="online">Online Saja</option>
               <option value="disconnected">Terputus / Idle Saja</option>
               <option value="flagged">Ada Pelanggaran Tab (&ge; 1)</option>
+              <option value="speeding">Speeding Alert (Terlalu Cepat)</option>
             </select>
           </div>
 
@@ -2331,6 +2339,47 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL RINCIAN WAKTU PENGERJAAN PER SOAL (LIVE PROCTORING)             -->
+  <!-- ===================================================================== -->
+  <div id="modal-proctor-item-timing" onclick="if(event.target === this) closeProctorItemTimingModal()"
+    class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+    <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <!-- Header Modal -->
+      <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+            <h3 class="notion-title text-[#000000]">Rincian Waktu Pengerjaan per Soal</h3>
+            <span id="item-timing-speed-badge" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">Tempo Normal</span>
+          </div>
+          <p id="item-timing-student-info" class="text-[13px] text-[#615d59] mt-1">-</p>
+        </div>
+        <button type="button" onclick="closeProctorItemTimingModal()" aria-label="Tutup modal rincian waktu per soal"
+          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px] shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Ringkasan Kecepatan Pengerjaan -->
+      <div id="item-timing-summary-bar"
+        class="px-6 py-3 bg-[#f6f5f4] border-b border-[#e6e6e6] flex flex-wrap items-center gap-2.5 text-[13px] shrink-0">
+      </div>
+
+      <!-- Daftar Durasi per Butir Soal -->
+      <div id="item-timing-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-2.5 flex-1 bg-white">
+      </div>
+
+      <!-- Footer Modal -->
+      <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex items-center justify-between gap-3 shrink-0">
+        <span class="text-[12px] text-[#615d59]">Ambang peringatan: rata-rata &lt; 15 dtk/soal atau &le; 5 dtk pada beberapa butir.</span>
+        <button type="button" onclick="closeProctorItemTimingModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">
+          Tutup
+        </button>
+      </div>
     </div>
   </div>
 
