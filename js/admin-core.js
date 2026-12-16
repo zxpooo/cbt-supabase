@@ -58,7 +58,19 @@ function formatDateTimeWIB(dateInput) {
   }
 }
 
-function ensureProctoringState() {
+function ensureAdminStateDefaults() {
+  if (!APP_STATE.adminData || typeof APP_STATE.adminData !== 'object') {
+    APP_STATE.adminData = {};
+  }
+  if (!Array.isArray(APP_STATE.adminData.exams)) {
+    APP_STATE.adminData.exams = [];
+  }
+  if (!Array.isArray(APP_STATE.adminData.allExams)) {
+    APP_STATE.adminData.allExams = [];
+  }
+  if (!Array.isArray(APP_STATE.adminData.dosenList)) {
+    APP_STATE.adminData.dosenList = [];
+  }
   if (!Array.isArray(APP_STATE.proctoringSessions)) {
     APP_STATE.proctoringSessions = [];
   }
@@ -67,6 +79,88 @@ function ensureProctoringState() {
   }
   if (!APP_STATE.activeAdminTab) {
     APP_STATE.activeAdminTab = 'questions';
+  }
+}
+
+function isDosenRoleActive() {
+  const rawRole = String(APP_STATE.adminRole || APP_STATE.role || '').toLowerCase();
+  return rawRole === 'dosen';
+}
+
+function normalizeDosenRecord(raw = {}) {
+  let assigned =
+    raw.assignedExamIds ??
+    raw.assigned_exam_ids ??
+    raw.mataKuliahDiampu ??
+    raw.mata_kuliah_diampu ??
+    [];
+
+  if (typeof assigned === 'string') {
+    try {
+      const parsed = JSON.parse(assigned);
+      assigned = Array.isArray(parsed)
+        ? parsed
+        : assigned
+            .split(/[,;|]+/)
+            .map(s => s.trim())
+            .filter(Boolean);
+    } catch {
+      assigned = assigned
+        .split(/[,;|]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+  }
+  if (!Array.isArray(assigned)) assigned = [];
+
+  const statusRaw = String(raw.status || raw.statusAkun || raw.status_akun || 'AKTIF').toUpperCase();
+  return {
+    id: String(raw.id || raw.idDosen || raw.id_dosen || ''),
+    nidn: String(raw.nidn || raw.username || '').trim(),
+    nama: String(raw.nama || raw.namaDosen || raw.nama_dosen || raw.nama_lengkap || '-').trim(),
+    status: statusRaw === 'NONAKTIF' ? 'NONAKTIF' : 'AKTIF',
+    assignedExamIds: assigned.map(id => String(id).trim()).filter(Boolean)
+  };
+}
+
+function applyRoleBasedAdminUI() {
+  const isDosen = isDosenRoleActive();
+  const userObj = APP_STATE.adminUser || {};
+
+  const titleEl = document.getElementById('admin-header-title');
+  const badgeEl = document.getElementById('admin-role-badge');
+  const examCrudActions = document.getElementById('admin-exam-crud-actions');
+  const dosenTabBtn = document.getElementById('admin-tab-btn-dosen');
+  const superAdminPassSection = document.getElementById('admin-superadmin-password-section');
+  const cbtGuideSection = document.getElementById('admin-cbt-guide-section');
+
+  if (isDosen) {
+    const namaDosen = userObj.nama || userObj.namaDosen || userObj.nidn || 'Dosen Pengampu';
+    if (titleEl) {
+      titleEl.textContent = namaDosen;
+    }
+    if (badgeEl) {
+      badgeEl.textContent = userObj.nidn ? `Dosen • ${userObj.nidn}` : 'Dosen Pengampu';
+      badgeEl.className =
+        'notion-pill px-2.5 py-0.5 bg-[#2a9d99]/10 text-[#2a9d99] border border-[#2a9d99]/25 text-[11px] font-semibold';
+    }
+    examCrudActions?.classList.add('hidden');
+    dosenTabBtn?.classList.add('hidden');
+    superAdminPassSection?.classList.add('hidden');
+    cbtGuideSection?.classList.add('hidden');
+  } else {
+    if (titleEl) {
+      titleEl.textContent = 'Dashboard Pengelola CBT';
+    }
+    if (badgeEl) {
+      badgeEl.textContent = 'Super Admin';
+      badgeEl.className =
+        'notion-pill px-2.5 py-0.5 bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 text-[11px] font-semibold';
+    }
+    examCrudActions?.classList.remove('hidden');
+    dosenTabBtn?.classList.remove('hidden');
+    superAdminPassSection?.classList.remove('hidden');
+    cbtGuideSection?.classList.remove('hidden');
   }
 }
 
@@ -118,7 +212,7 @@ function normalizeProctorSession(raw = {}) {
 }
 
 // =========================================================================
-// DASHBOARD ADMIN: PENGENDALI UTAMA, MULTI-MATA KULIAH & KONFIGURASI
+// DASHBOARD ADMIN & DOSEN: PENGENDALI UTAMA, MULTI-MATA KULIAH & KONFIGURASI
 // =========================================================================
 export async function refreshAdminData() {
   showLoader('Memuat ulang data terbaru dari database...');
@@ -138,7 +232,8 @@ export async function handleAdminExamSwitch(newExamId) {
   try {
     await loadAdminDashboard(true);
     hideLoader();
-    showToast(`Beralih ke mata kuliah: ${APP_STATE.adminData.config.namaMapel}`, 'info');
+    const mapelName = APP_STATE.adminData?.config?.namaMapel || newExamId;
+    showToast(`Beralih ke mata kuliah: ${mapelName}`, 'info');
   } catch (err) {
     hideLoader();
     showToast('Gagal mengganti mata kuliah: ' + err.message, 'error');
@@ -146,6 +241,10 @@ export async function handleAdminExamSwitch(newExamId) {
 }
 
 export function openNewExamModal() {
+  if (isDosenRoleActive()) {
+    showToast('Hanya Super Admin yang dapat menambah paket mata kuliah baru.', 'warning');
+    return;
+  }
   document.getElementById('form-new-exam').reset();
   const nextIdx = (APP_STATE.adminData.exams ? APP_STATE.adminData.exams.length : 0) + 1;
   document.getElementById('new-exam-code').value = 'MK-0' + nextIdx;
@@ -158,6 +257,11 @@ export function closeNewExamModal() {
 
 export async function handleCreateNewExam(e) {
   e.preventDefault();
+  if (isDosenRoleActive()) {
+    showToast('Akses ditolak: Hanya Super Admin yang dapat membuat mata kuliah.', 'error');
+    return;
+  }
+
   const payload = {
     kodeUjian: document.getElementById('new-exam-code').value.trim().toUpperCase(),
     durasiMenit: Number(document.getElementById('new-exam-duration').value),
@@ -194,6 +298,10 @@ export async function handleCreateNewExam(e) {
 }
 
 export async function handleDeleteCurrentExam() {
+  if (isDosenRoleActive()) {
+    showToast('Akses ditolak: Hanya Super Admin yang dapat menghapus mata kuliah.', 'error');
+    return;
+  }
   if (!APP_STATE.adminData.exams || APP_STATE.adminData.exams.length <= 1) {
     showToast('Minimal harus tersisa 1 mata kuliah aktif di sistem.', 'warning');
     return;
@@ -226,46 +334,92 @@ export async function handleDeleteCurrentExam() {
 }
 
 export async function loadAdminDashboard(resetFormAfter) {
-  ensureProctoringState();
+  ensureAdminStateDefaults();
   const res = await runServer('getAdminDashboardData', APP_STATE.token, APP_STATE.selectedExamId);
   if (!res.success) {
-    throw new Error(res.message || 'Gagal memuat dashboard admin.');
+    throw new Error(res.message || 'Gagal memuat dashboard pengelola.');
   }
 
-  APP_STATE.adminData.exams = res.exams || [];
-  APP_STATE.adminData.activeExamId = res.activeExamId || 'UJIAN-01';
+  // Sinkronisasi peran (Super Admin vs Dosen)
+  if (res.role) {
+    APP_STATE.adminRole = String(res.role).toLowerCase();
+  } else if (!APP_STATE.adminRole) {
+    APP_STATE.adminRole = APP_STATE.role === 'dosen' ? 'dosen' : 'superadmin';
+  }
+  if (res.user || res.dosen) {
+    APP_STATE.adminUser = res.user || res.dosen;
+  }
+
+  const allExamsFromServer = Array.isArray(res.allExams) ? res.allExams : res.exams || [];
+  let visibleExams = Array.isArray(res.exams) ? res.exams : [];
+
+  // Filter defensif tambahan untuk Dosen berdasarkan daftar penugasan
+  if (isDosenRoleActive()) {
+    const assignedIds =
+      (APP_STATE.adminUser &&
+        (APP_STATE.adminUser.assignedExamIds || APP_STATE.adminUser.assigned_exam_ids)) ||
+      res.assignedExamIds;
+    if (Array.isArray(assignedIds)) {
+      const allowedSet = new Set(assignedIds.map(id => String(id).trim()));
+      visibleExams = visibleExams.filter(ex => allowedSet.has(String(ex.idUjian).trim()));
+    }
+  }
+
+  APP_STATE.adminData.allExams = allExamsFromServer;
+  APP_STATE.adminData.exams = visibleExams;
+  APP_STATE.adminData.activeExamId =
+    res.activeExamId && visibleExams.some(e => e.idUjian === res.activeExamId)
+      ? res.activeExamId
+      : visibleExams[0]?.idUjian || '';
   APP_STATE.selectedExamId = APP_STATE.adminData.activeExamId;
-  APP_STATE.adminData.config = res.config || {};
+  APP_STATE.adminData.config = res.config || visibleExams[0] || {};
   APP_STATE.adminData.questions = res.questions || [];
   APP_STATE.adminData.students = res.students || [];
   APP_STATE.adminData.hasNimColumn = Boolean(res.hasNimColumn);
   APP_STATE.adminData.results = res.results || [];
   APP_STATE.adminData.analysis = res.analysis || null;
 
+  if (Array.isArray(res.dosenList)) {
+    APP_STATE.adminData.dosenList = res.dosenList.map(normalizeDosenRecord);
+  } else if (Array.isArray(res.dosen)) {
+    APP_STATE.adminData.dosenList = res.dosen.map(normalizeDosenRecord);
+  }
+
   if (Array.isArray(res.proctoringSessions)) {
     APP_STATE.proctoringSessions = res.proctoringSessions.map(normalizeProctorSession);
     APP_STATE.proctoringLastFetchedAt = new Date();
   }
 
-  // Render dropdown pemilih mata kuliah
+  applyRoleBasedAdminUI();
+
+  // Render dropdown pemilih mata kuliah (terfilter otomatis untuk Dosen)
   const selector = document.getElementById('admin-exam-selector');
   if (selector) {
-    selector.innerHTML = APP_STATE.adminData.exams
-      .map(
-        ex => `
-      <option value="${escapeHtml(ex.idUjian)}" ${ex.idUjian === APP_STATE.selectedExamId ? 'selected' : ''}>
-        [${escapeHtml(ex.kodeUjian)}] ${escapeHtml(ex.namaMapel)} — ${escapeHtml(ex.jenisUjian)} (${escapeHtml(ex.statusUjian)})
-      </option>
-    `
-      )
-      .join('');
+    if (visibleExams.length === 0) {
+      selector.innerHTML = `<option value="">-- Belum Ada Mata Kuliah Ditugaskan --</option>`;
+      selector.disabled = true;
+    } else {
+      selector.disabled = false;
+      selector.innerHTML = visibleExams
+        .map(
+          ex => `
+        <option value="${escapeHtml(ex.idUjian)}" ${ex.idUjian === APP_STATE.selectedExamId ? 'selected' : ''}>
+          [${escapeHtml(ex.kodeUjian)}] ${escapeHtml(ex.namaMapel)} — ${escapeHtml(ex.jenisUjian)} (${escapeHtml(ex.statusUjian)})
+        </option>
+      `
+        )
+        .join('');
+    }
   }
 
+  const cfg = APP_STATE.adminData.config || {};
   const statusBadge = document.getElementById('admin-exam-status-badge');
   if (statusBadge) {
-    if (res.config.statusUjian === 'AKTIF') {
+    if (!visibleExams.length) {
+      statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#a39e98]"></span> MENUNGGU PENUGASAN';
+    } else if (cfg.statusUjian === 'AKTIF') {
       statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF';
-    } else if (res.config.statusUjian === 'BELUM_DIBUKA') {
+    } else if (cfg.statusUjian === 'BELUM_DIBUKA') {
       statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> TERJADWAL (BELUM DIBUKA)';
     } else {
       statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> DITUTUP';
@@ -274,11 +428,15 @@ export async function loadAdminDashboard(resetFormAfter) {
 
   const subtitleEl = document.getElementById('admin-header-subtitle');
   if (subtitleEl) {
-    subtitleEl.textContent = `[${res.config.kodeUjian}] ${res.config.jenisUjian} • ${res.config.namaMapel}`;
+    subtitleEl.textContent = visibleExams.length
+      ? `[${cfg.kodeUjian || '-'}] ${cfg.jenisUjian || 'Ujian'} • ${cfg.namaMapel || 'Mata Kuliah'}`
+      : 'Belum ada mata kuliah yang ditugaskan oleh Super Admin.';
   }
   const mapelLabelEl = document.getElementById('admin-questions-mapel-label');
   if (mapelLabelEl) {
-    mapelLabelEl.textContent = `[${res.config.kodeUjian}] ${res.config.namaMapel}`;
+    mapelLabelEl.textContent = visibleExams.length
+      ? `[${cfg.kodeUjian || '-'}] ${cfg.namaMapel || 'Mata Kuliah'}`
+      : 'Belum ada mata kuliah';
   }
 
   renderAdminQuestionsTable();
@@ -289,6 +447,10 @@ export async function loadAdminDashboard(resetFormAfter) {
   renderResultsTable();
   renderItemAnalysisTable();
   updateProctoringTabBadge();
+
+  if (!isDosenRoleActive()) {
+    renderAdminDosenTable();
+  }
 
   if (resetFormAfter) {
     resetQuestionForm();
@@ -308,9 +470,14 @@ export async function loadAdminDashboard(resetFormAfter) {
 }
 
 export function switchAdminTab(tabName) {
-  ensureProctoringState();
-  const allTabs = ['questions', 'results', 'analysis', 'proctoring', 'students', 'settings'];
-  const target = allTabs.includes(tabName) ? tabName : 'questions';
+  ensureAdminStateDefaults();
+  const isDosen = isDosenRoleActive();
+  const allTabs = ['questions', 'results', 'analysis', 'proctoring', 'students', 'dosen', 'settings'];
+
+  let target = allTabs.includes(tabName) ? tabName : 'questions';
+  if (isDosen && target === 'dosen') {
+    target = 'questions';
+  }
   APP_STATE.activeAdminTab = target;
 
   allTabs.forEach(t => {
@@ -318,8 +485,8 @@ export function switchAdminTab(tabName) {
     const btn = document.getElementById(`admin-tab-btn-${t}`);
     if (panel) panel.classList.add('hidden');
     if (btn) {
-      btn.className =
-        'admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors';
+      const keepHidden = isDosen && t === 'dosen' ? 'hidden ' : '';
+      btn.className = `${keepHidden}admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors`;
     }
   });
 
@@ -331,12 +498,350 @@ export function switchAdminTab(tabName) {
       'admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] whitespace-nowrap flex items-center gap-2 transition-colors';
   }
 
+  if (target === 'dosen' && !isDosen) {
+    renderAdminDosenTable();
+  }
+
   if (target === 'proctoring') {
     startProctoringAutoRefresh();
     startProctoringLocalTicker();
     refreshProctoringDataNow(true);
   } else {
     stopProctoringTimers();
+  }
+}
+
+// =========================================================================
+// TAB E2: MANAJEMEN AKUN DOSEN & PENUGASAN MATA KULIAH (KHUSUS SUPER ADMIN)
+// =========================================================================
+export function renderAdminDosenTable() {
+  ensureAdminStateDefaults();
+  const tbody = document.getElementById('admin-dosen-tbody');
+  if (!tbody) return;
+
+  const dosenList = (APP_STATE.adminData.dosenList || []).map(normalizeDosenRecord);
+  const allExams = APP_STATE.adminData.allExams.length
+    ? APP_STATE.adminData.allExams
+    : APP_STATE.adminData.exams || [];
+
+  const examLookup = {};
+  allExams.forEach(ex => {
+    examLookup[String(ex.idUjian)] = ex;
+  });
+
+  // Perbarui KPI Ringkasan Dosen
+  const totalCount = dosenList.length;
+  const activeCount = dosenList.filter(d => d.status === 'AKTIF').length;
+
+  const elKpiTotal = document.getElementById('kpi-dosen-total');
+  const elKpiActive = document.getElementById('kpi-dosen-active');
+  const elKpiExams = document.getElementById('kpi-dosen-assigned-exams');
+
+  if (elKpiTotal) elKpiTotal.textContent = String(totalCount);
+  if (elKpiActive) elKpiActive.textContent = String(activeCount);
+  if (elKpiExams) elKpiExams.textContent = String(allExams.length);
+
+  // Filter pencarian & status
+  const searchVal = (document.getElementById('filter-dosen-search')?.value || '').trim().toLowerCase();
+  const statusVal = (document.getElementById('filter-dosen-status')?.value || '').trim().toUpperCase();
+
+  const filtered = dosenList.filter(d => {
+    if (statusVal && d.status !== statusVal) return false;
+    if (searchVal) {
+      const assignedNames = d.assignedExamIds
+        .map(id => {
+          const ex = examLookup[id];
+          return ex ? `${ex.kodeUjian} ${ex.namaMapel}` : id;
+        })
+        .join(' ');
+      const hay = `${d.nidn} ${d.nama} ${assignedNames}`.toLowerCase();
+      if (!hay.includes(searchVal)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="5" class="py-10 px-4 text-center text-[#615d59]">
+          <div class="max-w-md mx-auto space-y-1">
+            <p class="font-medium text-[#000000]">Tidak ada akun dosen yang ditemukan.</p>
+            <p class="text-[13px]">Klik tombol <strong>Tambah Dosen</strong> untuk membuat akun dosen pengampu dan menugaskan mata kuliah.</p>
+          </div>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map(dosen => {
+      const statusBadge =
+        dosen.status === 'AKTIF'
+          ? `<span class="notion-pill px-2.5 py-0.5 bg-[#1aae39]/10 text-[#000000] border border-[#1aae39]/30 inline-flex items-center gap-1.5">
+               <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF
+             </span>`
+          : `<span class="notion-pill px-2.5 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5">
+               <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> NONAKTIF
+             </span>`;
+
+      const assignedBadges =
+        dosen.assignedExamIds.length > 0
+          ? `<div class="flex flex-wrap gap-1.5">
+               ${dosen.assignedExamIds
+                 .map(examId => {
+                   const ex = examLookup[examId];
+                   if (!ex) {
+                     return `<span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] font-mono text-[11.5px]">${escapeHtml(examId)}</span>`;
+                   }
+                   return `
+                     <span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6] text-[12px] inline-flex items-center gap-1">
+                       <strong class="font-mono text-[#0075de]">${escapeHtml(ex.kodeUjian)}</strong>
+                       <span>${escapeHtml(ex.namaMapel)}</span>
+                     </span>
+                   `;
+                 })
+                 .join('')}
+             </div>`
+          : `<span class="text-[12.5px] text-[#793400] italic">Belum ada mata kuliah ditugaskan</span>`;
+
+      return `
+        <tr class="hover:bg-[#f6f5f4]/60 transition-colors">
+          <td class="py-3.5 px-4 align-top whitespace-nowrap">
+            <span class="font-mono font-semibold text-[#000000] bg-[#f6f5f4] border border-[#e6e6e6] px-2.5 py-1 rounded-[6px] text-[13px]">
+              ${escapeHtml(dosen.nidn || '-')}
+            </span>
+          </td>
+          <td class="py-3.5 px-4 align-top">
+            <div class="font-semibold text-[#000000]">${escapeHtml(dosen.nama)}</div>
+          </td>
+          <td class="py-3.5 px-4 align-top">
+            ${assignedBadges}
+          </td>
+          <td class="py-3.5 px-4 align-top whitespace-nowrap">
+            ${statusBadge}
+          </td>
+          <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
+            <div class="inline-flex items-center justify-end gap-1.5">
+              <button type="button" onclick="openDosenAccountModal('edit', '${escapeHtml(dosen.id)}')"
+                class="notion-btn-utility min-h-[36px] px-3 py-1 text-[13px] font-medium text-[#0075de] border-[#0075de]/30 hover:bg-[#0075de]/10">
+                Edit &amp; Tugas MK
+              </button>
+              <button type="button" onclick="handleDeleteDosenAccount('${escapeHtml(dosen.id)}')"
+                class="notion-btn-utility min-h-[36px] px-3 py-1 text-[13px] text-[#793400] hover:bg-[#dd5b00]/10">
+                Hapus
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function renderDosenExamCheckboxes(selectedIds = []) {
+  const container = document.getElementById('dosen-assigned-exams-list');
+  if (!container) return;
+
+  const allExams = APP_STATE.adminData.allExams.length
+    ? APP_STATE.adminData.allExams
+    : APP_STATE.adminData.exams || [];
+  const selectedSet = new Set((selectedIds || []).map(id => String(id).trim()));
+
+  if (allExams.length === 0) {
+    container.innerHTML = `
+      <p class="text-[13px] text-[#615d59] italic py-2">
+        Belum ada paket mata kuliah tersedia. Buat paket mata kuliah terlebih dahulu.
+      </p>
+    `;
+    return;
+  }
+
+  container.innerHTML = allExams
+    .map(ex => {
+      const checked = selectedSet.has(String(ex.idUjian).trim()) ? 'checked' : '';
+      return `
+        <label class="flex items-start gap-2.5 p-2 rounded-[6px] bg-white border border-[#e6e6e6] hover:border-[#0075de]/40 cursor-pointer transition-colors">
+          <input type="checkbox" class="dosen-exam-checkbox mt-0.5 w-4 h-4 accent-[#0075de] rounded"
+            value="${escapeHtml(ex.idUjian)}" ${checked} />
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-mono font-semibold text-[#0075de] text-[12px]">[${escapeHtml(ex.kodeUjian)}]</span>
+              <span class="font-semibold text-[#000000] text-[13px]">${escapeHtml(ex.namaMapel)}</span>
+            </div>
+            <div class="text-[11.5px] text-[#615d59]">
+              ${escapeHtml(ex.jenisUjian || 'Ujian')} • Target: ${escapeHtml(ex.namaKelas || 'Semua Kelas')}
+            </div>
+          </div>
+        </label>
+      `;
+    })
+    .join('');
+}
+
+export function openDosenAccountModal(mode = 'add', dosenId = '') {
+  if (isDosenRoleActive()) {
+    showToast('Akses ditolak: Hanya Super Admin yang dapat mengelola akun dosen.', 'error');
+    return;
+  }
+
+  const modal = document.getElementById('modal-dosen-account');
+  const form = document.getElementById('form-dosen-account-modal');
+  const titleSpan = document.querySelector('#dosen-modal-title span:last-child');
+  const editIdInput = document.getElementById('dosen-edit-id');
+  const nidnInput = document.getElementById('dosen-nidn');
+  const statusSelect = document.getElementById('dosen-status');
+  const namaInput = document.getElementById('dosen-nama');
+  const passInput = document.getElementById('dosen-password');
+  const passHint = document.getElementById('dosen-pass-label-hint');
+
+  if (!modal || !form) return;
+  form.reset();
+
+  if (mode === 'edit' && dosenId) {
+    const existing = (APP_STATE.adminData.dosenList || [])
+      .map(normalizeDosenRecord)
+      .find(d => d.id === String(dosenId));
+
+    if (!existing) {
+      showToast('Data akun dosen tidak ditemukan.', 'warning');
+      return;
+    }
+
+    if (titleSpan) titleSpan.textContent = 'Edit Akun Dosen';
+    if (editIdInput) editIdInput.value = existing.id;
+    if (nidnInput) nidnInput.value = existing.nidn;
+    if (statusSelect) statusSelect.value = existing.status;
+    if (namaInput) namaInput.value = existing.nama;
+    if (passInput) {
+      passInput.value = '';
+      passInput.required = false;
+      passInput.placeholder = 'Kosongkan jika tidak ingin mengganti password';
+    }
+    if (passHint) passHint.textContent = '(Opsional saat edit)';
+    renderDosenExamCheckboxes(existing.assignedExamIds);
+  } else {
+    if (titleSpan) titleSpan.textContent = 'Tambah Akun Dosen';
+    if (editIdInput) editIdInput.value = '';
+    if (statusSelect) statusSelect.value = 'AKTIF';
+    if (passInput) {
+      passInput.value = '';
+      passInput.required = true;
+      passInput.placeholder = 'Masukkan password login dosen';
+    }
+    if (passHint) passHint.textContent = '*';
+    renderDosenExamCheckboxes([]);
+  }
+
+  modal.classList.remove('hidden');
+  setTimeout(() => nidnInput?.focus(), 60);
+}
+
+export function closeDosenAccountModal() {
+  document.getElementById('modal-dosen-account')?.classList.add('hidden');
+}
+
+export async function handleSaveDosenAccount(e) {
+  e.preventDefault();
+  if (isDosenRoleActive()) {
+    showToast('Akses ditolak: Hanya Super Admin yang dapat menyimpan akun dosen.', 'error');
+    return;
+  }
+
+  const editId = (document.getElementById('dosen-edit-id')?.value || '').trim();
+  const nidn = (document.getElementById('dosen-nidn')?.value || '').trim();
+  const status = (document.getElementById('dosen-status')?.value || 'AKTIF').trim().toUpperCase();
+  const nama = (document.getElementById('dosen-nama')?.value || '').trim();
+  const password = document.getElementById('dosen-password')?.value || '';
+
+  const assignedExamIds = Array.from(
+    document.querySelectorAll('.dosen-exam-checkbox:checked')
+  ).map(cb => String(cb.value).trim());
+
+  if (!nidn || !nama) {
+    showToast('NIDN/Username dan Nama Lengkap Dosen wajib diisi.', 'warning');
+    return;
+  }
+  if (!editId && !password.trim()) {
+    showToast('Password login wajib diisi untuk akun dosen baru.', 'warning');
+    return;
+  }
+  if (password && password.trim().length < 5) {
+    showToast('Password dosen minimal 5 karakter.', 'warning');
+    return;
+  }
+
+  const payload = {
+    id: editId,
+    nidn,
+    username: nidn,
+    namaDosen: nama,
+    nama,
+    password: password.trim(),
+    status: status === 'NONAKTIF' ? 'NONAKTIF' : 'AKTIF',
+    assignedExamIds
+  };
+
+  showLoader(editId ? 'Memperbarui akun dosen...' : 'Menyimpan akun dosen baru...');
+  try {
+    const res = await runServer('saveDosenAccount', APP_STATE.token, payload);
+    if (!res || res.success === false) {
+      hideLoader();
+      showToast((res && res.message) || 'Gagal menyimpan akun dosen.', 'error');
+      return;
+    }
+
+    closeDosenAccountModal();
+    if (Array.isArray(res.dosenList)) {
+      APP_STATE.adminData.dosenList = res.dosenList.map(normalizeDosenRecord);
+      renderAdminDosenTable();
+    } else {
+      await loadAdminDashboard(false);
+    }
+    hideLoader();
+    showToast(res.message || 'Akun dosen berhasil disimpan.', 'success');
+  } catch (err) {
+    hideLoader();
+    showToast('Gagal menyimpan akun dosen: ' + err.message, 'error');
+  }
+}
+
+export async function handleDeleteDosenAccount(dosenId) {
+  if (isDosenRoleActive()) {
+    showToast('Akses ditolak: Hanya Super Admin yang dapat menghapus akun dosen.', 'error');
+    return;
+  }
+
+  const target = (APP_STATE.adminData.dosenList || [])
+    .map(normalizeDosenRecord)
+    .find(d => d.id === String(dosenId));
+  const label = target ? `${target.nama} (${target.nidn})` : dosenId;
+
+  const confirmed = window.confirm(
+    `Hapus akun dosen "${label}" secara permanen?\n\nDosen tersebut tidak akan lagi dapat masuk ke Dashboard Pengelola CBT.`
+  );
+  if (!confirmed) return;
+
+  showLoader('Menghapus akun dosen...');
+  try {
+    const res = await runServer('deleteDosenAccount', APP_STATE.token, dosenId);
+    if (!res || res.success === false) {
+      hideLoader();
+      showToast((res && res.message) || 'Gagal menghapus akun dosen.', 'error');
+      return;
+    }
+
+    if (Array.isArray(res.dosenList)) {
+      APP_STATE.adminData.dosenList = res.dosenList.map(normalizeDosenRecord);
+      renderAdminDosenTable();
+    } else {
+      await loadAdminDashboard(false);
+    }
+    hideLoader();
+    showToast(res.message || `Akun dosen ${label} berhasil dihapus.`, 'success');
+  } catch (err) {
+    hideLoader();
+    showToast('Gagal menghapus akun dosen: ' + err.message, 'error');
   }
 }
 
@@ -380,7 +885,7 @@ export function stopProctoringTimers() {
 }
 
 export function toggleProctoringAutoRefresh() {
-  ensureProctoringState();
+  ensureAdminStateDefaults();
   APP_STATE.proctoringAutoRefresh = !APP_STATE.proctoringAutoRefresh;
 
   const badge = document.getElementById('proctor-live-status-badge');
@@ -421,7 +926,7 @@ export function toggleProctoringAutoRefresh() {
 }
 
 export async function refreshProctoringDataNow(silent = false) {
-  ensureProctoringState();
+  ensureAdminStateDefaults();
   if (isProctorFetching) return;
   isProctorFetching = true;
 
@@ -502,14 +1007,30 @@ function formatLastSeenRelative(session) {
   return `${hrs} jam ${mins % 60} mnt lalu`;
 }
 
+function getRoleScopedProctoringSessions() {
+  const allSessions = APP_STATE.proctoringSessions || [];
+  if (!isDosenRoleActive()) return allSessions;
+
+  const allowedExamIds = new Set((APP_STATE.adminData.exams || []).map(ex => String(ex.idUjian)));
+  const allowedExamCodes = new Set(
+    (APP_STATE.adminData.exams || []).map(ex => String(ex.kodeUjian || '').toUpperCase())
+  );
+
+  return allSessions.filter(s => {
+    if (s.examId && allowedExamIds.has(String(s.examId))) return true;
+    if (s.examCode && allowedExamCodes.has(String(s.examCode).toUpperCase())) return true;
+    return false;
+  });
+}
+
 function updateProctoringTabBadge() {
   const badge = document.getElementById('proctoring-tab-badge');
   if (!badge) return;
-  badge.textContent = String((APP_STATE.proctoringSessions || []).length);
+  badge.textContent = String(getRoleScopedProctoringSessions().length);
 }
 
 export function renderLiveProctoringTable() {
-  ensureProctoringState();
+  ensureAdminStateDefaults();
   const tbody = document.getElementById('admin-proctoring-tbody');
   if (!tbody) return;
 
@@ -519,9 +1040,10 @@ export function renderLiveProctoringTable() {
 
   const activeExamId = String(APP_STATE.selectedExamId || '');
   const activeExamCode = String(APP_STATE.adminData?.config?.kodeUjian || '').toUpperCase();
+  const roleScoped = getRoleScopedProctoringSessions();
 
   // Filter cakupan mata kuliah
-  const scopedSessions = APP_STATE.proctoringSessions.filter(s => {
+  const scopedSessions = roleScoped.filter(s => {
     if (scopeVal === 'current') {
       if (activeExamId && s.examId) return s.examId === activeExamId;
       if (activeExamCode && s.examCode) return String(s.examCode).toUpperCase() === activeExamCode;
@@ -934,7 +1456,7 @@ export function openProctorViolationLogModal(sessionId) {
 // PENGATURAN UJIAN & KEAMANAN ADMIN
 // -------------------------------------------------------------------------
 export function populateAdminConfigForm() {
-  const cfg = APP_STATE.adminData.config;
+  const cfg = APP_STATE.adminData.config || {};
   document.getElementById('cfg-jenis-ujian').value = cfg.jenisUjian || '';
   document.getElementById('cfg-nama-mapel').value = cfg.namaMapel || '';
   document.getElementById('cfg-nama-univ').value = cfg.namaUniversitas || '';
@@ -957,6 +1479,11 @@ export function populateAdminConfigForm() {
 
 export async function handleSaveConfig(e) {
   e.preventDefault();
+  if (!APP_STATE.selectedExamId) {
+    showToast('Tidak ada mata kuliah aktif yang dipilih.', 'warning');
+    return;
+  }
+
   const payload = {
     idUjian: APP_STATE.selectedExamId,
     jenisUjian: document.getElementById('cfg-jenis-ujian').value.trim(),
@@ -993,6 +1520,11 @@ export async function handleSaveConfig(e) {
 
 export async function handleChangeAdminPassword(e) {
   e.preventDefault();
+  if (isDosenRoleActive()) {
+    showToast('Akses ditolak: Hanya Super Admin yang dapat mengubah password Super Administrator.', 'error');
+    return;
+  }
+
   const oldPass = document.getElementById('cfg-old-admin-pass').value;
   const newPass = document.getElementById('cfg-new-admin-pass').value;
 
@@ -1240,6 +1772,10 @@ export function initAdminGuideEditorEvents() {
 
   if (btnSave) {
     btnSave.addEventListener('click', async () => {
+      if (isDosenRoleActive()) {
+        showToast('Akses ditolak: Hanya Super Admin yang dapat mengubah petunjuk global.', 'error');
+        return;
+      }
       if (!editor) return;
       const cleanHtml = sanitizeGuideHtml(editor.innerHTML);
 
@@ -1277,6 +1813,11 @@ const windowAdminCoreBindings = {
   handleDeleteCurrentExam,
   loadAdminDashboard,
   switchAdminTab,
+  renderAdminDosenTable,
+  openDosenAccountModal,
+  closeDosenAccountModal,
+  handleSaveDosenAccount,
+  handleDeleteDosenAccount,
   stopProctoringTimers,
   toggleProctoringAutoRefresh,
   refreshProctoringDataNow,
@@ -1308,5 +1849,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     closeAddExtraTimeModal();
     closeNewExamModal();
+    closeDosenAccountModal();
   }
 });
