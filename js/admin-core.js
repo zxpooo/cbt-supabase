@@ -1579,6 +1579,112 @@ export function openProctorViolationLogModal(sessionId) {
   document.getElementById('modal-violation-log')?.classList.remove('hidden');
 }
 
+export function openProctorItemTimingModal(sessionId) {
+  const session = (APP_STATE.proctoringSessions || []).find(s => s.sessionId === String(sessionId));
+  if (!session) {
+    showToast('Data sesi peserta tidak ditemukan atau sudah selesai.', 'warning');
+    return;
+  }
+
+  const speedInfo = evaluateSessionSpeeding(session);
+  const badgeEl = document.getElementById('item-timing-speed-badge');
+  const studentInfoEl = document.getElementById('item-timing-student-info');
+  const summaryEl = document.getElementById('item-timing-summary-bar');
+  const bodyEl = document.getElementById('item-timing-modal-body');
+
+  if (badgeEl) {
+    if (speedInfo.isSpeeding) {
+      badgeEl.textContent = speedInfo.level === 'critical' ? 'Speeding Kritis' : 'Terlalu Cepat';
+      badgeEl.className =
+        'notion-pill px-2.5 py-0.5 bg-[#dd5b00]/15 text-[#793400] border border-[#dd5b00]/40 font-semibold';
+    } else {
+      badgeEl.textContent = 'Tempo Normal';
+      badgeEl.className =
+        'notion-pill px-2.5 py-0.5 bg-[#1aae39]/10 text-[#000000] border border-[#1aae39]/30 font-semibold';
+    }
+  }
+
+  if (studentInfoEl) {
+    studentInfoEl.textContent = `${session.studentName} • ${session.studentClass} • [${session.examCode}] ${session.examMapel}`;
+  }
+
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e]">
+        Rata-rata: <strong class="text-[#000000]">${speedInfo.avgSecPerItem} dtk/soal</strong>
+      </span>
+      <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e]">
+        Total Tercatat: <strong class="text-[#000000]">${escapeHtml(formatCompactSeconds(speedInfo.totalTimedSec))}</strong>
+      </span>
+      <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e]">
+        Jawaban Kilat (&le;${SPEEDING_FAST_ITEM_SEC} dtk): <strong class="${
+          speedInfo.fastItemsCount > 0 ? 'text-[#793400]' : 'text-[#000000]'
+        }">${speedInfo.fastItemsCount} butir</strong>
+      </span>
+    `;
+  }
+
+  if (bodyEl) {
+    if (!speedInfo.items || speedInfo.items.length === 0) {
+      bodyEl.innerHTML = `
+        <div class="p-4 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[14px] text-[#615d59]">
+          Belum ada catatan durasi pengerjaan per soal untuk sesi ini (menunggu sinkronisasi berikutnya dari perangkat peserta).
+        </div>
+      `;
+    } else {
+      const maxSec = Math.max(30, ...speedInfo.items.map(it => it.detik));
+      bodyEl.innerHTML = speedInfo.items
+        .map(it => {
+          const isFast = it.dijawab && it.detik > 0 && it.detik <= SPEEDING_FAST_ITEM_SEC;
+          const isWarn = it.dijawab && it.detik > SPEEDING_FAST_ITEM_SEC && it.detik < SPEEDING_WARNING_AVG_SEC;
+          const barPct = Math.min(100, Math.max(4, Math.round((it.detik / maxSec) * 100)));
+          const barColor = isFast ? 'bg-[#dd5b00]' : isWarn ? 'bg-[#62aef0]' : 'bg-[#1aae39]';
+
+          return `
+            <div class="p-3.5 rounded-[8px] bg-[#f6f5f4] border ${
+              isFast ? 'border-[#dd5b00]/40' : 'border-[#e6e6e6]'
+            } space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold text-[14px] text-[#000000]">Soal No. ${it.nomorSoal}</span>
+                  <span class="notion-pill px-2 py-0.5 bg-white text-[#615d59] border border-[#e6e6e6] text-[11.5px]">
+                    ${escapeHtml(it.jenisSoal)}
+                  </span>
+                  ${
+                    it.dijawab
+                      ? `<span class="notion-pill px-2 py-0.5 bg-[#1aae39]/10 text-[#000000] border border-[#1aae39]/30 text-[11.5px]">Dijawab</span>`
+                      : `<span class="notion-pill px-2 py-0.5 bg-white text-[#615d59] border border-[#e6e6e6] text-[11.5px]">Belum Dijawab</span>`
+                  }
+                  ${
+                    isFast
+                      ? `<span class="notion-pill px-2 py-0.5 bg-[#dd5b00]/15 text-[#793400] border border-[#dd5b00]/30 text-[11.5px] font-semibold">Terlalu Cepat</span>`
+                      : ''
+                  }
+                </div>
+                <span class="font-mono text-[13.5px] font-semibold ${
+                  isFast ? 'text-[#793400]' : 'text-[#000000]'
+                }">
+                  ${escapeHtml(formatCompactSeconds(it.detik))}
+                </span>
+              </div>
+              <div class="w-full h-1.5 bg-white rounded-full overflow-hidden border border-[#e6e6e6]">
+                <div class="h-full ${barColor} rounded-full" style="width: ${barPct}%"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  document.getElementById('modal-proctor-item-timing')?.classList.remove('hidden');
+}
+
+export function closeProctorItemTimingModal() {
+  document.getElementById('modal-proctor-item-timing')?.classList.add('hidden');
+}
+
+
 // -------------------------------------------------------------------------
 // PENGATURAN UJIAN & KEAMANAN ADMIN
 // -------------------------------------------------------------------------
@@ -1956,6 +2062,8 @@ const windowAdminCoreBindings = {
   handleForceFinishSession,
   handleResetStudentSessionFromProctor,
   openProctorViolationLogModal,
+  openProctorItemTimingModal,
+  closeProctorItemTimingModal,
   populateAdminConfigForm,
   handleSaveConfig,
   handleChangeAdminPassword,
@@ -1977,5 +2085,7 @@ document.addEventListener('keydown', e => {
     closeAddExtraTimeModal();
     closeNewExamModal();
     closeDosenAccountModal();
+    closeProctorItemTimingModal();
   }
 });
+
