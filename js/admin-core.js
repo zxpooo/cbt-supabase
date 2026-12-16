@@ -10,6 +10,10 @@ import { populateResultsClassFilter, renderResultsTable, renderItemAnalysisTable
 // =========================================================================
 const PROCTOR_POLL_INTERVAL_MS = 15000; // Sinkronisasi server tiap 15 detik
 const PROCTOR_OFFLINE_THRESHOLD_SEC = 90; // Status terputus/idle jika > 90 detik tanpa sinyal
+const SPEEDING_MIN_ANSWERED = 3; // Minimal 3 soal terjawab agar evaluasi rata-rata valid
+const SPEEDING_CRITICAL_AVG_SEC = 8; // Rata-rata < 8 dtk/soal -> Speeding Kritis
+const SPEEDING_WARNING_AVG_SEC = 15; // Rata-rata < 15 dtk/soal -> Terlalu Cepat
+const SPEEDING_FAST_ITEM_SEC = 5; // Butir dijawab <= 5 detik dihitung sebagai jawaban kilat
 
 let proctorPollTimerId = null;
 let proctorCountdownTimerId = null;
@@ -207,7 +211,14 @@ function normalizeProctorSession(raw = {}) {
     violationCount: Number(
       raw.violationCount ?? raw.jumlahPelanggaran ?? raw.violation_count ?? raw.jumlah_pelanggaran ?? 0
     ),
-    violationLogs: logs
+    violationLogs: logs,
+    waktuPerSoal:
+      raw.waktuPerSoal && typeof raw.waktuPerSoal === 'object' && !Array.isArray(raw.waktuPerSoal)
+        ? raw.waktuPerSoal
+        : raw.waktu_per_soal && typeof raw.waktu_per_soal === 'object' && !Array.isArray(raw.waktu_per_soal)
+          ? raw.waktu_per_soal
+          : {},
+    itemTimings: Array.isArray(raw.itemTimings) ? raw.itemTimings : []
   };
 }
 
@@ -1006,6 +1017,95 @@ function formatLastSeenRelative(session) {
   const hrs = Math.floor(mins / 60);
   return `${hrs} jam ${mins % 60} mnt lalu`;
 }
+function formatCompactSeconds(totalSec) {
+  const sec = Math.max(0, Math.round(Number(totalSec) || 0));
+  if (sec < 60) return `${sec} dtk`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return s > 0 ? `${m} mnt ${s} dtk` : `${m} mnt`;
+}
+
+function getSessionItemTimings(session) {
+  const questionLookup = {};
+  (APP_STATE.adminData?.questions || []).forEach(q => {
+    if (q.idSoal) {
+      questionLookup[String(q.idSoal)] = {
+        nomorSoal: Number(q.nomorSoal) || 0,
+        jenisSoal: q.jenisSoal || 'Pilihan Ganda'
+      };
+    }
+  });
+
+  if (Array.isArray(session.itemTimings) && session.itemTimings.length > 0) {
+    return session.itemTimings
+      .map((item, idx) => {
+        const localMeta = questionLookup[String(item.idSoal)] || {};
+        return {
+          idSoal: String(item.idSoal || ''),
+          nomorSoal: Number(item.nomorSoal) || localMeta.nomorSoal || idx + 1,
+          jenisSoal: item.jenisSoal || localMeta.jenisSoal || 'Pilihan Ganda',
+          detik: Math.max(0, Math.round(Number(item.detik) || 0)),
+          dijawab: Boolean(item.dijawab),
+          jawaban: item.jawaban || ''
+        };
+      })
+      .sort((a, b) => a.nomorSoal - b.nomorSoal);
+  }
+
+  const waktuMap = session.waktuPerSoal || {};
+  return Object.entries(waktuMap)
+    .map(([idSoal, sec], idx) => {
+      const localMeta = questionLookup[String(idSoal)] || {};
+      return {
+        idSoal: String(idSoal),
+        nomorSoal: localMeta.nomorSoal || idx + 1,
+        jenisSoal: localMeta.jenisSoal || 'Pilihan Ganda',
+        detik: Math.max(0, Math.round(Number(sec) || 0)),
+        dijawab: true,
+        jawaban: ''
+      };
+    })
+    .sort((a, b) => a.nomorSoal - b.nomorSoal);
+}
+
+function evaluateSessionSpeeding(session) {
+  const items = getSessionItemTimings(session);
+  const answeredItems = items.filter(it => it.dijawab);
+  const answeredCount = Math.max(Number(session.answeredCount) || 0, answeredItems.length);
+
+  const totalTimedSec =
+    answeredItems.length > 0
+      ? answeredItems.reduce((sum, it) => sum + it.detik, 0)
+      : items.reduce((sum, it) => sum + it.detik, 0);
+
+  const avgSecPerItem = answeredCount > 0 ? Math.round((totalTimedSec / answeredCount) * 10) / 10 : 0;
+  const fastItemsCount = answeredItems.filter(it => it.detik > 0 && it.detik <= SPEEDING_FAST_ITEM_SEC).length;
+
+  let level = 'normal';
+  if (answeredCount >= SPEEDING_MIN_ANSWERED && totalTimedSec > 0) {
+    if (
+      avgSecPerItem < SPEEDING_CRITICAL_AVG_SEC ||
+      fastItemsCount >= Math.max(3, Math.ceil(answeredCount * 0.6))
+    ) {
+      level = 'critical';
+    } else if (
+      avgSecPerItem < SPEEDING_WARNING_AVG_SEC ||
+      fastItemsCount >= Math.ceil(answeredCount * 0.4)
+    ) {
+      level = 'warning';
+    }
+  }
+
+  return {
+    isSpeeding: level !== 'normal',
+    level,
+    avgSecPerItem,
+    totalTimedSec,
+    fastItemsCount,
+    answeredCount,
+    items
+  };
+}
 
 function getRoleScopedProctoringSessions() {
   const allSessions = APP_STATE.proctoringSessions || [];
@@ -1055,31 +1155,37 @@ export function renderLiveProctoringTable() {
   let onlineCount = 0;
   let disconnectedCount = 0;
   let flaggedCount = 0;
+  let speedingCount = 0;
 
   scopedSessions.forEach(s => {
     if (isSessionOnline(s)) onlineCount++;
     else disconnectedCount++;
     if (Number(s.violationCount || 0) >= 1) flaggedCount++;
+    if (evaluateSessionSpeeding(s).isSpeeding) speedingCount++;
   });
 
   const elTotal = document.getElementById('kpi-proctor-total');
   const elOnline = document.getElementById('kpi-proctor-online');
   const elDisc = document.getElementById('kpi-proctor-disconnected');
   const elFlag = document.getElementById('kpi-proctor-flagged');
+  const elSpeed = document.getElementById('kpi-proctor-speeding');
 
   if (elTotal) elTotal.textContent = String(scopedSessions.length);
   if (elOnline) elOnline.textContent = String(onlineCount);
   if (elDisc) elDisc.textContent = String(disconnectedCount);
   if (elFlag) elFlag.textContent = String(flaggedCount);
+  if (elSpeed) elSpeed.textContent = String(speedingCount);
 
   // Terapkan filter pencarian & status koneksi
   const filteredSessions = scopedSessions.filter(s => {
     const online = isSessionOnline(s);
     const violations = Number(s.violationCount || 0);
+    const speedInfo = evaluateSessionSpeeding(s);
 
     if (statusFilter === 'online' && !online) return false;
     if (statusFilter === 'disconnected' && online) return false;
     if (statusFilter === 'flagged' && violations < 1) return false;
+    if (statusFilter === 'speeding' && !speedInfo.isSpeeding) return false;
 
     if (searchVal) {
       const hay = `${s.studentName} ${s.studentNim} ${s.studentClass} ${s.examCode} ${s.examMapel}`.toLowerCase();
@@ -1149,6 +1255,26 @@ export function renderLiveProctoringTable() {
                <span>${violations}x Tab</span>
              </button>`
           : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0x Aman</span>`;
+      const speedInfo = evaluateSessionSpeeding(session);
+      const speedBadgeHtml = speedInfo.isSpeeding
+        ? `<button type="button" onclick="openProctorItemTimingModal('${escapeHtml(session.sessionId)}')"
+             title="Klik untuk melihat rincian waktu pengerjaan per soal"
+             class="mt-1.5 notion-pill px-2.5 py-0.5 ${
+               speedInfo.level === 'critical'
+                 ? 'bg-[#dd5b00]/15 text-[#793400] border border-[#dd5b00]/40 font-bold'
+                 : 'bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 font-semibold'
+             } hover:bg-[#dd5b00]/25 inline-flex items-center gap-1.5 text-[11.5px] transition-colors">
+             <span class="w-2 h-2 rounded-full bg-[#dd5b00] animate-pulse"></span>
+             <span>Speeding • ~${speedInfo.avgSecPerItem} dtk/soal</span>
+           </button>`
+        : speedInfo.answeredCount > 0 || speedInfo.items.length > 0
+          ? `<button type="button" onclick="openProctorItemTimingModal('${escapeHtml(session.sessionId)}')"
+               title="Klik untuk melihat rincian waktu pengerjaan per soal"
+               class="mt-1.5 notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] hover:border-[#0075de]/40 hover:text-[#0075de] inline-flex items-center gap-1 text-[11.5px] transition-colors">
+               <span>⏱ ~${speedInfo.avgSecPerItem} dtk/soal</span>
+             </button>`
+          : '';
+
 
       return `
         <tr class="hover:bg-[#f6f5f4]/60 transition-colors">
@@ -1180,6 +1306,7 @@ export function renderLiveProctoringTable() {
             <div class="w-full h-2 bg-[#f6f5f4] rounded-full overflow-hidden border border-[#e6e6e6]">
               <div class="h-full bg-[#0075de] rounded-full transition-all duration-300" style="width: ${pct}%"></div>
             </div>
+            ${speedBadgeHtml}
           </td>
 
           <td class="py-3.5 px-4 align-top whitespace-nowrap">
