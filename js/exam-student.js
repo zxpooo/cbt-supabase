@@ -27,6 +27,71 @@ const SYNC_QUEUE_RUNTIME = {
   pendingSubmit: false,
   isAutoSubmit: false
 };
+// =========================================================================
+// PELACAKAN DURASI PENGERJAAN PER SOAL (FITUR #21)
+// =========================================================================
+const ITEM_TIMER_RUNTIME = {
+  activeIdSoal: null,
+  activeStartedAtMs: 0,
+  residualMsByQuestion: {}
+};
+
+function ensureWaktuPerSoalState() {
+  if (!APP_STATE.waktuPerSoal || typeof APP_STATE.waktuPerSoal !== 'object' || Array.isArray(APP_STATE.waktuPerSoal)) {
+    APP_STATE.waktuPerSoal = {};
+  }
+  return APP_STATE.waktuPerSoal;
+}
+
+export function flushActiveItemTimer() {
+  if (APP_STATE.isSimulation || APP_STATE.role !== 'student') return ensureWaktuPerSoalState();
+
+  const waktuMap = ensureWaktuPerSoalState();
+  const activeId = ITEM_TIMER_RUNTIME.activeIdSoal;
+  const startedAt = Number(ITEM_TIMER_RUNTIME.activeStartedAtMs) || 0;
+
+  if (!activeId || startedAt <= 0) {
+    return waktuMap;
+  }
+
+  const now = Date.now();
+  const elapsedMs = Math.max(0, now - startedAt);
+  ITEM_TIMER_RUNTIME.activeStartedAtMs = now;
+
+  if (elapsedMs > 0) {
+    const prevResidual = Number(ITEM_TIMER_RUNTIME.residualMsByQuestion[activeId]) || 0;
+    const totalMs = prevResidual + elapsedMs;
+    const wholeSeconds = Math.floor(totalMs / 1000);
+    ITEM_TIMER_RUNTIME.residualMsByQuestion[activeId] = totalMs % 1000;
+
+    if (wholeSeconds > 0) {
+      waktuMap[activeId] = (Number(waktuMap[activeId]) || 0) + wholeSeconds;
+      writePersistedSyncQueue();
+    }
+  }
+
+  return waktuMap;
+}
+
+export function activateItemTimerForQuestion(idSoal) {
+  if (APP_STATE.isSimulation || APP_STATE.role !== 'student' || SYNC_QUEUE_RUNTIME.pendingSubmit) return;
+
+  const cleanId = String(idSoal || '').trim();
+  if (!cleanId) return;
+
+  ensureWaktuPerSoalState();
+
+  // Jika soal yang sama dirender ulang (misal saat klik opsi jawaban/ragu-ragu), lanjutkan timer tanpa reset
+  if (ITEM_TIMER_RUNTIME.activeIdSoal === cleanId && ITEM_TIMER_RUNTIME.activeStartedAtMs > 0) {
+    return;
+  }
+
+  flushActiveItemTimer();
+  ITEM_TIMER_RUNTIME.activeIdSoal = cleanId;
+  ITEM_TIMER_RUNTIME.activeStartedAtMs = Date.now();
+}
+
+window.flushActiveItemTimer = flushActiveItemTimer;
 
 function getSyncQueueStorageKey(idSesi) {
   const cleanId = String(idSesi || APP_STATE.idSesi || '').trim();
@@ -58,6 +123,7 @@ function writePersistedSyncQueue() {
       syncedRev: SYNC_QUEUE_RUNTIME.syncedRev,
       answers: Object.assign({}, APP_STATE.answers || {}),
       doubtful: Array.isArray(APP_STATE.doubtful) ? APP_STATE.doubtful.slice() : [],
+      waktuPerSoal: Object.assign({}, ensureWaktuPerSoalState()),
       pendingSubmit: Boolean(SYNC_QUEUE_RUNTIME.pendingSubmit),
       isAutoSubmit: Boolean(SYNC_QUEUE_RUNTIME.isAutoSubmit),
       updatedAt: Date.now()
@@ -81,7 +147,11 @@ export function clearPersistedSyncQueue(idSesi) {
   SYNC_QUEUE_RUNTIME.isFlushing = false;
   SYNC_QUEUE_RUNTIME.pendingSubmit = false;
   SYNC_QUEUE_RUNTIME.isAutoSubmit = false;
-
+  ITEM_TIMER_RUNTIME.activeIdSoal = null;
+  ITEM_TIMER_RUNTIME.activeStartedAtMs = 0;
+  ITEM_TIMER_RUNTIME.residualMsByQuestion = {};
+  APP_STATE.waktuPerSoal = {};
+  
   const key = getSyncQueueStorageKey(idSesi);
   if (key) {
     try {
@@ -117,6 +187,13 @@ function hydrateExamStateFromLocalQueue() {
     if (Array.isArray(saved.doubtful)) {
       APP_STATE.doubtful = saved.doubtful.slice();
     }
+    if (saved.waktuPerSoal && typeof saved.waktuPerSoal === 'object' && !Array.isArray(saved.waktuPerSoal)) {
+    const targetMap = ensureWaktuPerSoalState();
+    Object.keys(saved.waktuPerSoal).forEach(k => {
+      const localSec = Math.max(0, Math.round(Number(saved.waktuPerSoal[k]) || 0));
+      const currentSec = Math.max(0, Math.round(Number(targetMap[k]) || 0));
+      targetMap[k] = Math.max(currentSec, localSec);
+    });
   }
 
   SYNC_QUEUE_RUNTIME.rev = savedRev;
@@ -285,13 +362,16 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
   const pendingDelta = targetRev - SYNC_QUEUE_RUNTIME.syncedRev;
   renderQueueStatusIndicator('syncing', pendingDelta);
 
-  try {
+    try {
+    const currentItemTimes = flushActiveItemTimer();
     const res = await runServer(
       'syncStudentProgress',
       APP_STATE.token,
       APP_STATE.answers || {},
-      APP_STATE.doubtful || []
+      APP_STATE.doubtful || [],
+      currentItemTimes
     );
+
 
     if (!res) {
       throw new Error('Tidak ada respons dari server.');
@@ -537,6 +617,8 @@ export function startExamCountdownTimer() {
 export function renderCurrentQuestion() {
   const q = APP_STATE.questions[APP_STATE.currentIndex];
   if (!q) return;
+
+  activateItemTimerForQuestion(q.idSoal);
 
   const displayNo = APP_STATE.currentIndex + 1;
   const stimulusBody = document.getElementById('stimulus-body');
@@ -803,6 +885,7 @@ export function closeMobilePanels() {
 export function handleTabOrWindowViolation(reasonOrPayload) {
   if (APP_STATE.role !== 'student' || APP_STATE.isSubmitting || SYNC_QUEUE_RUNTIME.pendingSubmit) return;
   if (document.getElementById('view-exam').classList.contains('hidden')) return;
+  flushActiveItemTimer();
 
   const now = Date.now();
   if (now - APP_STATE.lastViolationTimestamp < 3000) {
@@ -914,6 +997,7 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
   }
 
   // Kunci niat pengumpulan di antrean lokal agar tidak pernah hilang meski offline
+  flushActiveItemTimer();
   SYNC_QUEUE_RUNTIME.pendingSubmit = true;
   SYNC_QUEUE_RUNTIME.isAutoSubmit = Boolean(isAutoSubmit);
   saveProgressToLocal();
@@ -945,8 +1029,15 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     renderQueueStatusIndicator('syncing', 0);
   }
 
-  try {
-    const res = await runServer('submitStudentExam', APP_STATE.token, APP_STATE.answers, Boolean(isAutoSubmit));
+    try {
+    const res = await runServer(
+      'submitStudentExam',
+      APP_STATE.token,
+      APP_STATE.answers,
+      Boolean(isAutoSubmit),
+      APP_STATE.waktuPerSoal || {}
+    );
+
     hideLoader();
 
     if (!res) {
