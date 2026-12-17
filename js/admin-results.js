@@ -337,7 +337,10 @@ const SPEEDING_FAST_ITEM_SEC = 5; // Butir dijawab <= 5 detik dihitung sebagai j
 
 function formatCompactSeconds(totalSec) {
   const sec = Math.max(0, Math.round(Number(totalSec) || 0));
-  if (sec < 60) return `${sec} dtk`; const m = Math.floor(sec / 60); const s = sec \% 60; return s > 0 ? `${m} mnt ${s} dtk` : `${m} mnt`;
+  if (sec < 60) return `${sec} dtk`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return s > 0 ? `${m} mnt ${s} dtk` : `${m} mnt`;
 }
 
 function normalizeResultWaktuPerSoal(record) {
@@ -501,7 +504,8 @@ export function renderStudentResultDetailBody() {
   });
 
   const totalTimeNote = stats.hasAnyTiming && stats.totalTimedSec > 0
-    ? ` • Total waktu tercatat: ${formatCompactSeconds(stats.totalTimedSec)}` : ''; document.getElementById('detail-modal-footer-note').textContent = `Menampilkan ${filteredItems.length} dari ${questions.length} butir soal.${totalTimeNote}`;
+    ? ` • Total waktu tercatat: ${formatCompactSeconds(stats.totalTimedSec)}` : ''; 
+    document.getElementById('detail-modal-footer-note').textContent = `Menampilkan ${filteredItems.length} dari ${questions.length} butir soal.${totalTimeNote}`;
 
   const hasAnyDetail = Object.keys(detailMap).length > 0;
   const legacyNotice = !hasAnyDetail
@@ -631,7 +635,7 @@ export function renderStudentResultDetailBody() {
 
       return `
         <div class="flex items-start justify-between gap-2 p-2.5 rounded-[8px] border text-[13px] ${rowStyle}">
-          <div><strong class="font-semibold text-[#000000]">${k}.</strong>${escapeHtml(optText)}</div>
+          <div><strong class="font-semibold text-[#000000]">${k}.</strong> ${escapeHtml(optText)}</div>
           <div class="shrink-0">${tagsHtml}</div>
         </div>
       `;
@@ -864,7 +868,7 @@ export function exportResultsToExcel() {
   rows.forEach((r, idx) => {
     const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
     const idPrefix = hasNim
-      ? [idx + 1, r.namaMahasiswa || '-', r.nim || '-', r.kelas || '-']
+      ? [idx + 1, r.namaMahasiswa || '-', resolveStudentNim(r) || '-', r.kelas || '-']
       : [idx + 1, r.namaMahasiswa || '-', r.kelas || '-'];
 
     const itemCells = questions.map((q, qIdx) => {
