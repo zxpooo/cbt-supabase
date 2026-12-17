@@ -180,7 +180,7 @@ function hydrateExamStateFromLocalQueue() {
   const savedRev = Number(saved.rev) || 0;
   const savedSyncedRev = Number(saved.syncedRev) || 0;
 
-  if (savedRev > savedSyncedRev || saved.pendingSubmit) {
+    if (savedRev > savedSyncedRev || saved.pendingSubmit) {
     if (saved.answers && typeof saved.answers === 'object') {
       APP_STATE.answers = Object.assign({}, APP_STATE.answers || {}, saved.answers);
     }
@@ -188,12 +188,13 @@ function hydrateExamStateFromLocalQueue() {
       APP_STATE.doubtful = saved.doubtful.slice();
     }
     if (saved.waktuPerSoal && typeof saved.waktuPerSoal === 'object' && !Array.isArray(saved.waktuPerSoal)) {
-    const targetMap = ensureWaktuPerSoalState();
-    Object.keys(saved.waktuPerSoal).forEach(k => {
-      const localSec = Math.max(0, Math.round(Number(saved.waktuPerSoal[k]) || 0));
-      const currentSec = Math.max(0, Math.round(Number(targetMap[k]) || 0));
-      targetMap[k] = Math.max(currentSec, localSec);
-    });
+      const targetMap = ensureWaktuPerSoalState();
+      Object.keys(saved.waktuPerSoal).forEach(k => {
+        const localSec = Math.max(0, Math.round(Number(saved.waktuPerSoal[k]) || 0));
+        const currentSec = Math.max(0, Math.round(Number(targetMap[k]) || 0));
+        targetMap[k] = Math.max(currentSec, localSec);
+      });
+    }
   }
 
   SYNC_QUEUE_RUNTIME.rev = savedRev;
