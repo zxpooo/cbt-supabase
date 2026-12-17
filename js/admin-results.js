@@ -188,6 +188,16 @@ export function renderResultsTable() {
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 text-[#dd5b00] shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </button>`
       : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0</span>`;
+    const speedInfo = evaluateResultTimingStats(r);
+    const speedHintHtml = speedInfo.isSpeeding
+      ? `<div class="mt-1">
+          <span class="notion-pill px-2 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 text-[11px] font-semibold inline-flex items-center gap-1"
+            title="Klik baris ini untuk memeriksa rincian durasi per soal">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#dd5b00]"></span>
+            <span>Speeding &bull; ~${speedInfo.avgSecPerItem} dtk/soal</span>
+          </span>
+        </div>`
+      : '';
     return `
       <tr onclick="openStudentResultDetailModal(${idx})"
         title="Klik untuk melihat rincian jawaban per soal"
@@ -214,7 +224,10 @@ export function renderResultsTable() {
           <span class="text-[#615d59]">${r.totalSalah} Salah</span>
         </td>
         <td class="py-3.5 px-4">${violBadge}</td>
-        <td class="py-3.5 px-4 text-[13px] text-[#615d59]">${escapeHtml(r.statusPengumpulan)}</td>
+        <td class="py-3.5 px-4 text-[13px] text-[#615d59]">
+          <div>${escapeHtml(r.statusPengumpulan)}</div>
+          ${speedHintHtml}
+        </td>
       </tr>
     `;
   }).join('');
@@ -317,6 +330,124 @@ export function closeViolationLogModal() {
 window.openViolationLogModal = openViolationLogModal;
 window.closeViolationLogModal = closeViolationLogModal;
 
+const SPEEDING_MIN_ANSWERED = 3; // Minimal 3 soal terukur agar evaluasi rata-rata valid
+const SPEEDING_CRITICAL_AVG_SEC = 8; // Rata-rata < 8 dtk/soal -> Speeding Kritis
+const SPEEDING_WARNING_AVG_SEC = 15; // Rata-rata < 15 dtk/soal -> Terlalu Cepat
+const SPEEDING_FAST_ITEM_SEC = 5; // Butir dijawab <= 5 detik dihitung sebagai jawaban kilat
+
+function formatCompactSeconds(totalSec) {
+  const sec = Math.max(0, Math.round(Number(totalSec) || 0));
+  if (sec < 60) return `${sec} dtk`; const m = Math.floor(sec / 60); const s = sec \% 60; return s > 0 ? `${m} mnt ${s} dtk` : `${m} mnt`;
+}
+
+function normalizeResultWaktuPerSoal(record) {
+  let raw = record?.waktuPerSoal ?? record?.waktu_per_soal ?? null;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch (_) {
+      raw = null;
+    }
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const clean = {};
+  Object.entries(raw).forEach(([idSoal, secVal]) => {
+    const key = String(idSoal || '').trim();
+    if (!key) return;
+    const sec = Number(secVal);
+    clean[key] = Number.isFinite(sec) ? Math.min(86400, Math.max(0, Math.round(sec))) : 0;
+  });
+  return clean;
+}
+
+function evaluateResultTimingStats(record, itemsWithStatus = null) {
+  const waktuMap = normalizeResultWaktuPerSoal(record);
+  const hasAnyTiming = Object.keys(waktuMap).length > 0;
+  const detailMap = record?.detailJawaban && typeof record.detailJawaban === 'object' ? record.detailJawaban : {};
+
+  let answeredTimedCount = 0;
+  let totalTimedSec = 0;
+  let fastItemsCount = 0;
+  let fastestItem = null;
+  let slowestItem = null;
+  let maxBarSec = 30;
+
+  if (hasAnyTiming) {
+    if (Array.isArray(itemsWithStatus) && itemsWithStatus.length > 0) {
+      const timedItems = itemsWithStatus.filter(it => it.itemSeconds !== null);
+      const answeredTimedItems = timedItems.filter(it => Boolean(it.studentAns));
+      const baseItems = answeredTimedItems.length > 0 ? answeredTimedItems : timedItems;
+
+      if (baseItems.length > 0) {
+        answeredTimedCount = baseItems.length;
+        totalTimedSec = baseItems.reduce((sum, it) => sum + it.itemSeconds, 0);
+        fastItemsCount = baseItems.filter(
+          it => Boolean(it.studentAns) && it.itemSeconds > 0 && it.itemSeconds <= SPEEDING_FAST_ITEM_SEC
+        ).length;
+
+        const positiveItems = baseItems.filter(it => it.itemSeconds > 0);
+        if (positiveItems.length > 0) {
+          fastestItem = positiveItems.reduce((min, it) => (it.itemSeconds < min.itemSeconds ? it : min), positiveItems[0]);
+          slowestItem = positiveItems.reduce((max, it) => (it.itemSeconds > max.itemSeconds ? it : max), positiveItems[0]);
+        }
+        maxBarSec = Math.max(30, ...timedItems.map(it => it.itemSeconds || 0));
+      } else {
+        // Fallback bila ID soal di waktuPerSoal sudah berbeda dari bank soal saat ini
+        const vals = Object.values(waktuMap);
+        answeredTimedCount = vals.length;
+        totalTimedSec = vals.reduce((sum, sec) => sum + sec, 0);
+        fastItemsCount = vals.filter(sec => sec > 0 && sec <= SPEEDING_FAST_ITEM_SEC).length;
+      }
+    } else {
+      // Mode ringkas untuk baris tabel rekap hasil
+      const entries = Object.entries(waktuMap);
+      const answeredEntries = entries.filter(([idSoal]) => {
+        const ans = detailMap[idSoal]?.jawaban;
+        return ans !== undefined && ans !== null && String(ans).trim() !== '' && String(ans).trim() !== '-';
+      });
+      const baseEntries = answeredEntries.length > 0 ? answeredEntries : entries;
+      answeredTimedCount = baseEntries.length;
+      totalTimedSec = baseEntries.reduce((sum, [, sec]) => sum + sec, 0);
+      fastItemsCount = answeredEntries.length > 0
+        ? answeredEntries.filter(([, sec]) => sec > 0 && sec <= SPEEDING_FAST_ITEM_SEC).length
+        : 0;
+    }
+  }
+
+  const avgSecPerItem = answeredTimedCount > 0 ? Math.round((totalTimedSec / answeredTimedCount) * 10) / 10 : 0;
+
+  let level = 'normal';
+  if (hasAnyTiming && answeredTimedCount >= SPEEDING_MIN_ANSWERED && totalTimedSec > 0) {
+    if (
+      avgSecPerItem < SPEEDING_CRITICAL_AVG_SEC ||
+      fastItemsCount >= Math.max(3, Math.ceil(answeredTimedCount * 0.6))
+    ) {
+      level = 'critical';
+    } else if (
+      avgSecPerItem < SPEEDING_WARNING_AVG_SEC ||
+      fastItemsCount >= Math.ceil(answeredTimedCount * 0.4)
+    ) {
+      level = 'warning';
+    }
+  }
+
+  return {
+    waktuMap,
+    hasAnyTiming,
+    isSpeeding: level !== 'normal',
+    level,
+    answeredTimedCount,
+    totalTimedSec,
+    avgSecPerItem,
+    fastItemsCount,
+    fastestItem,
+    slowestItem,
+    maxBarSec
+  };
+}
+
 export function filterStudentResultDetailItems(filterMode) {
   UI_STATE.activeDetailFilter = filterMode;
 
@@ -330,6 +461,8 @@ export function filterStudentResultDetailItems(filterMode) {
   renderStudentResultDetailBody();
 }
 
+window.filterStudentResultDetailItems = filterStudentResultDetailItems;
+
 export function renderStudentResultDetailBody() {
   const container = document.getElementById('detail-modal-body');
   const record = UI_STATE.activeDetailResult;
@@ -337,6 +470,7 @@ export function renderStudentResultDetailBody() {
 
   const questions = (APP_STATE.adminData.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
   const detailMap = record.detailJawaban && typeof record.detailJawaban === 'object' ? record.detailJawaban : {};
+  const waktuMap = normalizeResultWaktuPerSoal(record);
 
   if (questions.length === 0) {
     container.innerHTML = `<div class="py-10 text-center text-[14px] text-[#615d59]">Bank soal pada mata kuliah ini kosong atau telah dihapus.</div>`;
@@ -348,32 +482,125 @@ export function renderStudentResultDetailBody() {
     const studentAns = det.jawaban && det.jawaban !== '-' ? String(det.jawaban) : '';
     const isCorrect = Boolean(det.benar);
     const earnedScore = typeof det.skor === 'number' ? det.skor : (isCorrect ? q.bobot : 0);
-    return { q, studentAns, isCorrect, earnedScore };
+
+    const hasTimingKey = Object.prototype.hasOwnProperty.call(waktuMap, q.idSoal);
+    const itemSeconds = hasTimingKey ? waktuMap[q.idSoal] : null;
+    const isFastItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > 0 && itemSeconds <= SPEEDING_FAST_ITEM_SEC;
+    const isWarnItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > SPEEDING_FAST_ITEM_SEC && itemSeconds < SPEEDING_WARNING_AVG_SEC;
+
+    return { q, studentAns, isCorrect, earnedScore, itemSeconds, isFastItem, isWarnItem };
   });
+
+  const stats = evaluateResultTimingStats(record, itemsWithStatus);
 
   const filteredItems = itemsWithStatus.filter(item => {
     if (UI_STATE.activeDetailFilter === 'correct') return item.isCorrect;
     if (UI_STATE.activeDetailFilter === 'wrong') return !item.isCorrect;
+    if (UI_STATE.activeDetailFilter === 'fast') return item.isFastItem;
     return true;
   });
 
-  document.getElementById('detail-modal-footer-note').textContent =
-    `Menampilkan ${filteredItems.length} dari ${questions.length} butir soal.`;
-
-  if (filteredItems.length === 0) {
-    container.innerHTML = `<div class="py-10 text-center text-[14px] text-[#615d59]">Tidak ada butir soal untuk kategori filter ini.</div>`;
-    return;
-  }
+  const totalTimeNote = stats.hasAnyTiming && stats.totalTimedSec > 0
+    ? ` • Total waktu tercatat: ${formatCompactSeconds(stats.totalTimedSec)}` : ''; document.getElementById('detail-modal-footer-note').textContent = `Menampilkan ${filteredItems.length} dari ${questions.length} butir soal.${totalTimeNote}`;
 
   const hasAnyDetail = Object.keys(detailMap).length > 0;
   const legacyNotice = !hasAnyDetail
     ? `<div class="p-3.5 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[13px] text-[#793400]">Catatan: Data riwayat ini tidak memiliki rincian jawaban tersimpan per nomor soal.</div>`
     : '';
 
-  container.innerHTML = legacyNotice + filteredItems.map(({ q, studentAns, isCorrect, earnedScore }) => {
+  const isFastFilterActive = UI_STATE.activeDetailFilter === 'fast';
+  const timingSummaryHtml = stats.hasAnyTiming
+    ? `
+      <div class="p-4 rounded-[12px] border ${
+        stats.isSpeeding ? 'border-[#dd5b00]/40 bg-[#dd5b00]/[0.05]' : 'border-[#e6e6e6] bg-[#f6f5f4]'
+      } space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="notion-eyebrow uppercase text-[#31302e]">Analisis Waktu &amp; Kecepatan Pengerjaan</span>
+            ${
+              stats.isSpeeding
+                ? `<span class="notion-pill px-2.5 py-0.5 bg-[#dd5b00]/15 text-[#793400] border border-[#dd5b00]/40 font-semibold text-[11.5px] inline-flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
+                    <span>${stats.level === 'critical' ? 'Speeding Kritis' : 'Terlalu Cepat'}</span>
+                  </span>`
+                : `<span class="notion-pill px-2.5 py-0.5 bg-[#1aae39]/10 text-[#000000] border border-[#1aae39]/30 font-semibold text-[11.5px]">Tempo Normal</span>`
+            }
+          </div>
+          ${
+            stats.fastItemsCount > 0
+              ? `<button type="button"
+                  onclick="filterStudentResultDetailItems('${isFastFilterActive ? 'all' : 'fast'}')"
+                  class="notion-pill px-2.5 py-1 text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                    isFastFilterActive
+                      ? 'bg-[#dd5b00] text-white border border-[#dd5b00]'
+                      : 'bg-white text-[#793400] border border-[#dd5b00]/40 hover:bg-[#dd5b00]/10'
+                  }">
+                  ${isFastFilterActive ? 'Tampilkan Semua Soal' : `Filter Jawaban Kilat (${stats.fastItemsCount})`}
+                </button>`
+              : ''
+          }
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-[12.5px]">
+          <span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
+            Rata-rata: <strong class="text-[#000000]">${stats.avgSecPerItem} dtk/soal</strong>
+          </span>
+          <span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
+            Total Tercatat: <strong class="text-[#000000]">${escapeHtml(formatCompactSeconds(stats.totalTimedSec))}</strong>
+          </span>
+          <span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
+            Kilat (&le;${SPEEDING_FAST_ITEM_SEC} dtk): <strong class="${ stats.fastItemsCount > 0 ? 'text-[#793400]' : 'text-[#000000]' }">${stats.fastItemsCount} butir</strong>
+          </span>
+          ${
+            stats.fastestItem
+              ? `<span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
+                  Tercepat: <strong class="text-[#000000]">No. ${stats.fastestItem.q.nomorSoal}</strong> (${escapeHtml(formatCompactSeconds(stats.fastestItem.itemSeconds))})
+                </span>`
+              : ''
+          }
+          ${
+            stats.slowestItem
+              ? `<span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
+                  Terlama: <strong class="text-[#000000]">No. ${stats.slowestItem.q.nomorSoal}</strong> (${escapeHtml(formatCompactSeconds(stats.slowestItem.itemSeconds))})
+                </span>`
+              : ''
+          }
+        </div>
+      </div>
+    `
+    : `<div class="p-3 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[12.5px] text-[#615d59]">Catatan waktu pengerjaan per soal belum tersedia untuk riwayat ujian ini (data dikumpulkan sebelum pelacakan durasi aktif).</div>`;
+
+  if (filteredItems.length === 0) {
+    container.innerHTML =
+      legacyNotice +
+      timingSummaryHtml +
+      `<div class="py-10 text-center text-[14px] text-[#615d59]">Tidak ada butir soal untuk kategori filter ini.</div>`;
+    return;
+  }
+
+  container.innerHTML = legacyNotice + timingSummaryHtml + filteredItems.map(({ q, studentAns, isCorrect, earnedScore, itemSeconds, isFastItem, isWarnItem }) => {
     const statusBadge = isCorrect
       ? `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Benar</span>`
       : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Salah</span>`;
+
+    const timingBadgeHtml = itemSeconds !== null
+      ? `<span class="notion-pill px-2.5 py-0.5 inline-flex items-center gap-1 text-[11.5px] font-mono ${
+          isFastItem
+            ? 'bg-[#dd5b00]/15 text-[#793400] border border-[#dd5b00]/30 font-semibold'
+            : 'bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]'
+        }" title="Durasi pengerjaan peserta pada butir soal ini">
+          <span>&#9201; ${escapeHtml(formatCompactSeconds(itemSeconds))}</span>${isFastItem ? '<span class="font-sans font-semibold">&bull; Kilat</span>' : ''}
+        </span>`
+      : `<span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#a39e98] border border-[#e6e6e6] text-[11.5px]">Durasi: -</span>`;
+
+    const barPct = itemSeconds !== null && itemSeconds > 0
+      ? Math.min(100, Math.max(4, Math.round((itemSeconds / stats.maxBarSec) * 100)))
+      : 0;
+    const barColor = isFastItem ? 'bg-[#dd5b00]' : isWarnItem ? 'bg-[#62aef0]' : 'bg-[#1aae39]';
+    const timingBarHtml = itemSeconds !== null && itemSeconds > 0
+      ? `<div class="w-full h-1.5 bg-[#f6f5f4] rounded-full overflow-hidden border border-[#e6e6e6]" title="Perbandingan durasi soal ini terhadap soal terlama (${escapeHtml(formatCompactSeconds(stats.maxBarSec))})">
+          <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${barPct}%"></div>
+        </div>`
+      : '';
 
     const studentChoices = studentAns ? studentAns.split(',').map(s => s.trim()) : [];
     const keyChoices = q.kunciJawaban ? String(q.kunciJawaban).split(',').map(s => s.trim()) : [];
@@ -404,24 +631,25 @@ export function renderStudentResultDetailBody() {
 
       return `
         <div class="flex items-start justify-between gap-2 p-2.5 rounded-[8px] border text-[13px] ${rowStyle}">
-          <div><strong class="font-semibold text-[#000000]">${k}.</strong> ${escapeHtml(optText)}</div>
+          <div><strong class="font-semibold text-[#000000]">${k}.</strong>${escapeHtml(optText)}</div>
           <div class="shrink-0">${tagsHtml}</div>
         </div>
       `;
     }).join('');
 
     return `
-      <div class="border border-[#e6e6e6] rounded-[12px] p-4 sm:p-5 space-y-3 bg-white">
+      <div class="border ${isFastItem ? 'border-[#dd5b00]/40' : 'border-[#e6e6e6]'} rounded-[12px] p-4 sm:p-5 space-y-3 bg-white">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#e6e6e6] pb-2.5">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <span class="font-semibold text-[14px] text-[#000000]">Soal No. ${q.nomorSoal}</span>
-            <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">${escapeHtml(q.jenisSoal)}</span>
+            <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">${escapeHtml(q.jenisSoal)}</span>${timingBadgeHtml}
           </div>
           <div class="flex items-center gap-2.5">
-            <span class="text-[13px] text-[#615d59]">Skor: <strong class="text-[#000000]">${earnedScore}</strong> / ${q.bobot}</span>
-            ${statusBadge}
+            <span class="text-[13px] text-[#615d59]">Skor: <strong class="text-[#000000]">${earnedScore}</strong> / ${q.bobot}</span>${statusBadge}
           </div>
         </div>
+
+        ${timingBarHtml}
 
         <p class="text-[14px] text-[#000000] leading-relaxed whitespace-pre-line">${escapeHtml(q.teksSoal)}</p>
 
