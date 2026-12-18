@@ -298,7 +298,8 @@ function applyRoleBasedAdminUI() {
   const dosenTabBtn = document.getElementById('admin-tab-btn-dosen');
   const superAdminPassSection = document.getElementById('admin-superadmin-password-section');
   const cbtGuideSection = document.getElementById('admin-cbt-guide-section');
-
+  const globalGuideBtn = document.getElementById('admin-tab-btn-global-guide');
+  
   if (isDosen) {
     const namaDosen = userObj.nama || userObj.namaDosen || userObj.nidn || 'Dosen Pengampu';
     if (titleEl) {
@@ -313,6 +314,7 @@ function applyRoleBasedAdminUI() {
     dosenTabBtn?.classList.add('hidden');
     superAdminPassSection?.classList.add('hidden');
     cbtGuideSection?.classList.add('hidden');
+    globalGuideBtn?.classList.add('hidden');
 
     // Pastikan Dosen tidak tertinggal di tab manajemen dosen dari sesi Super Admin sebelumnya
     if (APP_STATE.activeAdminTab === 'dosen') {
@@ -823,7 +825,8 @@ export function switchAdminTab(tabName) {
     if (panel) panel.classList.add('hidden');
     if (btn) {
       const keepHidden = isDosen && t === 'dosen' ? 'hidden ' : '';
-      btn.className = `${keepHidden}admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] whitespace-nowrap flex items-center gap-2 transition-colors`;
+      const justifyCls = (t === 'questions' || t === 'proctoring') ? ' justify-between' : '';
+      btn.className = `${keepHidden}admin-tab-btn admin-sidebar-nav-btn border-b-2 border-transparent text-[#615d59]${justifyCls}`;
     }
   });
 
@@ -831,8 +834,9 @@ export function switchAdminTab(tabName) {
   const activeBtn = document.getElementById(`admin-tab-btn-${target}`);
   if (activePanel) activePanel.classList.remove('hidden');
   if (activeBtn) {
+    const justifyCls = (target === 'questions' || target === 'proctoring') ? ' justify-between' : '';
     activeBtn.className =
-      'admin-tab-btn min-h-[44px] px-4 py-2.5 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] whitespace-nowrap flex items-center gap-2 transition-colors';
+      `admin-tab-btn admin-sidebar-nav-btn border-b-2 border-[#0075de] text-[#0075de] font-semibold${justifyCls}`;
   }
 
   if (target === 'dosen' && !isDosen) {
@@ -1522,6 +1526,15 @@ function getRoleScopedProctoringSessions() {
   });
 }
 
+function updateQuestionsTabBadge() {
+  const badge = document.getElementById('questions-tab-badge');
+  if (!badge) return;
+  const count = Array.isArray(APP_STATE.adminData?.questions)
+    ? APP_STATE.adminData.questions.length
+    : 0;
+  badge.textContent = String(count);
+}
+
 function updateProctoringTabBadge() {
   const badge = document.getElementById('proctoring-tab-badge');
   if (!badge) return;
@@ -1935,6 +1948,7 @@ export async function handleForceFinishSession(sessionId) {
       APP_STATE.proctoringSessions = APP_STATE.proctoringSessions.filter(
         s => s.sessionId !== String(sessionId)
       );
+      updateQuestionsTabBadge();
       updateProctoringTabBadge();
       renderLiveProctoringTable();
       await refreshDashboardAfterMutation(res.message || `Sesi ujian ${label} berhasil diselesaikan.`);
