@@ -216,28 +216,33 @@ export async function handleAdminLogin(e) {
   e.preventDefault();
   hideLoginAlert();
   const usernameEl = document.getElementById('input-admin-username');
-  const username = usernameEl ? usernameEl.value.trim() : '';
+  const rawUsername = usernameEl ? usernameEl.value.trim() : '';
+  const username = rawUsername || 'admin';
   const pass = document.getElementById('input-admin-pass').value;
 
   showLoader('Memverifikasi kredensial pengelola...');
   try {
     const res = await runServer('verifyStaffLogin', username, pass);
-    if (!res.success) {
+    if (!res || !res.success) {
       hideLoader();
-      showLoginAlert(res.message, true);
+      showLoginAlert((res && res.message) || 'Kredensial pengelola tidak sesuai.', true);
       return;
     }
 
-    const staffProfile = res.staffProfile || {
-      role: 'admin',
-      isSuperAdmin: true,
-      dosenId: null,
-      nidn: '',
-      nama: 'Super Administrator',
-      assignedExamIds: []
+    const rawProfile = res.staffProfile || {};
+    const isSuperAdmin = rawProfile.isSuperAdmin !== false && rawProfile.role !== 'dosen';
+    const staffProfile = {
+      role: isSuperAdmin ? 'superadmin' : 'dosen',
+      isSuperAdmin,
+      dosenId: rawProfile.dosenId || null,
+      nidn: rawProfile.nidn || (isSuperAdmin ? 'ADMIN' : username),
+      nama: rawProfile.nama || (isSuperAdmin ? 'Super Administrator' : 'Dosen Pengampu'),
+      assignedExamIds: Array.isArray(rawProfile.assignedExamIds)
+        ? rawProfile.assignedExamIds.map(String)
+        : []
     };
 
-    APP_STATE.role = staffProfile.role || 'admin';
+    APP_STATE.role = staffProfile.role;
     APP_STATE.staffProfile = staffProfile;
     APP_STATE.token = res.token;
     APP_STATE.selectedExamId = null;
@@ -247,10 +252,7 @@ export async function handleAdminLogin(e) {
     switchView('view-admin');
     switchAdminTab('questions');
 
-    const welcomeLabel = staffProfile.isSuperAdmin
-      ? 'Super Administrator'
-      : (staffProfile.nama || 'Dosen Pengampu');
-    showToast(`Selamat datang, ${welcomeLabel}.`, 'success');
+    showToast(`Selamat datang, ${staffProfile.nama}.`, 'success');
   } catch (err) {
     hideLoader();
     showLoginAlert('Gagal login pengelola: ' + err.message, true);
@@ -274,6 +276,7 @@ export async function handleAdminLogout() {
 export function resetToLogin() {
   APP_STATE.role = null;
   APP_STATE.staffProfile = null;
+  APP_STATE.dosenList = [];
   APP_STATE.token = null;
   APP_STATE.idSesi = null;
   APP_STATE.selectedExamId = null;
