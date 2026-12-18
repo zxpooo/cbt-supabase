@@ -2140,32 +2140,41 @@ async function changeStaffPassword(supabase, token, oldPass, newPass) {
 // =========================================================================
 // 3C. FASE 4: CRUD AKUN DOSEN & PENUGASAN MATA KULIAH (SUPER ADMIN ONLY)
 // =========================================================================
-async function getDosenList(supabase, token) {
-  const staffCtx = await requireStaffContext(supabase, token);
-  requireSuperAdmin(staffCtx);
-
+async function fetchDosenListArray(supabase) {
   const { data, error } = await supabase
     .from('master_dosen')
     .select('id, nidn, nama_dosen, email, assigned_exam_ids, is_active, created_at')
     .order('nama_dosen', { ascending: true });
 
   if (error) {
-    return { success: false, message: 'Gagal memuat daftar dosen: ' + error.message, dosenList: [] };
+    throw new Error('Gagal memuat daftar dosen: ' + error.message);
   }
 
-  const dosenList = (data || []).map(row => {
+  return (data || []).map(row => {
     const rawAssigned = parseJsonSafe(row.assigned_exam_ids, []);
+    const isActive = row.is_active !== false;
     return {
       id: String(row.id),
       nidn: row.nidn || '',
       namaDosen: row.nama_dosen || '',
       email: row.email || '',
       assignedExamIds: Array.isArray(rawAssigned) ? rawAssigned.map(String) : [],
-      isActive: row.is_active !== false
+      isActive,
+      status: isActive ? 'AKTIF' : 'NONAKTIF'
     };
   });
+}
 
-  return { success: true, dosenList };
+async function getDosenList(supabase, token) {
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
+
+  try {
+    const dosenList = await fetchDosenListArray(supabase);
+    return { success: true, dosenList };
+  } catch (err) {
+    return { success: false, message: err.message, dosenList: [] };
+  }
 }
 
 async function saveDosenAccount(supabase, token, payload) {
@@ -2231,7 +2240,12 @@ async function saveDosenAccount(supabase, token, payload) {
       .eq('id', targetId);
 
     if (error) return { success: false, message: 'Gagal memperbarui akun dosen: ' + error.message };
-    return { success: true, message: `Akun dosen "${namaDosen}" berhasil diperbarui.` };
+    const dosenList = await fetchDosenListArray(supabase).catch(() => null);
+    return {
+      success: true,
+      message: `Akun dosen "${namaDosen}" berhasil diperbarui.`,
+      ...(Array.isArray(dosenList) ? { dosenList } : {})
+    };
   }
 
   if (!password || password.length < 6) {
@@ -2250,7 +2264,12 @@ async function saveDosenAccount(supabase, token, payload) {
     }]);
 
   if (error) return { success: false, message: 'Gagal menambahkan akun dosen: ' + error.message };
-  return { success: true, message: `Akun dosen "${namaDosen}" berhasil ditambahkan.` };
+  const dosenList = await fetchDosenListArray(supabase).catch(() => null);
+  return {
+    success: true,
+    message: `Akun dosen "${namaDosen}" berhasil ditambahkan.`,
+    ...(Array.isArray(dosenList) ? { dosenList } : {})
+  };
 }
 
 async function deleteDosenAccount(supabase, token, dosenId) {
@@ -2266,7 +2285,12 @@ async function deleteDosenAccount(supabase, token, dosenId) {
     .eq('id', cleanId);
 
   if (error) return { success: false, message: 'Gagal menghapus akun dosen: ' + error.message };
-  return { success: true, message: 'Akun dosen berhasil dihapus.' };
+  const dosenList = await fetchDosenListArray(supabase).catch(() => null);
+  return {
+    success: true,
+    message: 'Akun dosen berhasil dihapus.',
+    ...(Array.isArray(dosenList) ? { dosenList } : {})
+  };
 }
 
 async function saveCbtGuide(supabase, token, htmlInput) {
