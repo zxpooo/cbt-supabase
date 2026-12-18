@@ -30,7 +30,29 @@ function buildStudentNimLookup() {
   return { byNameClass, byNameOnly };
 }
 
-export function resolveStudentNim(record) {
+function sanitizeSpreadsheetCell(val) {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'number' || typeof val === 'boolean') return val;
+  const s = String(val);
+  if (/^[=+\-@\t\r]/.test(s) && s !== '-') {
+    return `'${s}`;
+  }
+  return s;
+}
+
+function getNumericMinMax(values) {
+  if (!Array.isArray(values) || values.length === 0) return { min: 0, max: 0 };
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < values.length; i++) {
+    const n = Number(values[i]) || 0;
+    if (n < min) min = n;
+    if (n > max) max = n;
+  }
+  return { min, max };
+}
+
+export function resolveStudentNim(record, cachedLookup = null) {
   if (!record || typeof record !== 'object') return '';
 
   const directNim = String(
@@ -43,7 +65,7 @@ export function resolveStudentNim(record) {
   ).trim();
   if (directNim && directNim !== '-') return directNim;
 
-  const { byNameClass, byNameOnly } = buildStudentNimLookup();
+  const { byNameClass, byNameOnly } = cachedLookup || buildStudentNimLookup();
   const nameKey = String(record.namaMahasiswa ?? record.nama_mahasiswa ?? record.nama ?? '').trim().toLowerCase();
   const classKey = String(record.kelas ?? record.namaKelas ?? record.nama_kelas ?? '').trim().toLowerCase();
 
@@ -56,10 +78,11 @@ export function resolveStudentNim(record) {
   return '';
 }
 
-function shouldShowNimColumn(rows) {
+function shouldShowNimColumn(rows, cachedLookup = null) {
   if (APP_STATE.adminData?.hasNimColumn) return true;
   const list = Array.isArray(rows) ? rows : (APP_STATE.adminData?.results || []);
-  return list.some(r => Boolean(resolveStudentNim(r)));
+  const lookup = cachedLookup || buildStudentNimLookup();
+  return list.some(r => Boolean(resolveStudentNim(r, lookup)));
 }
 
 function ensureResultsSortByNimOption() {
@@ -81,7 +104,7 @@ export function populateResultsClassFilter() {
   const select = document.getElementById('filter-result-class');
   if (!select) return;
   const currentVal = select.value;
-  const classes = Array.from(new Set(APP_STATE.adminData.results.map(r => r.kelas).filter(Boolean))).sort();
+  const classes = Array.from(new Set((APP_STATE.adminData?.results || []).map(r => r.kelas).filter(Boolean))).sort();
   select.innerHTML = '<option value="">Semua Kelas</option>' +
     classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
   if (classes.includes(currentVal)) {
@@ -94,9 +117,10 @@ export function getFilteredSortedResults() {
   const search = (document.getElementById('filter-result-search')?.value || '').trim().toLowerCase();
   const kelasFilter = document.getElementById('filter-result-class')?.value || '';
   const sortBy = document.getElementById('filter-result-sort')?.value || '';
+  const nimLookup = buildStudentNimLookup();
 
-  let rows = (APP_STATE.adminData.results || []).filter(r => {
-    const resolvedNim = resolveStudentNim(r).toLowerCase();
+  let rows = (APP_STATE.adminData?.results || []).filter(r => {
+    const resolvedNim = resolveStudentNim(r, nimLookup).toLowerCase();
     const namaStr = String(r.namaMahasiswa || '').toLowerCase();
     const kelasStr = String(r.kelas || '').toLowerCase();
 
@@ -112,17 +136,19 @@ export function getFilteredSortedResults() {
 
   rows = rows.slice().sort((a, b) => {
     if (sortBy === 'nim_asc') {
-      const nimA = resolveStudentNim(a);
-      const nimB = resolveStudentNim(b);
+      const nimA = resolveStudentNim(a, nimLookup);
+      const nimB = resolveStudentNim(b, nimLookup);
       if (!nimA && !nimB) return 0;
       if (!nimA) return 1;
       if (!nimB) return -1;
       return nimA.localeCompare(nimB, undefined, { numeric: true, sensitivity: 'base' });
     }
-    if (sortBy === 'score_desc') return b.nilaiAkhir - a.nilaiAkhir;
-    if (sortBy === 'score_asc') return a.nilaiAkhir - b.nilaiAkhir;
-    if (sortBy === 'name_asc') return a.namaMahasiswa.localeCompare(b.namaMahasiswa);
-    if (sortBy === 'violation_desc') return b.pelanggaranTab - a.pelanggaranTab;
+    if (sortBy === 'score_desc') return (Number(b.nilaiAkhir) || 0) - (Number(a.nilaiAkhir) || 0);
+    if (sortBy === 'score_asc') return (Number(a.nilaiAkhir) || 0) - (Number(b.nilaiAkhir) || 0);
+    if (sortBy === 'name_asc') {
+      return String(a.namaMahasiswa || '').localeCompare(String(b.namaMahasiswa || ''), 'id', { sensitivity: 'base' });
+    }
+    if (sortBy === 'violation_desc') return (Number(b.pelanggaranTab) || 0) - (Number(a.pelanggaranTab) || 0);
     return 0;
   });
 
@@ -134,25 +160,33 @@ export function renderResultsTable() {
   ensureResultsExcelExportUi();
   ensureExamReportPrintUi();
   ensureResultsBatchDeleteDropdownUi();
-  const allResults = APP_STATE.adminData.results;
+  const allResults = Array.isArray(APP_STATE.adminData?.results) ? APP_STATE.adminData.results : [];
   const filtered = getFilteredSortedResults();
-  const hasNim = shouldShowNimColumn(allResults);
+  const nimLookup = buildStudentNimLookup();
+  const hasNim = shouldShowNimColumn(allResults, nimLookup);
 
-  document.getElementById('kpi-total-participants').textContent = allResults.length;
+  const kpiTotal = document.getElementById('kpi-total-participants');
+  const kpiAvg = document.getElementById('kpi-avg-score');
+  const kpiMax = document.getElementById('kpi-max-score');
+  const kpiViol = document.getElementById('kpi-total-violations');
+
+  if (kpiTotal) kpiTotal.textContent = allResults.length;
   if (allResults.length > 0) {
-    const sumScore = allResults.reduce((acc, r) => acc + r.nilaiAkhir, 0);
-    const maxScore = Math.max(...allResults.map(r => r.nilaiAkhir));
-    const sumViol = allResults.reduce((acc, r) => acc + r.pelanggaranTab, 0);
-    document.getElementById('kpi-avg-score').textContent = (sumScore / allResults.length).toFixed(2);
-    document.getElementById('kpi-max-score').textContent = maxScore;
-    document.getElementById('kpi-total-violations').textContent = sumViol;
+    const sumScore = allResults.reduce((acc, r) => acc + (Number(r.nilaiAkhir) || 0), 0);
+    const { max: maxScore } = getNumericMinMax(allResults.map(r => r.nilaiAkhir));
+    const sumViol = allResults.reduce((acc, r) => acc + (Number(r.pelanggaranTab) || 0), 0);
+    if (kpiAvg) kpiAvg.textContent = (sumScore / allResults.length).toFixed(2);
+    if (kpiMax) kpiMax.textContent = maxScore;
+    if (kpiViol) kpiViol.textContent = sumViol;
   } else {
-    document.getElementById('kpi-avg-score').textContent = '0';
-    document.getElementById('kpi-max-score').textContent = '0';
-    document.getElementById('kpi-total-violations').textContent = '0';
+    if (kpiAvg) kpiAvg.textContent = '0';
+    if (kpiMax) kpiMax.textContent = '0';
+    if (kpiViol) kpiViol.textContent = '0';
   }
 
   const headRow = document.getElementById('results-table-head-row');
+  const tbody = document.getElementById('admin-results-tbody');
+  if (!headRow || !tbody) return;
   headRow.innerHTML = `
     <th class="py-3 px-4 w-10">
       <input type="checkbox" id="check-all-results" onchange="toggleSelectAll('res-row-check', this.checked)" class="w-4 h-4 rounded accent-[#0075de]" />
@@ -167,24 +201,26 @@ export function renderResultsTable() {
     <th class="py-3 px-4">Status</th>
   `;
 
-  const tbody = document.getElementById('admin-results-tbody');
   const colSpan = hasNim ? 9 : 8;
+  UI_STATE.currentFilteredResults = filtered;
 
   if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="${colSpan}" class="py-10 text-center text-[#615d59]">Belum ada data hasil ujian yang cocok dengan filter ini.</td></tr>`;
     return;
   }
 
-  UI_STATE.currentFilteredResults = filtered;
-
   tbody.innerHTML = filtered.map((r, idx) => {
-    const nimVal = resolveStudentNim(r);
-    const violBadge = r.pelanggaranTab > 0
+    const nimVal = resolveStudentNim(r, nimLookup);
+    const violCount = Number(r.pelanggaranTab) || 0;
+    const nilaiAkhir = Number(r.nilaiAkhir) || 0;
+    const totalBenar = Number(r.totalBenar) || 0;
+    const totalSalah = Number(r.totalSalah) || 0;
+    const violBadge = violCount > 0
       ? `<button type="button" onclick="event.stopPropagation(); openViolationLogModal(${idx})"
           title="Klik untuk melihat linimasa kronologi pelanggaran peserta"
           class="notion-pill px-2.5 py-1 bg-[#dd5b00]/[0.08] hover:bg-[#dd5b00]/[0.16] text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5 transition-colors cursor-pointer">
           <span class="w-1.5 h-1.5 rounded-full bg-[#dd5b00]"></span>
-          <span>${r.pelanggaranTab}x</span>
+          <span>${escapeHtml(violCount)}x</span>
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 text-[#dd5b00] shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </button>`
       : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0</span>`;
@@ -204,9 +240,12 @@ export function renderResultsTable() {
         class="hover:bg-[#0075de]/[0.04] cursor-pointer transition-colors group">
         <td class="py-3.5 px-4" onclick="event.stopPropagation()">
           <input type="checkbox" class="res-row-check w-4 h-4 rounded accent-[#0075de]"
-            data-nama="${escapeHtml(r.namaMahasiswa)}"
-            data-ts="${escapeHtml(r.timestampIso)}"
-            data-sesi="${escapeHtml(r.idSesi)}" />
+            data-id="${escapeHtml(r.id || '')}"
+            data-mhs-id="${escapeHtml(r.mahasiswaId || '')}"
+            data-nim="${escapeHtml(nimVal || '')}"
+            data-nama="${escapeHtml(r.namaMahasiswa || '')}"
+            data-ts="${escapeHtml(r.timestampIso || '')}"
+            data-sesi="${escapeHtml(r.idSesi || '')}" />
         </td>
         <td class="py-3.5 px-4 text-[13px] text-[#615d59] whitespace-nowrap">${escapeHtml(r.timestamp)}</td>
         <td class="py-3.5 px-4">
@@ -217,11 +256,11 @@ export function renderResultsTable() {
         </td>
         ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(nimVal || '-')}</td>` : ''}
         <td class="py-3.5 px-4 whitespace-nowrap"><span class="notion-pill whitespace-nowrap inline-block px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(r.kelas)}</span></td>
-        <td class="py-3.5 px-4 font-bold text-[#0075de] text-[15px]">${r.nilaiAkhir}</td>
+        <td class="py-3.5 px-4 font-bold text-[#0075de] text-[15px]">${escapeHtml(nilaiAkhir)}</td>
         <td class="py-3.5 px-4 text-[13px]">
-          <span class="text-[#000000] font-medium">${r.totalBenar} Benar</span>
+          <span class="text-[#000000] font-medium">${escapeHtml(totalBenar)} Benar</span>
           <span class="text-[#a39e98] mx-1">/</span>
-          <span class="text-[#615d59]">${r.totalSalah} Salah</span>
+          <span class="text-[#615d59]">${escapeHtml(totalSalah)} Salah</span>
         </td>
         <td class="py-3.5 px-4">${violBadge}</td>
         <td class="py-3.5 px-4 text-[13px] text-[#615d59]">
@@ -258,7 +297,7 @@ export function openStudentResultDetailModal(filteredIdx) {
   document.getElementById('detail-modal-score').textContent = record.nilaiAkhir;
   document.getElementById('detail-modal-correct').textContent = record.totalBenar;
   document.getElementById('detail-modal-wrong').textContent = record.totalSalah;
-  document.getElementById('detail-modal-violation').textContent = `${record.pelanggaranTab}x`;
+  document.getElementById('detail-modal-violation').textContent = `${Number(record.pelanggaranTab) || 0}x`;
 
   filterStudentResultDetailItems('all');
   document.getElementById('modal-result-detail').classList.remove('hidden');
@@ -277,7 +316,8 @@ export function openViolationLogModal(filteredIdx) {
   const cfg = APP_STATE.adminData.config || {};
   const logs = Array.isArray(record.logPelanggaran) ? record.logPelanggaran : [];
 
-  document.getElementById('vlog-modal-total-badge').textContent = `${record.pelanggaranTab}x Pelanggaran`;
+  const violCount = Number(record.pelanggaranTab) || 0;
+  document.getElementById('vlog-modal-total-badge').textContent = `${violCount}x Pelanggaran`;
   const nimVal = resolveStudentNim(record);
   document.getElementById('vlog-modal-student-info').textContent =
     `${record.namaMahasiswa}${nimVal ? ` (NIM: ${nimVal})` : ''} • ${record.kelas} • [${cfg.kodeUjian || record.kodeSesi || '-'}] ${cfg.namaMapel || ''}`;
@@ -285,9 +325,9 @@ export function openViolationLogModal(filteredIdx) {
   const bodyEl = document.getElementById('vlog-modal-body');
 
   if (logs.length === 0) {
-    bodyEl.innerHTML = record.pelanggaranTab > 0
+    bodyEl.innerHTML = violCount > 0
       ? `<div class="p-4 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[14px] text-[#793400]">
-          Tercatat <strong>${record.pelanggaranTab}x</strong> pelanggaran tab/jendela pada sesi ini, namun rincian stempel waktu tidak tersedia (data direkam sebelum fitur audit log diaktifkan).
+          Tercatat <strong>${escapeHtml(violCount)}x</strong> pelanggaran tab/jendela pada sesi ini, namun rincian stempel waktu tidak tersedia (data direkam sebelum fitur audit log diaktifkan).
         </div>`
       : `<div class="py-8 text-center text-[14px] text-[#615d59]">Tidak ada pelanggaran yang tercatat pada sesi ini.</div>`;
   } else {
@@ -300,7 +340,7 @@ export function openViolationLogModal(filteredIdx) {
       return `
         <div class="flex items-start gap-3.5 p-3.5 rounded-[10px] border border-[#e6e6e6] bg-[#f6f5f4]/50">
           <div class="w-7 h-7 rounded-full bg-[#dd5b00]/10 border border-[#dd5b00]/30 text-[#793400] font-semibold text-[12px] flex items-center justify-center shrink-0 mt-0.5">
-            #${nomor}
+            #${escapeHtml(nomor)}
           </div>
           <div class="flex-1 min-w-0 space-y-1">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -504,8 +544,12 @@ export function renderStudentResultDetailBody() {
   });
 
   const totalTimeNote = stats.hasAnyTiming && stats.totalTimedSec > 0
-    ? ` • Total waktu tercatat: ${formatCompactSeconds(stats.totalTimedSec)}` : ''; 
-    document.getElementById('detail-modal-footer-note').textContent = `Menampilkan ${filteredItems.length} dari ${questions.length} butir soal.${totalTimeNote}`;
+    ? ` • Total waktu tercatat: ${formatCompactSeconds(stats.totalTimedSec)}`
+    : '';
+  const footerNoteEl = document.getElementById('detail-modal-footer-note');
+  if (footerNoteEl) {
+    footerNoteEl.textContent = `Menampilkan ${filteredItems.length} dari ${questions.length} butir soal.${totalTimeNote}`;
+  }
 
   const hasAnyDetail = Object.keys(detailMap).length > 0;
   const legacyNotice = !hasAnyDetail
@@ -645,11 +689,11 @@ export function renderStudentResultDetailBody() {
       <div class="border ${isFastItem ? 'border-[#dd5b00]/40' : 'border-[#e6e6e6]'} rounded-[12px] p-4 sm:p-5 space-y-3 bg-white">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#e6e6e6] pb-2.5">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="font-semibold text-[14px] text-[#000000]">Soal No. ${q.nomorSoal}</span>
+            <span class="font-semibold text-[14px] text-[#000000]">Soal No. ${escapeHtml(q.nomorSoal)}</span>
             <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">${escapeHtml(q.jenisSoal)}</span>${timingBadgeHtml}
           </div>
           <div class="flex items-center gap-2.5">
-            <span class="text-[13px] text-[#615d59]">Skor: <strong class="text-[#000000]">${earnedScore}</strong> / ${q.bobot}</span>${statusBadge}
+            <span class="text-[13px] text-[#615d59]">Skor: <strong class="text-[#000000]">${escapeHtml(earnedScore)}</strong> / ${escapeHtml(q.bobot)}</span>${statusBadge}
           </div>
         </div>
 
@@ -682,32 +726,36 @@ export function exportResultsToCsv() {
     showToast('Tidak ada data hasil ujian untuk diekspor.', 'warning');
     return;
   }
-  const hasNim = shouldShowNimColumn(rows);
-  const kodeUjian = APP_STATE.adminData.config.kodeUjian || 'CBT';
+  const nimLookup = buildStudentNimLookup();
+  const hasNim = shouldShowNimColumn(rows, nimLookup);
+  const kodeUjian = APP_STATE.adminData?.config?.kodeUjian || 'CBT';
+  const safeCode = String(kodeUjian).replace(/[^a-zA-Z0-9_-]/g, '_');
   const headers = hasNim
     ? ['Timestamp', 'Nama_Mahasiswa', 'NIM', 'Kelas', 'Nilai_Akhir', 'Total_Benar', 'Total_Salah', 'Pelanggaran_Tab', 'Kode_Ujian']
     : ['Timestamp', 'Nama_Mahasiswa', 'Kelas', 'Nilai_Akhir', 'Total_Benar', 'Total_Salah', 'Pelanggaran_Tab', 'Kode_Ujian'];
 
   const csvLines = [headers.join(',')];
   rows.forEach(r => {
-    const nimVal = resolveStudentNim(r);
+    const nimVal = resolveStudentNim(r, nimLookup);
     const vals = hasNim
-      ? [r.timestamp, r.namaMahasiswa, nimVal, r.kelas, r.nilaiAkhir, r.totalBenar, r.totalSalah, r.pelanggaranTab, kodeUjian]
-      : [r.timestamp, r.namaMahasiswa, r.kelas, r.nilaiAkhir, r.totalBenar, r.totalSalah, r.pelanggaranTab, kodeUjian];
-    csvLines.push(vals.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+      ? [r.timestamp, r.namaMahasiswa, nimVal, r.kelas, Number(r.nilaiAkhir) || 0, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, kodeUjian]
+      : [r.timestamp, r.namaMahasiswa, r.kelas, Number(r.nilaiAkhir) || 0, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, kodeUjian];
+    csvLines.push(vals.map(v => `"${String(sanitizeSpreadsheetCell(v)).replace(/"/g, '""')}"`).join(','));
   });
 
-  const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Rekap_Hasil_${kodeUjian}_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `Rekap_Hasil_${safeCode}_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function ensureResultsExcelExportUi() {
   const csvBtn = document.querySelector('#admin-panel-results button[onclick="exportResultsToCsv()"]');
-  if (!csvBtn || document.getElementById('btn-export-results-xlsx')) return;
+  if (!csvBtn?.parentNode || document.getElementById('btn-export-results-xlsx')) return;
 
   // Sesuaikan gaya tombol CSV menjadi tombol sekunder agar tombol Excel menjadi aksi utama
   csvBtn.className = 'notion-btn-utility flex items-center gap-1.5';
@@ -766,10 +814,11 @@ export function exportResultsToExcel() {
     return;
   }
 
-  const cfg = APP_STATE.adminData.config || {};
-  const questions = (APP_STATE.adminData.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
-  const analysis = APP_STATE.adminData.analysis || null;
-  const hasNim = shouldShowNimColumn(rows);
+  const cfg = APP_STATE.adminData?.config || {};
+  const questions = (APP_STATE.adminData?.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
+  const analysis = APP_STATE.adminData?.analysis || null;
+  const nimLookup = buildStudentNimLookup();
+  const hasNim = shouldShowNimColumn(rows, nimLookup);
   const kodeUjian = cfg.kodeUjian || 'CBT';
   const kelasFilterEl = document.getElementById('filter-result-class');
   const activeClassFilter = kelasFilterEl && kelasFilterEl.value ? kelasFilterEl.value : 'Semua Kelas';
@@ -779,8 +828,7 @@ export function exportResultsToExcel() {
   const scores = rows.map(r => Number(r.nilaiAkhir) || 0);
   const nRows = scores.length;
   const meanScore = scores.reduce((acc, v) => acc + v, 0) / nRows;
-  const maxScore = Math.max(...scores);
-  const minScore = Math.min(...scores);
+  const { min: minScore, max: maxScore } = getNumericMinMax(scores);
   const stdDevScore = nRows > 1
     ? Math.sqrt(scores.reduce((acc, v) => acc + Math.pow(v - meanScore, 2), 0) / (nRows - 1))
     : 0;
@@ -791,10 +839,10 @@ export function exportResultsToExcel() {
   // =========================================================================
   const sheet1Aoa = [
     ['LAPORAN REKAPITULASI HASIL UJIAN BERBASIS KOMPUTER (CBT)'],
-    ['Institusi / Universitas', cfg.namaUniv || '-'],
-    ['Mata Kuliah / Pelajaran', `[${kodeUjian}] ${cfg.namaMapel || '-'}`],
-    ['Jenis Ujian & Kelas Target', `${cfg.jenisUjian || '-'} | ${cfg.namaKelas || '-'}`],
-    ['Filter Kelas Aktif', activeClassFilter, '', 'Waktu Ekspor', exportedAt],
+    ['Institusi / Universitas', sanitizeSpreadsheetCell(cfg.namaUniversitas || cfg.namaUniv || '-')],
+    ['Mata Kuliah / Pelajaran', sanitizeSpreadsheetCell(`[${kodeUjian}] ${cfg.namaMapel || '-'}`)],
+    ['Jenis Ujian & Kelas Target', sanitizeSpreadsheetCell(`${cfg.jenisUjian || '-'} | ${cfg.namaKelas || '-'}`)],
+    ['Filter Kelas Aktif', sanitizeSpreadsheetCell(activeClassFilter), '', 'Waktu Ekspor', exportedAt],
     [],
     ['RINGKASAN STATISTIK NILAI'],
     ['Jumlah Peserta (N)', nRows, 'Nilai Tertinggi (Maks)', Number(maxScore.toFixed(2))],
@@ -807,32 +855,32 @@ export function exportResultsToExcel() {
   ];
 
   rows.forEach((r, idx) => {
-    const nimVal = resolveStudentNim(r);
+    const nimVal = resolveStudentNim(r, nimLookup);
     const baseRow = hasNim
       ? [
           idx + 1,
-          r.timestamp || '-',
-          r.namaMahasiswa || '-',
-          nimVal || '-',
-          r.kelas || '-',
+          sanitizeSpreadsheetCell(r.timestamp || '-'),
+          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
+          sanitizeSpreadsheetCell(nimVal || '-'),
+          sanitizeSpreadsheetCell(r.kelas || '-'),
           Number(r.nilaiAkhir) || 0,
           Number(r.totalBenar) || 0,
           Number(r.totalSalah) || 0,
           Number(r.pelanggaranTab) || 0,
-          r.statusPengumpulan || '-',
-          kodeUjian
+          sanitizeSpreadsheetCell(r.statusPengumpulan || '-'),
+          sanitizeSpreadsheetCell(kodeUjian)
         ]
       : [
           idx + 1,
-          r.timestamp || '-',
-          r.namaMahasiswa || '-',
-          r.kelas || '-',
+          sanitizeSpreadsheetCell(r.timestamp || '-'),
+          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
+          sanitizeSpreadsheetCell(r.kelas || '-'),
           Number(r.nilaiAkhir) || 0,
           Number(r.totalBenar) || 0,
           Number(r.totalSalah) || 0,
           Number(r.pelanggaranTab) || 0,
-          r.statusPengumpulan || '-',
-          kodeUjian
+          sanitizeSpreadsheetCell(r.statusPengumpulan || '-'),
+          sanitizeSpreadsheetCell(kodeUjian)
         ];
     sheet1Aoa.push(baseRow);
   });
@@ -854,7 +902,7 @@ export function exportResultsToExcel() {
   const qKeySubHeaders = questions.map(q => `Kunci: ${q.kunciJawaban || '-'}`);
 
   const sheet2Aoa = [
-    [`MATRIKS JAWABAN MENTAH PESERTA — [${kodeUjian}] ${cfg.namaMapel || ''}`],
+    [sanitizeSpreadsheetCell(`MATRIKS JAWABAN MENTAH PESERTA — [${kodeUjian}] ${cfg.namaMapel || ''}`)],
     ['Keterangan Skor: 1 = Benar | 0 = Salah atau Tidak Dijawab | N/A = Butir tidak diujikan ke peserta (Question Pooling / Data Lama)'],
     [],
     ['TABEL A: MATRIKS SKOR DIKOTOMI (SIAP OLAH STATISTIK / SPSS)'],
@@ -868,8 +916,17 @@ export function exportResultsToExcel() {
   rows.forEach((r, idx) => {
     const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
     const idPrefix = hasNim
-      ? [idx + 1, r.namaMahasiswa || '-', resolveStudentNim(r) || '-', r.kelas || '-']
-      : [idx + 1, r.namaMahasiswa || '-', r.kelas || '-'];
+      ? [
+          idx + 1,
+          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
+          sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'),
+          sanitizeSpreadsheetCell(r.kelas || '-')
+        ]
+      : [
+          idx + 1,
+          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
+          sanitizeSpreadsheetCell(r.kelas || '-')
+        ];
 
     const itemCells = questions.map((q, qIdx) => {
       const hasEntry = Object.prototype.hasOwnProperty.call(detMap, q.idSoal);
@@ -907,17 +964,26 @@ export function exportResultsToExcel() {
   );
 
   rows.forEach((r, idx) => {
-    const nimVal = resolveStudentNim(r);
+    const nimVal = resolveStudentNim(r, nimLookup);
     const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
     const idPrefix = hasNim
-      ? [idx + 1, r.namaMahasiswa || '-', nimVal || '-', r.kelas || '-']
-      : [idx + 1, r.namaMahasiswa || '-', r.kelas || '-'];
+      ? [
+          idx + 1,
+          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
+          sanitizeSpreadsheetCell(nimVal || '-'),
+          sanitizeSpreadsheetCell(r.kelas || '-')
+        ]
+      : [
+          idx + 1,
+          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
+          sanitizeSpreadsheetCell(r.kelas || '-')
+        ];
 
     const choiceCells = questions.map(q => {
       const hasEntry = Object.prototype.hasOwnProperty.call(detMap, q.idSoal);
       if (!hasEntry) return 'N/A';
       const rawAns = detMap[q.idSoal] && detMap[q.idSoal].jawaban ? String(detMap[q.idSoal].jawaban).trim() : '';
-      return rawAns || '-';
+      return sanitizeSpreadsheetCell(rawAns || '-');
     });
 
     sheet2Aoa.push([...idPrefix, ...choiceCells, Number(r.pelanggaranTab) || 0]);
@@ -926,12 +992,12 @@ export function exportResultsToExcel() {
   // =========================================================================
   // SHEET 3: ANALISIS BUTIR SOAL & PSIKOMETRI
   // =========================================================================
-  const isValidNum = (v) => typeof v === 'number' && !Number.isNaN(v);
+  const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
   const sheet3Aoa = [
-    [`LAPORAN ANALISIS KUALITAS BUTIR SOAL — [${kodeUjian}] ${cfg.namaMapel || ''}`],
+    [sanitizeSpreadsheetCell(`LAPORAN ANALISIS KUALITAS BUTIR SOAL — [${kodeUjian}] ${cfg.namaMapel || ''}`)],
     ['Jumlah Responden Nyata (N)', analysis ? analysis.jumlahPeserta : rows.length, 'Reliabilitas (Cronbach Alpha)', analysis && isValidNum(analysis.reliabilitasAlpha) ? Number(analysis.reliabilitasAlpha.toFixed(3)) : 'Belum Cukup Data'],
-    ['Jumlah Butir Soal (K)', analysis ? analysis.jumlahSoal : questions.length, 'Kategori Reliabilitas', analysis ? (analysis.kategoriReliabilitas || '-') : '-'],
-    ['Metode Daya Pembeda', analysis ? (analysis.metodeDayaPembeda || '-') : '-', 'Catatan Statistik', analysis && analysis.catatanStatistik ? analysis.catatanStatistik : 'Memenuhi syarat analisis'],
+    ['Jumlah Butir Soal (K)', analysis ? analysis.jumlahSoal : questions.length, 'Kategori Reliabilitas', sanitizeSpreadsheetCell(analysis ? (analysis.kategoriReliabilitas || '-') : '-')],
+    ['Metode Daya Pembeda', sanitizeSpreadsheetCell(analysis ? (analysis.metodeDayaPembeda || '-') : '-'), 'Catatan Statistik', sanitizeSpreadsheetCell(analysis && analysis.catatanStatistik ? analysis.catatanStatistik : 'Memenuhi syarat analisis')],
     [],
     [
       'No. Soal',
@@ -966,11 +1032,11 @@ export function exportResultsToExcel() {
 
     sheet3Aoa.push([
       item.nomorSoal,
-      item.idSoal || '-',
-      qMeta ? (qMeta.jenisSoal || '-') : '-',
+      sanitizeSpreadsheetCell(item.idSoal || '-'),
+      sanitizeSpreadsheetCell(qMeta ? (qMeta.jenisSoal || '-') : '-'),
       qMeta ? (Number(qMeta.bobot) || 0) : '-',
-      qMeta ? (qMeta.kunciJawaban || '-') : '-',
-      qMeta ? (qMeta.teksSoal || '-') : '-',
+      sanitizeSpreadsheetCell(qMeta ? (qMeta.kunciJawaban || '-') : '-'),
+      sanitizeSpreadsheetCell(qMeta ? (qMeta.teksSoal || '-') : '-'),
       distMetrics.denom,
       counts.A || 0,
       counts.B || 0,
@@ -979,13 +1045,13 @@ export function exportResultsToExcel() {
       counts.E || 0,
       distMetrics.blankCount || 0,
       isValidNum(item.tingkatKesukaran) ? Number(item.tingkatKesukaran.toFixed(3)) : 'Belum Cukup Data',
-      item.kategoriKesukaran || '-',
+      sanitizeSpreadsheetCell(item.kategoriKesukaran || '-'),
       isValidNum(item.dayaPembeda) ? Number(item.dayaPembeda.toFixed(3)) : 'Belum Cukup Data',
-      item.kategoriDayaPembeda || '-',
+      sanitizeSpreadsheetCell(item.kategoriDayaPembeda || '-'),
       isValidNum(item.validitasR) ? Number(item.validitasR.toFixed(3)) : 'Belum Cukup Data',
-      item.kategoriValiditas || '-',
-      item.statusButir || '-',
-      item.tindakLanjut || '-'
+      sanitizeSpreadsheetCell(item.kategoriValiditas || '-'),
+      sanitizeSpreadsheetCell(item.statusButir || '-'),
+      sanitizeSpreadsheetCell(item.tindakLanjut || '-')
     ]);
   });
 
@@ -1006,9 +1072,12 @@ export function exportResultsToExcel() {
 
   const safeCode = String(kodeUjian).replace(/[^a-zA-Z0-9_-]/g, '_');
   const dateStamp = new Date().toISOString().slice(0, 10);
-  window.XLSX.writeFile(wb, `Laporan_CBT_${safeCode}_${dateStamp}.xlsx`);
-
-  showToast(`File Excel multi-sheet (Laporan_CBT_${safeCode}_${dateStamp}.xlsx) berhasil diunduh.`, 'success');
+  try {
+    window.XLSX.writeFile(wb, `Laporan_CBT_${safeCode}_${dateStamp}.xlsx`);
+    showToast(`File Excel multi-sheet (Laporan_CBT_${safeCode}_${dateStamp}.xlsx) berhasil diunduh.`, 'success');
+  } catch (err) {
+    showToast('Gagal membuat file Excel: ' + (err?.message || String(err)), 'error');
+  }
 }
 
 window.exportResultsToExcel = exportResultsToExcel;
@@ -1027,6 +1096,9 @@ export async function handleBatchDeleteResults(deleteAll) {
       return;
     }
     targets = checkedBoxes.map(cb => ({
+      id: cb.dataset.id || '',
+      mahasiswaId: cb.dataset.mhsId || '',
+      nim: cb.dataset.nim || '',
       namaMahasiswa: cb.dataset.nama || '',
       timestampIso: cb.dataset.ts || '',
       idSesi: cb.dataset.sesi || ''
@@ -1214,7 +1286,7 @@ function buildInlineOptionBarsHtml(metrics) {
 }
 
 function buildPsychometricMeterHtml(value, type) {
-  if (typeof value !== 'number' || Number.isNaN(value)) return '';
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '';
 
   let pct = 0;
   let fillColor = 'bg-[#0075de]';
@@ -1360,7 +1432,7 @@ export function renderItemAnalysisTable() {
   document.getElementById('analysis-method-note').textContent =
     `Jumlah Responden Nyata (N) = ${analysis.jumlahPeserta} | Jumlah Butir (K) = ${analysis.jumlahSoal} | Metode Daya Pembeda: ${analysis.metodeDayaPembeda}`;
 
-  const isValidNum = (v) => typeof v === 'number' && !Number.isNaN(v);
+  const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
   document.getElementById('analysis-reliability-value').textContent =
     isValidNum(analysis.reliabilitasAlpha) ? analysis.reliabilitasAlpha.toFixed(3) : 'Belum Cukup Data';
@@ -1502,7 +1574,7 @@ export function openItemAnalysisChartModal(itemIdx) {
   const item = analysis.items[itemIdx];
   const qMeta = getQuestionMetaById(item.idSoal);
   const metrics = computeDetailedDistractorMetrics(item, qMeta, analysis.jumlahPeserta);
-  const isValidNum = (v) => typeof v === 'number' && !Number.isNaN(v);
+  const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
   document.getElementById('ichart-modal-title').textContent = `Grafik Analisis Soal No. ${item.nomorSoal}`;
   document.getElementById('ichart-modal-subtitle').textContent =
@@ -1669,7 +1741,7 @@ window.closeItemAnalysisChartModal = closeItemAnalysisChartModal;
 // -------------------------------------------------------------------------
 function ensureExamReportPrintUi() {
   const csvBtn = document.querySelector('#admin-panel-results button[onclick="exportResultsToCsv()"]');
-  if (!csvBtn || document.getElementById('btn-print-exam-report')) return;
+  if (!csvBtn?.parentNode || document.getElementById('btn-print-exam-report')) return;
 
   const printBtn = document.createElement('button');
   printBtn.type = 'button';
@@ -1802,7 +1874,7 @@ export function openExamReportPrintModal() {
   const cfg = APP_STATE.adminData.config || {};
   const results = getFilteredSortedResults();
   const students = APP_STATE.adminData.students || [];
-  const kelasFilter = document.getElementById('filter-result-class').value;
+  const kelasFilter = document.getElementById('filter-result-class')?.value || '';
 
   const now = new Date();
   const dateFormatted = now.toLocaleDateString('id-ID', {
@@ -1822,7 +1894,8 @@ export function openExamReportPrintModal() {
     : 'Ujian berlangsung dengan tertib, lancar, dan tidak terdapat kendala teknis maupun pelanggaran tata tertib.';
 
   document.getElementById('ba-hari-tanggal').value = dateFormatted;
-  document.getElementById('ba-waktu').value = `Sesuai Jadwal (${cfg.durasi || 60} Menit)`;
+  const durasiMenit = Number(cfg.durasiMenit ?? cfg.durasi) || 60;
+  document.getElementById('ba-waktu').value = `Sesuai Jadwal (${durasiMenit} Menit)`;
   document.getElementById('ba-terdaftar').value = Math.max(registeredCount, results.length);
   document.getElementById('ba-catatan').value = defaultNote;
 
@@ -1840,8 +1913,9 @@ export function executePrintExamReport(e) {
   const cfg = APP_STATE.adminData.config || {};
   const questions = APP_STATE.adminData.questions || [];
   const rows = getFilteredSortedResults();
-  const hasNim = shouldShowNimColumn(rows);
-  const kelasFilter = document.getElementById('filter-result-class').value;
+  const nimLookup = buildStudentNimLookup();
+  const hasNim = shouldShowNimColumn(rows, nimLookup);
+  const kelasFilter = document.getElementById('filter-result-class')?.value || '';
 
   const hariTanggal = document.getElementById('ba-hari-tanggal').value.trim();
   const waktu = document.getElementById('ba-waktu').value.trim();
@@ -1853,17 +1927,23 @@ export function executePrintExamReport(e) {
   const nipKoordinator = document.getElementById('ba-nip-koordinator').value.trim();
   const catatan = document.getElementById('ba-catatan').value.trim() || '-';
 
+  const durasiMenit = Number(cfg.durasiMenit ?? cfg.durasi) || 60;
+  const waktuLabel = /menit/i.test(waktu) ? waktu : `${waktu} (${durasiMenit} Menit)`;
+
   const hadir = rows.length;
   const tidakHadir = Math.max(0, terdaftar - hadir);
   const scores = rows.map(r => Number(r.nilaiAkhir) || 0);
   const avgScore = hadir > 0 ? (scores.reduce((a, b) => a + b, 0) / hadir).toFixed(2) : '0.00';
-  const maxScore = hadir > 0 ? Math.max(...scores) : 0;
-  const minScore = hadir > 0 ? Math.min(...scores) : 0;
+  const { min: minScore, max: maxScore } = getNumericMinMax(scores);
   const totalTabViolations = rows.reduce((a, r) => a + (Number(r.pelanggaranTab) || 0), 0);
 
   const participantRowsHtml = rows.length > 0
     ? rows.map((r, idx) => {
-      const nimVal = resolveStudentNim(r);
+      const nimVal = resolveStudentNim(r, nimLookup);
+      const nilaiAkhir = Number(r.nilaiAkhir) || 0;
+      const totalBenar = Number(r.totalBenar) || 0;
+      const totalSalah = Number(r.totalSalah) || 0;
+      const violCount = Number(r.pelanggaranTab) || 0;
       return `
       <tr>
         <td class="c">${idx + 1}</td>
@@ -1871,9 +1951,9 @@ export function executePrintExamReport(e) {
         ${hasNim ? `<td class="c mono">${escapeHtml(nimVal || '-')}</td>` : ''}
         <td class="c">${escapeHtml(r.kelas || '-')}</td>
         <td class="c">${escapeHtml(r.timestamp || '-')}</td>
-        <td class="c"><strong>${r.nilaiAkhir}</strong></td>
-        <td class="c">${r.totalBenar} / ${r.totalSalah}</td>
-        <td class="c">${r.pelanggaranTab > 0 ? `${r.pelanggaranTab}x Tab` : 'Tertib'}</td>
+        <td class="c"><strong>${escapeHtml(nilaiAkhir)}</strong></td>
+        <td class="c">${escapeHtml(totalBenar)} / ${escapeHtml(totalSalah)}</td>
+        <td class="c">${violCount > 0 ? `${escapeHtml(violCount)}x Tab` : 'Tertib'}</td>
       </tr>
     `;
     }).join('')
@@ -2060,7 +2140,7 @@ export function executePrintExamReport(e) {
   <div class="page-sheet">
     <!-- HALAMAN 1: BERITA ACARA -->
     <div class="kop">
-      <h1>${escapeHtml(cfg.namaUniv || 'INSTITUSI PENDIDIKAN TINGGI')}</h1>
+      <h1>${escapeHtml(cfg.namaUniversitas || cfg.namaUniv || 'INSTITUSI PENDIDIKAN TINGGI')}</h1>
       <p>PANITIA PENYELENGGARA UJIAN BERBASIS KOMPUTER (CBT)</p>
     </div>
 
@@ -2087,7 +2167,7 @@ export function executePrintExamReport(e) {
       <tr>
         <td class="lbl">Waktu &amp; Durasi Ujian</td>
         <td class="sep">:</td>
-        <td>${escapeHtml(waktu)} (${escapeHtml(String(cfg.durasi || 60))} Menit)</td>
+        <td>${escapeHtml(waktuLabel)}</td>
       </tr>
       <tr>
         <td class="lbl">Ruang / Media Ujian</td>
@@ -2182,6 +2262,7 @@ export function executePrintExamReport(e) {
 </body>
 </html>`);
   printWin.document.close();
+  try { printWin.opener = null; } catch (_) {}
   closeExamReportPrintModal();
 }
 
@@ -2221,6 +2302,7 @@ function ensureResultsBatchDeleteDropdownUi() {
   if (batchBtns.length === 0) return;
 
   const firstBtn = batchBtns[0];
+  if (!firstBtn?.parentNode) return;
   const wrapper = document.createElement('div');
   wrapper.id = `batch-delete-dd-${scopeKey}`;
   wrapper.className = 'relative inline-block text-left';
