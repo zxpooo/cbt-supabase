@@ -1006,9 +1006,12 @@
             Ujian &amp; Evaluasi
           </div>
           <button type="button" id="admin-tab-btn-questions" onclick="switchAdminTab('questions'); toggleAdminMobileSidebar(false);"
-            class="admin-tab-btn admin-sidebar-nav-btn border-b-2 border-[#0075de] text-[#0075de] font-semibold">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" /></svg>
-            <span class="truncate">Bank Soal &amp; Live Preview</span>
+            class="admin-tab-btn admin-sidebar-nav-btn border-b-2 border-[#0075de] text-[#0075de] font-semibold justify-between">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" /></svg>
+              <span class="truncate">Bank Soal &amp; Live Preview</span>
+            </span>
+            <span id="questions-tab-badge" class="notion-pill px-2 py-0.5 bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 text-[11px] font-bold shrink-0">0</span>
           </button>
 
           <button type="button" id="admin-tab-btn-results" onclick="switchAdminTab('results'); toggleAdminMobileSidebar(false);"
