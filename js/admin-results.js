@@ -776,7 +776,24 @@ function ensureResultsExcelExportUi() {
   `;
 
   csvBtn.parentNode.insertBefore(xlsxBtn, csvBtn);
-}
+
+  if (!document.getElementById('btn-export-results-pdf')) {
+    const pdfBtn = document.createElement('button');
+    pdfBtn.type = 'button';
+    pdfBtn.id = 'btn-export-results-pdf';
+    pdfBtn.setAttribute('onclick', 'exportResultsToPdf()');
+    pdfBtn.className = 'notion-btn-utility flex items-center gap-1.5 text-[#793400] border-[#dd5b00]/30 bg-[#dd5b00]/[0.05] hover:bg-[#dd5b00]/[0.12]';
+    pdfBtn.innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <path d="M12 18v-6"/>
+        <path d="m9 15 3 3 3-3"/>
+      </svg>
+      <span>Unduh PDF</span>
+    `;
+    csvBtn.parentNode.insertBefore(pdfBtn, csvBtn);
+  }
 
 function autoFitWorksheetColumns(ws, aoaRows, minW = 10, maxW = 45) {
   if (!Array.isArray(aoaRows) || aoaRows.length === 0) return;
@@ -802,9 +819,50 @@ function autoFitWorksheetColumns(ws, aoaRows, minW = 10, maxW = 45) {
   ws['!cols'] = cols;
 }
 
-export function exportResultsToExcel() {
-  if (typeof window.XLSX === 'undefined') {
-    showToast('Library SheetJS (XLSX) belum termuat. Periksa koneksi internet atau gunakan Ekspor CSV.', 'error');
+function applyExcelHeaderStyle(row) {
+  row.eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+    cell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF0075DE' }
+    };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FFD0D7DE' } },
+      left: { style: 'thin', color: { argb: 'FFD0D7DE' } },
+      bottom: { style: 'thin', color: { argb: 'FFD0D7DE' } },
+      right: { style: 'thin', color: { argb: 'FFD0D7DE' } }
+    };
+  });
+}
+
+function applyExcelDataBorders(row) {
+  row.eachCell((cell) => {
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FFE6E6E6' } },
+      left: { style: 'thin', color: { argb: 'FFE6E6E6' } },
+      bottom: { style: 'thin', color: { argb: 'FFE6E6E6' } },
+      right: { style: 'thin', color: { argb: 'FFE6E6E6' } }
+    };
+  });
+}
+
+function autoFitExcelJsColumns(sheet, minW = 10, maxW = 42) {
+  sheet.columns.forEach((col) => {
+    let widest = minW;
+    col.eachCell({ includeEmpty: false }, (cell) => {
+      const val = cell.value !== null && cell.value !== undefined ? String(cell.value) : '';
+      const longest = val.split('\n').reduce((m, s) => Math.max(m, s.length), 0);
+      if (longest + 3 > widest) widest = Math.min(maxW, longest + 3);
+    });
+    col.width = widest;
+  });
+}
+
+export async function exportResultsToExcel() {
+  if (typeof window.ExcelJS === 'undefined') {
+    showToast('Library ExcelJS belum termuat. Periksa koneksi internet atau muat ulang halaman.', 'error');
     return;
   }
 
@@ -824,7 +882,6 @@ export function exportResultsToExcel() {
   const activeClassFilter = kelasFilterEl && kelasFilterEl.value ? kelasFilterEl.value : 'Semua Kelas';
   const exportedAt = new Date().toLocaleString('id-ID');
 
-  // Hitung statistik deskriptif nilai peserta yang diekspor
   const scores = rows.map(r => Number(r.nilaiAkhir) || 0);
   const nRows = scores.length;
   const meanScore = scores.reduce((acc, v) => acc + v, 0) / nRows;
@@ -834,253 +891,272 @@ export function exportResultsToExcel() {
     : 0;
   const totalViolations = rows.reduce((acc, r) => acc + (Number(r.pelanggaranTab) || 0), 0);
 
-  // =========================================================================
-  // SHEET 1: REKAP NILAI & STATISTIK
-  // =========================================================================
-  const sheet1Aoa = [
-    ['LAPORAN REKAPITULASI HASIL UJIAN BERBASIS KOMPUTER (CBT)'],
-    ['Institusi / Universitas', sanitizeSpreadsheetCell(cfg.namaUniversitas || cfg.namaUniv || '-')],
-    ['Mata Kuliah / Pelajaran', sanitizeSpreadsheetCell(`[${kodeUjian}] ${cfg.namaMapel || '-'}`)],
-    ['Jenis Ujian & Kelas Target', sanitizeSpreadsheetCell(`${cfg.jenisUjian || '-'} | ${cfg.namaKelas || '-'}`)],
-    ['Filter Kelas Aktif', sanitizeSpreadsheetCell(activeClassFilter), '', 'Waktu Ekspor', exportedAt],
-    [],
-    ['RINGKASAN STATISTIK NILAI'],
-    ['Jumlah Peserta (N)', nRows, 'Nilai Tertinggi (Maks)', Number(maxScore.toFixed(2))],
-    ['Rata-Rata Nilai (Mean)', Number(meanScore.toFixed(2)), 'Nilai Terendah (Min)', Number(minScore.toFixed(2))],
-    ['Standar Deviasi (SD)', Number(stdDevScore.toFixed(2)), 'Total Pelanggaran Tab', totalViolations],
-    [],
-    hasNim
+  showLoader('Menyusun file ExcelJS multi-sheet...');
+  try {
+    const wb = new window.ExcelJS.Workbook();
+    wb.creator = 'CBT System';
+    wb.created = new Date();
+
+    // ---------------------------------------------------------------------
+    // SHEET 1: REKAP NILAI & STATISTIK
+    // ---------------------------------------------------------------------
+    const ws1 = wb.addWorksheet('Rekap Nilai & Statistik', {
+      views: [{ state: 'frozen', ySplit: 12 }]
+    });
+    const title1 = ws1.addRow(['LAPORAN REKAPITULASI HASIL UJIAN BERBASIS KOMPUTER (CBT)']);
+    title1.font = { bold: true, size: 13 };
+    ws1.addRow(['Institusi / Universitas', sanitizeSpreadsheetCell(cfg.namaUniversitas || cfg.namaUniv || '-')]);
+    ws1.addRow(['Mata Kuliah / Pelajaran', sanitizeSpreadsheetCell(`[${kodeUjian}] ${cfg.namaMapel || '-'}`)]);
+    ws1.addRow(['Jenis Ujian & Kelas Target', sanitizeSpreadsheetCell(`${cfg.jenisUjian || '-'} | ${cfg.namaKelas || '-'}`)]);
+    ws1.addRow(['Filter Kelas Aktif', sanitizeSpreadsheetCell(activeClassFilter), '', 'Waktu Ekspor', exportedAt]);
+    ws1.addRow([]);
+    const statTitle = ws1.addRow(['RINGKASAN STATISTIK NILAI']);
+    statTitle.font = { bold: true };
+    ws1.addRow(['Jumlah Peserta (N)', nRows, 'Nilai Tertinggi (Maks)', Number(maxScore.toFixed(2))]);
+    ws1.addRow(['Rata-Rata Nilai (Mean)', Number(meanScore.toFixed(2)), 'Nilai Terendah (Min)', Number(minScore.toFixed(2))]);
+    ws1.addRow(['Standar Deviasi (SD)', Number(stdDevScore.toFixed(2)), 'Total Pelanggaran Tab', totalViolations]);
+    ws1.addRow([]);
+
+    const header1Cols = hasNim
       ? ['No', 'Waktu Pengumpulan', 'Nama Mahasiswa', 'NIM', 'Kelas', 'Nilai Akhir', 'Total Benar', 'Total Salah', 'Pelanggaran Tab', 'Status Pengumpulan', 'Kode Ujian']
-      : ['No', 'Waktu Pengumpulan', 'Nama Mahasiswa', 'Kelas', 'Nilai Akhir', 'Total Benar', 'Total Salah', 'Pelanggaran Tab', 'Status Pengumpulan', 'Kode Ujian']
-  ];
+      : ['No', 'Waktu Pengumpulan', 'Nama Mahasiswa', 'Kelas', 'Nilai Akhir', 'Total Benar', 'Total Salah', 'Pelanggaran Tab', 'Status Pengumpulan', 'Kode Ujian'];
+    applyExcelHeaderStyle(ws1.addRow(header1Cols));
 
-  rows.forEach((r, idx) => {
-    const nimVal = resolveStudentNim(r, nimLookup);
-    const baseRow = hasNim
-      ? [
-          idx + 1,
-          sanitizeSpreadsheetCell(r.timestamp || '-'),
-          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
-          sanitizeSpreadsheetCell(nimVal || '-'),
-          sanitizeSpreadsheetCell(r.kelas || '-'),
-          Number(r.nilaiAkhir) || 0,
-          Number(r.totalBenar) || 0,
-          Number(r.totalSalah) || 0,
-          Number(r.pelanggaranTab) || 0,
-          sanitizeSpreadsheetCell(r.statusPengumpulan || '-'),
-          sanitizeSpreadsheetCell(kodeUjian)
-        ]
-      : [
-          idx + 1,
-          sanitizeSpreadsheetCell(r.timestamp || '-'),
-          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
-          sanitizeSpreadsheetCell(r.kelas || '-'),
-          Number(r.nilaiAkhir) || 0,
-          Number(r.totalBenar) || 0,
-          Number(r.totalSalah) || 0,
-          Number(r.pelanggaranTab) || 0,
-          sanitizeSpreadsheetCell(r.statusPengumpulan || '-'),
-          sanitizeSpreadsheetCell(kodeUjian)
-        ];
-    sheet1Aoa.push(baseRow);
-  });
+    rows.forEach((r, idx) => {
+      const nimVal = resolveStudentNim(r, nimLookup);
+      const dataRow = ws1.addRow(hasNim
+        ? [idx + 1, sanitizeSpreadsheetCell(r.timestamp || '-'), sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(nimVal || '-'), sanitizeSpreadsheetCell(r.kelas || '-'), Number(r.nilaiAkhir) || 0, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, sanitizeSpreadsheetCell(r.statusPengumpulan || '-'), sanitizeSpreadsheetCell(kodeUjian)]
+        : [idx + 1, sanitizeSpreadsheetCell(r.timestamp || '-'), sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-'), Number(r.nilaiAkhir) || 0, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, sanitizeSpreadsheetCell(r.statusPengumpulan || '-'), sanitizeSpreadsheetCell(kodeUjian)]
+      );
+      applyExcelDataBorders(dataRow);
+    });
 
-  // Baris rangkuman di bawah tabel nilai
-  const avgCorrect = rows.reduce((acc, r) => acc + (Number(r.totalBenar) || 0), 0) / nRows;
-  const avgWrong = rows.reduce((acc, r) => acc + (Number(r.totalSalah) || 0), 0) / nRows;
-  sheet1Aoa.push(
-    hasNim
+    const avgCorrect = rows.reduce((acc, r) => acc + (Number(r.totalBenar) || 0), 0) / nRows;
+    const avgWrong = rows.reduce((acc, r) => acc + (Number(r.totalSalah) || 0), 0) / nRows;
+    const sumRow1 = ws1.addRow(hasNim
       ? ['', '', 'RATA-RATA / TOTAL', '', '', Number(meanScore.toFixed(2)), Number(avgCorrect.toFixed(2)), Number(avgWrong.toFixed(2)), totalViolations, '', '']
       : ['', '', 'RATA-RATA / TOTAL', '', Number(meanScore.toFixed(2)), Number(avgCorrect.toFixed(2)), Number(avgWrong.toFixed(2)), totalViolations, '', '']
-  );
+    );
+    sumRow1.font = { bold: true };
+    applyExcelDataBorders(sumRow1);
+    autoFitExcelJsColumns(ws1, 10, 38);
 
-  // =========================================================================
-  // SHEET 2: MATRIKS JAWABAN MENTAH (SKOR BINER 1/0/N/A + MATRIKS OPSI)
-  // =========================================================================
-  const idColsHeader = hasNim ? ['No', 'Nama Mahasiswa', 'NIM', 'Kelas'] : ['No', 'Nama Mahasiswa', 'Kelas'];
-  const qHeaders = questions.map(q => `Q${q.nomorSoal}`);
-  const qKeySubHeaders = questions.map(q => `Kunci: ${q.kunciJawaban || '-'}`);
+    // ---------------------------------------------------------------------
+    // SHEET 2: MATRIKS JAWABAN MENTAH
+    // ---------------------------------------------------------------------
+    const ws2 = wb.addWorksheet('Matriks Jawaban Mentah', {
+      views: [{ state: 'frozen', xSplit: hasNim ? 4 : 3, ySplit: 6 }]
+    });
+    const idColsHeader = hasNim ? ['No', 'Nama Mahasiswa', 'NIM', 'Kelas'] : ['No', 'Nama Mahasiswa', 'Kelas'];
+    const qHeaders = questions.map(q => `Q${q.nomorSoal}`);
+    const qKeySubHeaders = questions.map(q => `Kunci: ${q.kunciJawaban || '-'}`);
 
-  const sheet2Aoa = [
-    [sanitizeSpreadsheetCell(`MATRIKS JAWABAN MENTAH PESERTA — [${kodeUjian}] ${cfg.namaMapel || ''}`)],
-    ['Keterangan Skor: 1 = Benar | 0 = Salah atau Tidak Dijawab | N/A = Butir tidak diujikan ke peserta (Question Pooling / Data Lama)'],
-    [],
-    ['TABEL A: MATRIKS SKOR DIKOTOMI (SIAP OLAH STATISTIK / SPSS)'],
-    [...idColsHeader, ...qHeaders, 'Total Benar', 'Nilai Akhir'],
-    [...(hasNim ? ['', '', '', ''] : ['', '', '']), ...qKeySubHeaders, '', '']
-  ];
+    ws2.addRow([sanitizeSpreadsheetCell(`MATRIKS JAWABAN MENTAH PESERTA — [${kodeUjian}] ${cfg.namaMapel || ''}`)]).font = { bold: true, size: 12 };
+    ws2.addRow(['Keterangan Skor: 1 = Benar | 0 = Salah / Tidak Dijawab | N/A = Tidak diujikan']);
+    ws2.addRow([]);
+    ws2.addRow(['TABEL A: MATRIKS SKOR DIKOTOMI (SIAP OLAH STATISTIK / SPSS)']).font = { bold: true };
+    applyExcelHeaderStyle(ws2.addRow([...idColsHeader, ...qHeaders, 'Total Benar', 'Nilai Akhir']));
+    ws2.addRow([...(hasNim ? ['', '', '', ''] : ['', '', '']), ...qKeySubHeaders, '', '']).font = { italic: true, size: 9 };
 
-  const correctPerItem = new Array(questions.length).fill(0);
-  const administeredPerItem = new Array(questions.length).fill(0);
-
-  rows.forEach((r, idx) => {
-    const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
-    const idPrefix = hasNim
-      ? [
-          idx + 1,
-          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
-          sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'),
-          sanitizeSpreadsheetCell(r.kelas || '-')
-        ]
-      : [
-          idx + 1,
-          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
-          sanitizeSpreadsheetCell(r.kelas || '-')
-        ];
-
-    const itemCells = questions.map((q, qIdx) => {
-      const hasEntry = Object.prototype.hasOwnProperty.call(detMap, q.idSoal);
-      if (!hasEntry) return 'N/A';
-      administeredPerItem[qIdx] += 1;
-      const isCorrect = Boolean(detMap[q.idSoal] && detMap[q.idSoal].benar);
-      if (isCorrect) {
-        correctPerItem[qIdx] += 1;
-        return 1;
-      }
-      return 0;
+    rows.forEach((r, idx) => {
+      const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
+      const idPrefix = hasNim
+        ? [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'), sanitizeSpreadsheetCell(r.kelas || '-')]
+        : [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-')];
+      const itemCells = questions.map(q => {
+        if (!Object.prototype.hasOwnProperty.call(detMap, q.idSoal)) return 'N/A';
+        return detMap[q.idSoal]?.benar ? 1 : 0;
+      });
+      applyExcelDataBorders(ws2.addRow([...idPrefix, ...itemCells, Number(r.totalBenar) || 0, Number(r.nilaiAkhir) || 0]));
     });
 
-    sheet2Aoa.push([...idPrefix, ...itemCells, Number(r.totalBenar) || 0, Number(r.nilaiAkhir) || 0]);
-  });
-
-  // Baris proporsi benar (P) per butir di akhir Tabel A
-  const pRowValues = questions.map((_, qIdx) => {
-    if (administeredPerItem[qIdx] === 0) return 'N/A';
-    return Number((correctPerItem[qIdx] / administeredPerItem[qIdx]).toFixed(3));
-  });
-  sheet2Aoa.push([
-    ...(hasNim ? ['', 'PROPORSI BENAR (P)', '', ''] : ['', 'PROPORSI BENAR (P)', '']),
-    ...pRowValues,
-    '',
-    ''
-  ]);
-
-  // Tabel B: Matriks Huruf Opsi Jawaban yang Dipilih Peserta
-  sheet2Aoa.push(
-    [],
-    ['TABEL B: MATRIKS HURUF OPSI JAWABAN DIPILIH PESERTA (A–E / - KOSONG / N/A)'],
-    [...idColsHeader, ...qHeaders, 'Pelanggaran Tab'],
-    [...(hasNim ? ['', '', '', ''] : ['', '', '']), ...qKeySubHeaders, '']
-  );
-
-  rows.forEach((r, idx) => {
-    const nimVal = resolveStudentNim(r, nimLookup);
-    const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
-    const idPrefix = hasNim
-      ? [
-          idx + 1,
-          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
-          sanitizeSpreadsheetCell(nimVal || '-'),
-          sanitizeSpreadsheetCell(r.kelas || '-')
-        ]
-      : [
-          idx + 1,
-          sanitizeSpreadsheetCell(r.namaMahasiswa || '-'),
-          sanitizeSpreadsheetCell(r.kelas || '-')
-        ];
-
-    const choiceCells = questions.map(q => {
-      const hasEntry = Object.prototype.hasOwnProperty.call(detMap, q.idSoal);
-      if (!hasEntry) return 'N/A';
-      const rawAns = detMap[q.idSoal] && detMap[q.idSoal].jawaban ? String(detMap[q.idSoal].jawaban).trim() : '';
-      return sanitizeSpreadsheetCell(rawAns || '-');
+    ws2.addRow([]);
+    ws2.addRow(['TABEL B: MATRIKS HURUF OPSI JAWABAN DIPILIH (A–E)']).font = { bold: true };
+    applyExcelHeaderStyle(ws2.addRow([...idColsHeader, ...qHeaders, 'Pelanggaran Tab']));
+    rows.forEach((r, idx) => {
+      const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
+      const idPrefix = hasNim
+        ? [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'), sanitizeSpreadsheetCell(r.kelas || '-')]
+        : [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-')];
+      const choiceCells = questions.map(q => {
+        if (!Object.prototype.hasOwnProperty.call(detMap, q.idSoal)) return 'N/A';
+        return sanitizeSpreadsheetCell(detMap[q.idSoal]?.jawaban ? String(detMap[q.idSoal].jawaban).trim() : '-');
+      });
+      applyExcelDataBorders(ws2.addRow([...idPrefix, ...choiceCells, Number(r.pelanggaranTab) || 0]));
     });
+    autoFitExcelJsColumns(ws2, 8, 32);
 
-    sheet2Aoa.push([...idPrefix, ...choiceCells, Number(r.pelanggaranTab) || 0]);
-  });
+    // ---------------------------------------------------------------------
+    // SHEET 3: MATRIKS JAWABAN & DURASI PER SOAL (#14)
+    // ---------------------------------------------------------------------
+    const wsDurasi = wb.addWorksheet('Jawaban & Durasi per Soal', {
+      views: [{ state: 'frozen', xSplit: hasNim ? 4 : 3, ySplit: 4 }]
+    });
+    wsDurasi.addRow([sanitizeSpreadsheetCell(`MATRIKS JAWABAN & DURASI PER SOAL — [${kodeUjian}] ${cfg.namaMapel || ''}`)]).font = { bold: true, size: 12 };
+    wsDurasi.addRow(['Format sel: Jawaban (B/S) | Durasi (detik). Nilai durasi diambil dari waktuPerSoal peserta.']);
+    wsDurasi.addRow([]);
+    const qDurHeaders = questions.flatMap(q => [`Q${q.nomorSoal} Jwb`, `Q${q.nomorSoal} (dtk)`]);
+    applyExcelHeaderStyle(wsDurasi.addRow([...idColsHeader, ...qDurHeaders, 'Total Durasi (dtk)', 'Rata-rata (dtk/soal)']));
 
-  // =========================================================================
-  // SHEET 3: ANALISIS BUTIR SOAL & PSIKOMETRI
-  // =========================================================================
-  const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
-  const sheet3Aoa = [
-    [sanitizeSpreadsheetCell(`LAPORAN ANALISIS KUALITAS BUTIR SOAL — [${kodeUjian}] ${cfg.namaMapel || ''}`)],
-    ['Jumlah Responden Nyata (N)', analysis ? analysis.jumlahPeserta : rows.length, 'Reliabilitas (Cronbach Alpha)', analysis && isValidNum(analysis.reliabilitasAlpha) ? Number(analysis.reliabilitasAlpha.toFixed(3)) : 'Belum Cukup Data'],
-    ['Jumlah Butir Soal (K)', analysis ? analysis.jumlahSoal : questions.length, 'Kategori Reliabilitas', sanitizeSpreadsheetCell(analysis ? (analysis.kategoriReliabilitas || '-') : '-')],
-    ['Metode Daya Pembeda', sanitizeSpreadsheetCell(analysis ? (analysis.metodeDayaPembeda || '-') : '-'), 'Catatan Statistik', sanitizeSpreadsheetCell(analysis && analysis.catatanStatistik ? analysis.catatanStatistik : 'Memenuhi syarat analisis')],
-    [],
-    [
-      'No. Soal',
-      'ID Soal',
-      'Jenis Soal',
-      'Bobot',
-      'Kunci Jawaban',
-      'Pokok Pertanyaan',
-      'Responden Butir',
-      'Pemilih A',
-      'Pemilih B',
-      'Pemilih C',
-      'Pemilih D',
-      'Pemilih E',
-      'Kosong',
-      'Tingkat Kesukaran (P)',
-      'Kategori Kesukaran',
-      'Daya Pembeda (D)',
-      'Kategori Daya Pembeda',
-      'Validitas (r)',
-      'Kategori Validitas',
-      'Status Butir',
-      'Rekomendasi Tindak Lanjut'
-    ]
-  ];
+    rows.forEach((r, idx) => {
+      const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
+      const waktuMap = normalizeResultWaktuPerSoal(r);
+      const idPrefix = hasNim
+        ? [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'), sanitizeSpreadsheetCell(r.kelas || '-')]
+        : [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-')];
 
-  const analysisItems = analysis && Array.isArray(analysis.items) ? analysis.items : [];
-  analysisItems.forEach(item => {
-    const qMeta = getQuestionMetaById(item.idSoal);
-    const counts = parseOptionDistributionString(item.distribusiOpsi);
-    const distMetrics = computeDetailedDistractorMetrics(item, qMeta, analysis ? analysis.jumlahPeserta : rows.length);
+      let totalSec = 0;
+      let timedCount = 0;
+      const cells = [];
+      questions.forEach(q => {
+        const det = detMap[q.idSoal];
+        const jwb = det ? `${det.jawaban || '-'} (${det.benar ? 'B' : 'S'})` : 'N/A';
+        const sec = Object.prototype.hasOwnProperty.call(waktuMap, q.idSoal) ? waktuMap[q.idSoal] : null;
+        if (sec !== null) {
+          totalSec += sec;
+          timedCount += 1;
+        }
+        cells.push(sanitizeSpreadsheetCell(jwb), sec !== null ? sec : '-');
+      });
+      const avgSec = timedCount > 0 ? Number((totalSec / timedCount).toFixed(1)) : '-';
+      applyExcelDataBorders(wsDurasi.addRow([...idPrefix, ...cells, totalSec, avgSec]));
+    });
+    autoFitExcelJsColumns(wsDurasi, 9, 28);
 
-    sheet3Aoa.push([
-      item.nomorSoal,
-      sanitizeSpreadsheetCell(item.idSoal || '-'),
-      sanitizeSpreadsheetCell(qMeta ? (qMeta.jenisSoal || '-') : '-'),
-      qMeta ? (Number(qMeta.bobot) || 0) : '-',
-      sanitizeSpreadsheetCell(qMeta ? (qMeta.kunciJawaban || '-') : '-'),
-      sanitizeSpreadsheetCell(qMeta ? (qMeta.teksSoal || '-') : '-'),
-      distMetrics.denom,
-      counts.A || 0,
-      counts.B || 0,
-      counts.C || 0,
-      counts.D || 0,
-      counts.E || 0,
-      distMetrics.blankCount || 0,
-      isValidNum(item.tingkatKesukaran) ? Number(item.tingkatKesukaran.toFixed(3)) : 'Belum Cukup Data',
-      sanitizeSpreadsheetCell(item.kategoriKesukaran || '-'),
-      isValidNum(item.dayaPembeda) ? Number(item.dayaPembeda.toFixed(3)) : 'Belum Cukup Data',
-      sanitizeSpreadsheetCell(item.kategoriDayaPembeda || '-'),
-      isValidNum(item.validitasR) ? Number(item.validitasR.toFixed(3)) : 'Belum Cukup Data',
-      sanitizeSpreadsheetCell(item.kategoriValiditas || '-'),
-      sanitizeSpreadsheetCell(item.statusButir || '-'),
-      sanitizeSpreadsheetCell(item.tindakLanjut || '-')
-    ]);
-  });
+    // ---------------------------------------------------------------------
+    // SHEET 4: ANALISIS BUTIR SOAL & PSIKOMETRI
+    // ---------------------------------------------------------------------
+    const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
+    const ws3 = wb.addWorksheet('Analisis Butir Soal', {
+      views: [{ state: 'frozen', ySplit: 6 }]
+    });
+    ws3.addRow([sanitizeSpreadsheetCell(`LAPORAN ANALISIS KUALITAS BUTIR SOAL — [${kodeUjian}] ${cfg.namaMapel || ''}`)]).font = { bold: true, size: 12 };
+    ws3.addRow(['Jumlah Responden Nyata (N)', analysis ? analysis.jumlahPeserta : rows.length, 'Reliabilitas (Cronbach Alpha)', analysis && isValidNum(analysis.reliabilitasAlpha) ? Number(analysis.reliabilitasAlpha.toFixed(3)) : 'Belum Cukup Data']);
+    ws3.addRow(['Jumlah Butir Soal (K)', analysis ? analysis.jumlahSoal : questions.length, 'Kategori Reliabilitas', sanitizeSpreadsheetCell(analysis ? (analysis.kategoriReliabilitas || '-') : '-')]);
+    ws3.addRow(['Metode Daya Pembeda', sanitizeSpreadsheetCell(analysis ? (analysis.metodeDayaPembeda || '-') : '-'), 'Catatan Statistik', sanitizeSpreadsheetCell(analysis && analysis.catatanStatistik ? analysis.catatanStatistik : 'Memenuhi syarat analisis')]);
+    ws3.addRow([]);
+    applyExcelHeaderStyle(ws3.addRow([
+      'No. Soal', 'ID Soal', 'Jenis Soal', 'Bobot', 'Kunci Jawaban', 'Pokok Pertanyaan',
+      'Responden Butir', 'Pemilih A', 'Pemilih B', 'Pemilih C', 'Pemilih D', 'Pemilih E', 'Kosong',
+      'Tingkat Kesukaran (P)', 'Kategori Kesukaran', 'Daya Pembeda (D)', 'Kategori Daya Pembeda',
+      'Validitas (r)', 'Kategori Validitas', 'Status Butir', 'Rekomendasi Tindak Lanjut'
+    ]));
 
-  // Susun Workbook & Unduh File .xlsx
-  const wb = window.XLSX.utils.book_new();
+    const analysisItems = analysis && Array.isArray(analysis.items) ? analysis.items : [];
+    analysisItems.forEach(item => {
+      const qMeta = getQuestionMetaById(item.idSoal);
+      const counts = parseOptionDistributionString(item.distribusiOpsi);
+      const distMetrics = computeDetailedDistractorMetrics(item, qMeta, analysis ? analysis.jumlahPeserta : rows.length);
+      applyExcelDataBorders(ws3.addRow([
+        item.nomorSoal, sanitizeSpreadsheetCell(item.idSoal || '-'), sanitizeSpreadsheetCell(qMeta ? (qMeta.jenisSoal || '-') : '-'),
+        qMeta ? (Number(qMeta.bobot) || 0) : '-', sanitizeSpreadsheetCell(qMeta ? (qMeta.kunciJawaban || '-') : '-'),
+        sanitizeSpreadsheetCell(qMeta ? (qMeta.teksSoal || '-') : '-'), distMetrics.denom,
+        counts.A || 0, counts.B || 0, counts.C || 0, counts.D || 0, counts.E || 0, distMetrics.blankCount || 0,
+        isValidNum(item.tingkatKesukaran) ? Number(item.tingkatKesukaran.toFixed(3)) : 'Belum Cukup Data',
+        sanitizeSpreadsheetCell(item.kategoriKesukaran || '-'),
+        isValidNum(item.dayaPembeda) ? Number(item.dayaPembeda.toFixed(3)) : 'Belum Cukup Data',
+        sanitizeSpreadsheetCell(item.kategoriDayaPembeda || '-'),
+        isValidNum(item.validitasR) ? Number(item.validitasR.toFixed(3)) : 'Belum Cukup Data',
+        sanitizeSpreadsheetCell(item.kategoriValiditas || '-'),
+        sanitizeSpreadsheetCell(item.statusButir || '-'),
+        sanitizeSpreadsheetCell(item.tindakLanjut || '-')
+      ]));
+    });
+    autoFitExcelJsColumns(ws3, 10, 48);
 
-  const ws1 = window.XLSX.utils.aoa_to_sheet(sheet1Aoa);
-  autoFitWorksheetColumns(ws1, sheet1Aoa, 10, 38);
-  window.XLSX.utils.book_append_sheet(wb, ws1, 'Rekap Nilai & Statistik');
-
-  const ws2 = window.XLSX.utils.aoa_to_sheet(sheet2Aoa);
-  autoFitWorksheetColumns(ws2, sheet2Aoa, 8, 32);
-  window.XLSX.utils.book_append_sheet(wb, ws2, 'Matriks Jawaban Mentah');
-
-  const ws3 = window.XLSX.utils.aoa_to_sheet(sheet3Aoa);
-  autoFitWorksheetColumns(ws3, sheet3Aoa, 10, 48);
-  window.XLSX.utils.book_append_sheet(wb, ws3, 'Analisis Butir Soal');
-
-  const safeCode = String(kodeUjian).replace(/[^a-zA-Z0-9_-]/g, '_');
-  const dateStamp = new Date().toISOString().slice(0, 10);
-  try {
-    window.XLSX.writeFile(wb, `Laporan_CBT_${safeCode}_${dateStamp}.xlsx`);
-    showToast(`File Excel multi-sheet (Laporan_CBT_${safeCode}_${dateStamp}.xlsx) berhasil diunduh.`, 'success');
+    // Unduh file .xlsx
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const safeCode = String(kodeUjian).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const filename = `Laporan_CBT_${safeCode}_${dateStamp}.xlsx`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`File ExcelJS multi-sheet (${filename}) berhasil diunduh.`, 'success');
   } catch (err) {
-    showToast('Gagal membuat file Excel: ' + (err?.message || String(err)), 'error');
+    showToast('Gagal membuat file ExcelJS: ' + (err?.message || String(err)), 'error');
+  } finally {
+    hideLoader();
   }
 }
 
 window.exportResultsToExcel = exportResultsToExcel;
+
+export function exportResultsToPdf() {
+  const jspdfLib = window.jspdf;
+  if (!jspdfLib || !jspdfLib.jsPDF) {
+    showToast('Library jsPDF belum termuat. Periksa koneksi internet atau muat ulang halaman.', 'error');
+    return;
+  }
+
+  const rows = getFilteredSortedResults();
+  if (rows.length === 0) {
+    showToast('Tidak ada data hasil ujian untuk diekspor ke PDF.', 'warning');
+    return;
+  }
+
+  const cfg = APP_STATE.adminData?.config || {};
+  const nimLookup = buildStudentNimLookup();
+  const hasNim = shouldShowNimColumn(rows, nimLookup);
+  const kodeUjian = cfg.kodeUjian || 'CBT';
+  const safeCode = String(kodeUjian).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const dateStamp = new Date().toISOString().slice(0, 10);
+
+  const scores = rows.map(r => Number(r.nilaiAkhir) || 0);
+  const meanScore = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2);
+  const { min: minScore, max: maxScore } = getNumericMinMax(scores);
+
+  const doc = new jspdfLib.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  doc.setFontSize(13);
+  doc.setFont('helvetica', 'bold');
+  doc.text('LAPORAN REKAPITULASI HASIL UJIAN CBT', 105, 16, { align: 'center' });
+
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`[${kodeUjian}] ${cfg.namaMapel || '-'}  |  ${cfg.jenisUjian || '-'}  |  Peserta: ${rows.length}`, 105, 22, { align: 'center' });
+  doc.text(`Rata-rata: ${meanScore}  |  Tertinggi: ${maxScore}  |  Terendah: ${minScore}  |  Dicetak: ${new Date().toLocaleString('id-ID')}`, 105, 27, { align: 'center' });
+
+  const head = [hasNim
+    ? ['No', 'Nama Mahasiswa', 'NIM', 'Kelas', 'Nilai', 'Benar/Salah', 'Tab', 'Waktu Kumpul']
+    : ['No', 'Nama Mahasiswa', 'Kelas', 'Nilai', 'Benar/Salah', 'Tab', 'Waktu Kumpul']
+  ];
+
+  const body = rows.map((r, idx) => {
+    const nimVal = resolveStudentNim(r, nimLookup) || '-';
+    const bs = `${Number(r.totalBenar) || 0} / ${Number(r.totalSalah) || 0}`;
+    const viol = `${Number(r.pelanggaranTab) || 0}x`;
+    return hasNim
+      ? [idx + 1, r.namaMahasiswa || '-', nimVal, r.kelas || '-', Number(r.nilaiAkhir) || 0, bs, viol, r.timestamp || '-']
+      : [idx + 1, r.namaMahasiswa || '-', r.kelas || '-', Number(r.nilaiAkhir) || 0, bs, viol, r.timestamp || '-'];
+  });
+
+  if (typeof doc.autoTable === 'function') {
+    doc.autoTable({
+      startY: 32,
+      head,
+      body,
+      theme: 'grid',
+      styles: { fontSize: 8.5, cellPadding: 2.2 },
+      headStyles: { fillColor: [0, 117, 222], textColor: 255, halign: 'center' },
+      columnStyles: { 0: { halign: 'center', cellWidth: 10 } }
+    });
+  } else {
+    showToast('Plugin jspdf-autotable belum termuat. Silakan muat ulang halaman.', 'error');
+    return;
+  }
+
+  doc.save(`Rekap_CBT_${safeCode}_${dateStamp}.pdf`);
+  showToast(`PDF vektor (Rekap_CBT_${safeCode}_${dateStamp}.pdf) berhasil diunduh.`, 'success');
+}
+
+window.exportResultsToPdf = exportResultsToPdf;
+
 export async function handleBatchDeleteResults(deleteAll) {
   const totalCount = APP_STATE.adminData.results.length;
   if (totalCount === 0) {
