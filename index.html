@@ -653,9 +653,12 @@
               Pilihan Ganda
             </span>
           </div>
-          <span class="text-[13px] text-[#615d59]">
-            Bobot: <strong id="question-weight-display" class="font-semibold text-[#000000]">0</strong>
-          </span>
+          <div class="flex items-center gap-3 text-[13px] text-[#615d59]">
+            <span>Bobot: <strong id="question-weight-display" class="font-semibold text-[#000000]">0</strong></span>
+            <span id="question-threshold-wrap" class="hidden notion-pill bg-white text-[#793400] border border-[#dd5b00]/30 px-2.5 py-0.5">
+              Ambang: <strong id="question-threshold-display">0</strong> dtk
+            </span>
+          </div>
         </div>
 
         <!-- Isi Pertanyaan, Gambar Soal, & Opsi A-E -->
@@ -1051,7 +1054,7 @@
             <form id="form-admin-question" onsubmit="handleSaveQuestion(event)" class="space-y-4">
               <input type="hidden" id="q-id-soal" value="" />
 
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nomor Soal *</label>
                   <input type="number" id="q-nomor" min="1" required oninput="updateLivePreview()"
@@ -1072,6 +1075,13 @@
                   <input type="number" id="q-bobot" min="0.1" step="0.1" value="10" required oninput="updateLivePreview()"
                     class="notion-input w-full px-3 py-2" />
                 </div>
+                <div>
+                  <label for="q-ambang-waktu" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Ambang Waktu (Detik)</label>
+                  <input type="number" id="q-ambang-waktu" min="0" step="1" value="0" oninput="updateLivePreview()"
+                    placeholder="0 = nonaktif"
+                    class="notion-input w-full px-3 py-2" />
+                </div>
+
               </div>
 
               <!-- Stimulus Teks / Tabel HTML -->
@@ -1200,7 +1210,10 @@
                   <span class="font-semibold text-[#000000]">Soal No. <span id="prev-nomor">1</span></span>
                   <span id="prev-jenis" class="notion-pill bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6] px-2.5 py-0.5">Pilihan Ganda</span>
                 </div>
-                <span class="text-[#615d59]">Bobot: <strong id="prev-bobot" class="font-semibold text-[#000000]">10</strong></span>
+                <div class="flex items-center gap-3 text-[#615d59]">
+                  <span>Bobot: <strong id="prev-bobot" class="font-semibold text-[#000000]">10</strong></span>
+                  <span id="prev-ambang-waktu-wrap" class="hidden">• Ambang: <strong id="prev-ambang-waktu" class="font-semibold text-[#0075de]">0 dtk</strong></span>
+                </div>
               </div>
 
               <!-- Preview Stimulus -->
@@ -1274,6 +1287,7 @@
                   <th class="py-3 px-4">Pertanyaan &amp; Stimulus</th>
                   <th class="py-3 px-4">Kunci</th>
                   <th class="py-3 px-4">Bobot</th>
+                  <th class="py-3 px-4">Ambang Waktu</th>
                   <th class="py-3 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
@@ -1751,6 +1765,11 @@
                   class="notion-input w-full px-3 py-2" />
               </div>
               <div>
+                <label for="cfg-kkm" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">KKM / Nilai Minimum Lulus</label>
+                <input type="number" id="cfg-kkm" min="0" max="100" step="0.5" value="70"
+                  class="notion-input w-full px-3 py-2" />
+              </div>
+              <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kode Ujian (Dipakai Mahasiswa Login)</label>
                 <input type="text" id="cfg-kode-sesi" required
                   placeholder="Contoh: MK-01"
@@ -1943,11 +1962,16 @@
             <input type="number" id="new-exam-duration" min="1" max="600" value="60" required
               class="notion-input w-full px-3 py-2" />
           </div>
+          <div class="sm:col-span-2">
+            <label for="new-exam-kkm" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">KKM / Nilai Minimum Lulus</label>
+            <input type="number" id="new-exam-kkm" min="0" max="100" step="0.5" value="70"
+              class="notion-input w-full px-3 py-2" />
+          </div>
         </div>
 
         <div>
           <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Mata Kuliah / Mata Pelajaran *</label>
-          <input type="text" id="new-exam-mapel" required placeholder="Contoh: Dasar Akupunktur"
+          <input type="text" id="new-exam-mapel" required placeholder="Contoh: Mata Kuliah"
             class="notion-input w-full px-3 py-2" />
         </div>
 
@@ -1966,7 +1990,7 @@
 
         <div>
           <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Universitas / Institusi</label>
-          <input type="text" id="new-exam-univ" value="Poltekkes Kemenkes Surakarta" required
+          <input type="text" id="new-exam-univ" value="Poltekkes Kemenkes" required
             class="notion-input w-full px-3 py-2" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
