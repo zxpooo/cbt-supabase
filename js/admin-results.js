@@ -905,6 +905,10 @@ export async function exportResultsToExcel() {
     ? Math.sqrt(scores.reduce((acc, v) => acc + Math.pow(v - meanScore, 2), 0) / (nRows - 1))
     : 0;
   const totalViolations = rows.reduce((acc, r) => acc + (Number(r.pelanggaranTab) || 0), 0);
+  const kkmValue = Number(cfg.kkm ?? 70);
+  const passedCount = rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
+  const passPct = nRows > 0 ? ((passedCount / nRows) * 100).toFixed(1) : '0.0';
+
 
   showLoader('Menyusun file ExcelJS multi-sheet...');
   try {
@@ -930,6 +934,7 @@ export async function exportResultsToExcel() {
     ws1.addRow(['Jumlah Peserta (N)', nRows, 'Nilai Tertinggi (Maks)', Number(maxScore.toFixed(2))]);
     ws1.addRow(['Rata-Rata Nilai (Mean)', Number(meanScore.toFixed(2)), 'Nilai Terendah (Min)', Number(minScore.toFixed(2))]);
     ws1.addRow(['Standar Deviasi (SD)', Number(stdDevScore.toFixed(2)), 'Total Pelanggaran Tab', totalViolations]);
+    ws1.addRow([`Lulus KKM (${kkmValue})`, `${passedCount} / ${nRows} (${passPct}%)`, 'Tidak Lulus', nRows - passedCount]);
     ws1.addRow([]);
 
     const header1Cols = hasNim
@@ -1126,6 +1131,9 @@ export function exportResultsToPdf() {
   const scores = rows.map(r => Number(r.nilaiAkhir) || 0);
   const meanScore = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2);
   const { min: minScore, max: maxScore } = getNumericMinMax(scores);
+  const kkmValue = Number(cfg.kkm ?? 70);
+  const passedCount = rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
+  const passPct = rows.length > 0 ? ((passedCount / rows.length) * 100).toFixed(1) : '0.0';
 
   const doc = new jspdfLib.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   doc.setFontSize(13);
@@ -1135,7 +1143,7 @@ export function exportResultsToPdf() {
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
   doc.text(`[${kodeUjian}] ${cfg.namaMapel || '-'}  |  ${cfg.jenisUjian || '-'}  |  Peserta: ${rows.length}`, 105, 22, { align: 'center' });
-  doc.text(`Rata-rata: ${meanScore}  |  Tertinggi: ${maxScore}  |  Terendah: ${minScore}  |  Dicetak: ${new Date().toLocaleString('id-ID')}`, 105, 27, { align: 'center' });
+  doc.text(`Rata-rata: ${meanScore}  |  Tertinggi: ${maxScore}  |  Terendah: ${minScore}  |  Lulus KKM ${kkmValue}: ${passedCount}/${rows.length} (${passPct}%)  |  Dicetak: ${new Date().toLocaleString('id-ID')}`, 105, 27, { align: 'center' });
 
   const head = [hasNim
     ? ['No', 'Nama Mahasiswa', 'NIM', 'Kelas', 'Nilai', 'Benar/Salah', 'Tab', 'Waktu Kumpul']
