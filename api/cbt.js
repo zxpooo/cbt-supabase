@@ -680,7 +680,8 @@ function mapExamRow(row) {
     tampilkanPembahasan: row.tampilkan_pembahasan || 'TIDAK',
     acakSoal: Boolean(row.acak_soal),
     acakOpsi: Boolean(row.acak_opsi),
-    jumlahSoalTampil: Math.max(0, Number(row.jumlah_soal_tampil) || 0)
+    jumlahSoalTampil: Math.max(0, Number(row.jumlah_soal_tampil) || 0),
+      kkm: Number.isFinite(Number(row.kkm)) && Number(row.kkm) >= 0 && Number(row.kkm) <= 100 ? Number(row.kkm) : 70
   };
 }
 
@@ -1433,7 +1434,7 @@ async function getQuestionsForStudent(supabase, token) {
   const { data: soalRows, error: soalErr } = await fetchAllRows(() =>
     supabase
       .from('master_soal')
-      .select('id_soal, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, bobot')
+      .select('id_soal, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, bobot, ambang_waktu_detik')
       .eq('id_ujian', examInfo.idUjian)
       .order('nomor_soal', { ascending: true })
       .order('id_soal', { ascending: true })
@@ -1462,7 +1463,8 @@ async function getQuestionsForStudent(supabase, token) {
       D: row.pilihan_d || '',
       E: row.pilihan_e || ''
     },
-    bobot: Number(row.bobot) || 0
+    bobot: Number(row.bobot) || 0,
+      ambangWaktuDetik: Math.max(0, Number(row.ambang_waktu_detik) || 0)
   }));
 
   return {
@@ -1836,6 +1838,8 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   return {
     timestamp: formatDateTimeId(savedTs),
     nilaiAkhir,
+    kkm: Number.isFinite(Number(examInfo.kkm)) ? Number(examInfo.kkm) : 70,
+    statusKelulusan: nilaiAkhir >= (Number.isFinite(Number(examInfo.kkm)) ? Number(examInfo.kkm) : 70) ? 'LULUS' : 'TIDAK_LULUS',
     totalBenar,
     totalSalah,
     pelanggaranTab,
@@ -1887,6 +1891,8 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
   return {
     timestamp: formatDateTimeId(resRow.timestamp),
     nilaiAkhir: Number(resRow.nilai_akhir) || 0,
+    kkm: Number.isFinite(Number(examInfo.kkm)) ? Number(examInfo.kkm) : 70,
+    statusKelulusan: (Number(resRow.nilai_akhir) || 0) >= (Number.isFinite(Number(examInfo.kkm)) ? Number(examInfo.kkm) : 70) ? 'LULUS' : 'TIDAK_LULUS',
     totalBenar: Number(resRow.total_benar) || 0,
     totalSalah: Number(resRow.total_salah) || 0,
     pelanggaranTab: Number(resRow.pelanggaran_tab) || 0,
@@ -2434,7 +2440,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     fetchAllRows(() =>
       supabase
         .from('master_soal')
-        .select('id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot')
+        .select('id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot, ambang_waktu_detik')
         .eq('id_ujian', activeExamId)
         .order('nomor_soal', { ascending: true })
         .order('id_soal', { ascending: true })
@@ -2514,7 +2520,9 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     pilihanE: q.pilihan_e || '',
     kunciJawaban: normalizeAnswerKey(q.kunci_jawaban || ''),
     pembahasan: q.pembahasan || '',
-    bobot: Number(q.bobot) || 0
+    bobot: Number(q.bobot) || 0,
+    ambangWaktuDetik: Math.max(0, Number(q.ambang_waktu_detik) || 0)
+
   }));
 
   const examMap = {};
@@ -2915,7 +2923,9 @@ async function createNewExam(supabase, token, payload) {
     tampilkan_pembahasan: p.tampilkanPembahasan === 'YA' ? 'YA' : 'TIDAK',
     acak_soal: Boolean(p.acakSoal),
     acak_opsi: Boolean(p.acakOpsi),
-    jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0)
+    jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0),
+    kkm: Number.isFinite(Number(p.kkm)) ? Math.min(100, Math.max(0, Number(p.kkm))) : 70
+
   };
 
   const { error } = await supabase.from('daftar_ujian').insert([rowToInsert]);
@@ -2994,7 +3004,8 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
     tampilkan_pembahasan: p.tampilkanPembahasan === 'YA' ? 'YA' : 'TIDAK',
     acak_soal: Boolean(p.acakSoal),
     acak_opsi: Boolean(p.acakOpsi),
-    jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0)
+    jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0),
+      kkm: Number.isFinite(Number(p.kkm)) ? Math.min(100, Math.max(0, Number(p.kkm))) : 70
   };
 
   if (Object.prototype.hasOwnProperty.call(p, 'waktuBuka')) {
@@ -3061,7 +3072,9 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
     pilihan_e: String(p.pilihanE || '').trim(),
     kunci_jawaban: normalizeAnswerKey(p.kunciJawaban || ''),
     pembahasan: String(p.pembahasan || '').trim(),
-    bobot: Number(p.bobot) || 10
+    bobot: Number(p.bobot) || 10,
+      ambang_waktu_detik: Math.max(0, parseInt(p.ambangWaktuDetik, 10) || 0)
+
   };
 
   const { error } = await supabase
@@ -3128,7 +3141,9 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
         pilihan_e: String(r.Pilihan_E || r.pilihan_e || '').trim(),
         kunci_jawaban: normalizeAnswerKey(r.Kunci_Jawaban || r.kunci_jawaban || 'A'),
         pembahasan: String(r.Pembahasan || r.pembahasan || '').trim(),
-        bobot: Number(r.Bobot || r.bobot) || 10
+        bobot: Number(r.Bobot || r.bobot) || 10,
+          ambang_waktu_detik: Math.max(0, parseInt(r.Ambang_Waktu_Detik || r.ambang_waktu_detik, 10) || 0)
+
       };
     });
 
