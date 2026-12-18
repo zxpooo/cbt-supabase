@@ -171,11 +171,17 @@ export function renderResultsTable() {
   const kpiViol = document.getElementById('kpi-total-violations');
 
   if (kpiTotal) kpiTotal.textContent = allResults.length;
+  const kkmValue = Number(APP_STATE.adminData?.config?.kkm ?? 70);
   if (allResults.length > 0) {
     const sumScore = allResults.reduce((acc, r) => acc + (Number(r.nilaiAkhir) || 0), 0);
     const { max: maxScore } = getNumericMinMax(allResults.map(r => r.nilaiAkhir));
     const sumViol = allResults.reduce((acc, r) => acc + (Number(r.pelanggaranTab) || 0), 0);
-    if (kpiAvg) kpiAvg.textContent = (sumScore / allResults.length).toFixed(2);
+    const passedCount = allResults.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
+    const passPct = ((passedCount / allResults.length) * 100).toFixed(1);
+
+    if (kpiAvg) {
+      kpiAvg.innerHTML = `${(sumScore / allResults.length).toFixed(2)} <span class="block text-[12px] font-medium text-[#1aae39] mt-0.5">Lulus KKM ${kkmValue}: ${passedCount}/${allResults.length} (${passPct}%)</span>`;
+    }
     if (kpiMax) kpiMax.textContent = maxScore;
     if (kpiViol) kpiViol.textContent = sumViol;
   } else {
@@ -405,6 +411,12 @@ function normalizeResultWaktuPerSoal(record) {
   return clean;
 }
 
+function getQuestionSpeedThresholdSec(qMeta) {
+  const custom = Number(qMeta?.ambangWaktu ?? qMeta?.ambang_waktu ?? qMeta?.speedThreshold ?? 0);
+  if (Number.isFinite(custom) && custom > 0) return custom;
+  return SPEEDING_FAST_ITEM_SEC;
+}
+
 function evaluateResultTimingStats(record, itemsWithStatus = null) {
   const waktuMap = normalizeResultWaktuPerSoal(record);
   const hasAnyTiming = Object.keys(waktuMap).length > 0;
@@ -426,9 +438,10 @@ function evaluateResultTimingStats(record, itemsWithStatus = null) {
       if (baseItems.length > 0) {
         answeredTimedCount = baseItems.length;
         totalTimedSec = baseItems.reduce((sum, it) => sum + it.itemSeconds, 0);
-        fastItemsCount = baseItems.filter(
-          it => Boolean(it.studentAns) && it.itemSeconds > 0 && it.itemSeconds <= SPEEDING_FAST_ITEM_SEC
-        ).length;
+        fastItemsCount = baseItems.filter(it => {
+          const threshold = getQuestionSpeedThresholdSec(it.q);
+          return Boolean(it.studentAns) && it.itemSeconds > 0 && it.itemSeconds <= threshold;
+        }).length;
 
         const positiveItems = baseItems.filter(it => it.itemSeconds > 0);
         if (positiveItems.length > 0) {
@@ -528,7 +541,8 @@ export function renderStudentResultDetailBody() {
 
     const hasTimingKey = Object.prototype.hasOwnProperty.call(waktuMap, q.idSoal);
     const itemSeconds = hasTimingKey ? waktuMap[q.idSoal] : null;
-    const isFastItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > 0 && itemSeconds <= SPEEDING_FAST_ITEM_SEC;
+    const itemThreshold = getQuestionSpeedThresholdSec(q);
+    const isFastItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > 0 && itemSeconds <= itemThreshold;
     const isWarnItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > SPEEDING_FAST_ITEM_SEC && itemSeconds < SPEEDING_WARNING_AVG_SEC;
 
     return { q, studentAns, isCorrect, earnedScore, itemSeconds, isFastItem, isWarnItem };
@@ -794,6 +808,7 @@ function ensureResultsExcelExportUi() {
     `;
     csvBtn.parentNode.insertBefore(pdfBtn, csvBtn);
   }
+}
 
 function autoFitWorksheetColumns(ws, aoaRows, minW = 10, maxW = 45) {
   if (!Array.isArray(aoaRows) || aoaRows.length === 0) return;
@@ -1245,6 +1260,26 @@ function extractKeyList(item, questionMeta) {
     .filter(Boolean);
 }
 
+function computeItemResponseTimeStats(idSoal) {
+  const results = Array.isArray(APP_STATE.adminData?.results) ? APP_STATE.adminData.results : [];
+  const durations = [];
+  results.forEach(r => {
+    const waktuMap = normalizeResultWaktuPerSoal(r);
+    if (Object.prototype.hasOwnProperty.call(waktuMap, idSoal)) {
+      const sec = Number(waktuMap[idSoal]);
+      if (Number.isFinite(sec) && sec > 0) durations.push(sec);
+    }
+  });
+  if (durations.length === 0) return { count: 0, avgSec: null, medianSec: null };
+  durations.sort((a, b) => a - b);
+  const avgSec = Math.round((durations.reduce((s, v) => s + v, 0) / durations.length) * 10) / 10;
+  const mid = Math.floor(durations.length / 2);
+  const medianSec = durations.length % 2 === 0
+    ? Math.round(((durations[mid - 1] + durations[mid]) / 2) * 10) / 10
+    : durations[mid];
+  return { count: durations.length, avgSec, medianSec };
+}
+
 function computeDetailedDistractorMetrics(item, questionMeta, totalParticipantsFallback) {
   const results = Array.isArray(APP_STATE.adminData.results) ? APP_STATE.adminData.results : [];
   const counts = parseOptionDistributionString(item.distribusiOpsi);
@@ -1588,6 +1623,13 @@ export function renderItemAnalysisTable() {
   tbody.innerHTML = filteredItems.map(({ item, originalIdx }) => {
     const qMeta = getQuestionMetaById(item.idSoal);
     const metrics = computeDetailedDistractorMetrics(item, qMeta, analysis.jumlahPeserta);
+    const rtStats = computeItemResponseTimeStats(item.idSoal);
+    const rtBadgeHtml = rtStats.count > 0
+      ? `<span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6] text-[11px] font-mono inline-flex items-center gap-1"
+          title="Rata-rata dan median durasi pengerjaan dari ${rtStats.count} peserta">
+          &#9201; Rata2: ${rtStats.avgSec} dtk &bull; Median: ${rtStats.medianSec} dtk
+        </span>`
+      : '';
 
     const pDisplay = isValidNum(item.tingkatKesukaran)
       ? `<strong class="font-semibold text-[#000000]">${item.tingkatKesukaran.toFixed(3)}</strong><br><span class="text-[#615d59] text-[12px]">${escapeHtml(item.kategoriKesukaran)}</span>${buildPsychometricMeterHtml(item.tingkatKesukaran, 'P')}`
@@ -1617,6 +1659,7 @@ export function renderItemAnalysisTable() {
         <td class="py-3.5 px-4 space-y-1.5 min-w-[240px] max-w-sm">
           <div class="text-[13px] font-medium text-[#000000]">${escapeHtml(item.analisisKualitatif)}</div>
           ${stemPreview}
+          ${rtBadgeHtml}
           ${buildInlineOptionBarsHtml(metrics)}
           <div class="pt-1">
             <button type="button" onclick="openItemAnalysisChartModal(${originalIdx})"
@@ -2012,6 +2055,9 @@ export function executePrintExamReport(e) {
   const avgScore = hadir > 0 ? (scores.reduce((a, b) => a + b, 0) / hadir).toFixed(2) : '0.00';
   const { min: minScore, max: maxScore } = getNumericMinMax(scores);
   const totalTabViolations = rows.reduce((a, r) => a + (Number(r.pelanggaranTab) || 0), 0);
+  const kkmValue = Number(cfg.kkm ?? 70);
+  const passedCount = hadir > 0 ? rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length : 0;
+  const passPct = hadir > 0 ? ((passedCount / hadir) * 100).toFixed(1) : '0.0';
 
   const participantRowsHtml = rows.length > 0
     ? rows.map((r, idx) => {
@@ -2267,6 +2313,7 @@ export function executePrintExamReport(e) {
           <th>Nilai Tertinggi</th>
           <th>Nilai Terendah</th>
           <th>Rata-Rata Nilai</th>
+          <th>Lulus (KKM ${kkmValue})</th>
           <th>Peringatan Tab</th>
         </tr>
       </thead>
@@ -2278,6 +2325,7 @@ export function executePrintExamReport(e) {
           <td>${maxScore}</td>
           <td>${minScore}</td>
           <td><strong>${avgScore}</strong></td>
+          <td><strong>${passedCount} (${passPct}%)</strong></td>
           <td>${totalTabViolations}x</td>
         </tr>
       </tbody>
