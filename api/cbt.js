@@ -143,7 +143,11 @@ async function clearLoginRateLimit(supabase, rateKey) {
 // UTILITAS TOKEN ADMIN & TOKEN SESI TUNGGAL (SINGLE-DEVICE LOCK)
 // =========================================================================
 function getSigningSecret() {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY || 'cbt-fallback-secret-key';
+  const secret = String(process.env.TOKEN_SIGNING_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!secret) {
+    throw new Error('TOKEN_SIGNING_SECRET atau SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi di Environment Variables Vercel.');
+  }
+  return secret;
 }
 
 function createStaffToken(payloadObj) {
@@ -156,10 +160,23 @@ function createStaffToken(payloadObj) {
 }
 
 function decodeAndVerifyStaffToken(token) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
-  const [encoded, sig] = token.split('.');
-  const expectedSig = crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
-  if (sig !== expectedSig) return null;
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+  let secret;
+  try {
+    secret = getSigningSecret();
+  } catch (e) {
+    return null;
+  }
+  const expectedSig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
     if (!payload || typeof payload.exp !== 'number' || Date.now() >= payload.exp) return null;
@@ -257,24 +274,112 @@ function escapeIlike(str) {
   return String(str || '').replace(/[\\%_]/g, '\\$&');
 }
 
+function sanitizePostgrestFilterValue(str) {
+  return String(str || '')
+    .replace(/[,()"';]/g, '')
+    .replace(/[\\%_]/g, '\\$&')
+    .trim();
+}
+
 function buildStudentIdentityOrFilter(studentObj) {
   if (!studentObj) return '';
   const clauses = [];
-  const targetId = studentObj.id ? String(studentObj.id).trim() : '';
-  const targetNim = studentObj.nim ? String(studentObj.nim).trim() : '';
-  const targetNama = String(studentObj.nama || studentObj.namaMahasiswa || '').trim();
+  const targetId = sanitizePostgrestFilterValue(studentObj.id);
+  const targetNim = sanitizePostgrestFilterValue(studentObj.nim);
+  const targetNama = sanitizePostgrestFilterValue(studentObj.nama || studentObj.namaMahasiswa);
 
   if (targetId) {
-    clauses.push(`mahasiswa_id.eq.${escapeIlike(targetId)}`);
+    clauses.push(`mahasiswa_id.eq.${targetId}`);
   }
   if (targetNim) {
-    clauses.push(`nim.ilike.${escapeIlike(targetNim)}`);
+    clauses.push(`nim.ilike.${targetNim}`);
   }
   if (targetNama) {
-    clauses.push(`nama_mahasiswa.ilike.${escapeIlike(targetNama)}`);
+    clauses.push(`nama_mahasiswa.ilike.${targetNama}`);
   }
 
   return clauses.join(',');
+}
+
+async function fetchAllRows(queryFactory, pageSize = 1000) {
+  const safePageSize = Math.max(100, Math.min(1000, Number(pageSize) || 1000));
+  const maxPages = 500;
+  const allRows = [];
+  let offset = 0;
+
+  for (let page = 0; page < maxPages; page++) {
+    const { data, error } = await queryFactory().range(offset, offset + safePageSize - 1);
+    if (error) {
+      return { data: allRows, error };
+    }
+    const batch = Array.isArray(data) ? data : [];
+    if (batch.length > 0) {
+      allRows.push(...batch);
+    }
+    if (batch.length < safePageSize) {
+      break;
+    }
+    offset += safePageSize;
+  }
+
+  return { data: allRows, error: null };
+}
+
+async function fetchRowsByStudentIdentity(supabase, tableName, selectCols, idUjian, studentObj, options = {}) {
+  if (!studentObj) return { data: [], error: null };
+  const targetId = studentObj.id !== undefined && studentObj.id !== null ? String(studentObj.id).trim() : '';
+  const targetNim = String(studentObj.nim || '').trim();
+  const targetNama = String(studentObj.nama || studentObj.namaMahasiswa || '').trim();
+  const perQueryLimit = Math.max(1, Number(options.limit) || 5);
+  const statusFilter = options.status ? String(options.status).trim() : '';
+  const orderDescCol = options.orderDescCol ? String(options.orderDescCol).trim() : '';
+
+  const buildBaseQuery = () => {
+    let q = supabase.from(tableName).select(selectCols);
+    if (idUjian) q = q.eq('id_ujian', idUjian);
+    if (statusFilter) q = q.eq('status', statusFilter);
+    if (orderDescCol) q = q.order(orderDescCol, { ascending: false });
+    return q.limit(perQueryLimit);
+  };
+
+  const tasks = [];
+  if (targetId) {
+    tasks.push(buildBaseQuery().eq('mahasiswa_id', targetId));
+  }
+  if (targetNim) {
+    tasks.push(buildBaseQuery().ilike('nim', escapeIlike(targetNim)));
+  }
+  if (targetNama) {
+    tasks.push(buildBaseQuery().ilike('nama_mahasiswa', escapeIlike(targetNama)));
+  }
+
+  if (tasks.length === 0) {
+    return { data: [], error: null };
+  }
+
+  const results = await Promise.all(tasks);
+  const firstErr = results.find(r => r && r.error);
+  if (firstErr) {
+    return { data: [], error: firstErr.error };
+  }
+
+  const seenKeys = new Set();
+  const merged = [];
+  results.forEach(res => {
+    (res && Array.isArray(res.data) ? res.data : []).forEach(row => {
+      const dedupeKey = row.id_sesi ? `S:${row.id_sesi}` : (row.id !== undefined && row.id !== null ? `I:${row.id}` : JSON.stringify(row));
+      if (!seenKeys.has(dedupeKey)) {
+        seenKeys.add(dedupeKey);
+        merged.push(row);
+      }
+    });
+  });
+
+  if (orderDescCol) {
+    merged.sort((a, b) => new Date(b[orderDescCol] || 0).getTime() - new Date(a[orderDescCol] || 0).getTime());
+  }
+
+  return { data: merged, error: null };
 }
 
 function hashPassword(plainPassword) {
@@ -295,13 +400,16 @@ function verifyPassword(plainPassword, storedPassword) {
     const parts = stored.split('$');
     if (parts.length !== 3) return false;
     const [, salt, keyHex] = parts;
+    if (!salt || !keyHex || keyHex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(keyHex)) return false;
     const inputKeyBuf = crypto.scryptSync(input, salt, 64);
     const storedKeyBuf = Buffer.from(keyHex, 'hex');
     if (inputKeyBuf.length !== storedKeyBuf.length) return false;
     return crypto.timingSafeEqual(inputKeyBuf, storedKeyBuf);
   }
 
-  return input === stored;
+  const inputDigest = crypto.createHash('sha256').update(input, 'utf8').digest();
+  const storedDigest = crypto.createHash('sha256').update(stored, 'utf8').digest();
+  return crypto.timingSafeEqual(inputDigest, storedDigest);
 }
 
 function generateRandomId(prefix) {
@@ -327,9 +435,17 @@ function sanitizeCbtGuideHtmlServer(dirtyHtml) {
     .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
     .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
     .replace(/<object\b[^>]*>[\s\S]*?<\/object>/gi, '')
-    .replace(/<embed\b[^>]*>/gi, '')
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, '')
+    .replace(/<math\b[^>]*>[\s\S]*?<\/math>/gi, '')
+    .replace(/<form\b[^>]*>[\s\S]*?<\/form>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
+    .replace(/<textarea\b[^>]*>[\s\S]*?<\/textarea>/gi, '')
+    .replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, '')
+    .replace(/<(embed|base|meta|link|input|button|select|option)\b[^>]*>/gi, '')
     .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript\s*:/gi, '');
+    .replace(/javascript\s*:/gi, '')
+    .replace(/vbscript\s*:/gi, '')
+    .replace(/data\s*:\s*text\/html/gi, '');
 
   const allowedTags = new Set([
     'h2', 'h3', 'p', 'ul', 'ol', 'li', 'strong', 'b', 'em', 'i', 'span', 'br', 'div'
@@ -360,6 +476,19 @@ function sanitizeCbtGuideHtmlServer(dirtyHtml) {
 
 async function getGlobalCbtGuideHtml(supabase) {
   try {
+    const { data: primaryData, error: primaryErr } = await supabase
+      .from('konfigurasi_ujian')
+      .select('cbt_guide_html, updated_at')
+      .eq('kunci_pengaturan', 'CBT_GUIDE_HTML')
+      .limit(1);
+
+    if (!primaryErr && Array.isArray(primaryData) && primaryData.length > 0) {
+      const val = primaryData[0].cbt_guide_html;
+      if (val !== null && val !== undefined) {
+        return sanitizeCbtGuideHtmlServer(val);
+      }
+    }
+
     const { data, error } = await supabase
       .from('konfigurasi_ujian')
       .select('cbt_guide_html, updated_at')
@@ -830,19 +959,27 @@ async function setupDatabase(supabase) {
   const { data: cfgRows } = await supabase
     .from('konfigurasi_ujian')
     .select('kunci_pengaturan')
-    .limit(1);
+    .in('kunci_pengaturan', ['ADMIN_PASSWORD_HASH', 'ADMIN_PASSWORD_PLAIN'])
+    .limit(2);
 
+  let configNote = '';
   if (!cfgRows || cfgRows.length === 0) {
-    await supabase.from('konfigurasi_ujian').insert([{
-      kunci_pengaturan: 'ADMIN_PASSWORD_HASH',
-      nilai_pengaturan: process.env.ADMIN_PASSWORD || 'admin123',
-      keterangan: 'Kredensial Administrator CBT'
-    }]);
+    const envAdminPass = String(process.env.ADMIN_PASSWORD || '').trim();
+    if (envAdminPass) {
+      await supabase.from('konfigurasi_ujian').upsert([{
+        kunci_pengaturan: 'ADMIN_PASSWORD_HASH',
+        nilai_pengaturan: hashPassword(envAdminPass),
+        keterangan: 'Hash Kredensial Administrator CBT',
+        updated_at: new Date().toISOString()
+      }], { onConflict: 'kunci_pengaturan' });
+    } else {
+      configNote = ' Peringatan: ADMIN_PASSWORD belum diset di Environment Variables Vercel.';
+    }
   }
 
   return {
     success: true,
-    message: `Database Supabase terhubung! Ditemukan ${exams.length} paket mata kuliah siap digunakan.`
+    message: `Database Supabase terhubung! Ditemukan ${exams.length} paket mata kuliah siap digunakan.${configNote}`
   };
 }
 
@@ -937,20 +1074,29 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
 
   const examInfo = mapExamRow(examRow);
 
-  // 2. Verifikasi akun mahasiswa (Mendukung NIM atau Nama Lengkap)
+  // 2. Verifikasi akun mahasiswa (Mendukung NIM atau Nama Lengkap tanpa .or() DSL)
   const escapedId = escapeIlike(identifierClean);
-  const { data: mhsRows, error: mhsErr } = await supabase
-    .from('master_mahasiswa')
-    .select('id, nama_mahasiswa, kelas, nim, password')
-    .or(`nim.ilike.${escapedId},nama_mahasiswa.ilike.${escapedId}`)
-    .limit(10);
+  const [byNimRes, byNamaRes] = await Promise.all([
+    supabase
+      .from('master_mahasiswa')
+      .select('id, nama_mahasiswa, kelas, nim, password')
+      .ilike('nim', escapedId)
+      .limit(10),
+    supabase
+      .from('master_mahasiswa')
+      .select('id, nama_mahasiswa, kelas, nim, password')
+      .ilike('nama_mahasiswa', escapedId)
+      .limit(10)
+  ]);
 
+  const mhsErr = byNimRes.error || byNamaRes.error;
   if (mhsErr) {
     return { success: false, message: 'Gagal memeriksa data peserta: ' + mhsErr.message };
   }
 
+  const mhsRows = [...(byNimRes.data || []), ...(byNamaRes.data || [])];
   const needle = identifierClean.toLowerCase();
-  const studentRow = (mhsRows || []).find(r => {
+  const studentRow = mhsRows.find(r => {
     const rNim = String(r.nim || '').trim().toLowerCase();
     const rNama = String(r.nama_mahasiswa || '').trim().toLowerCase();
     return (rNim && rNim === needle) || (rNama && rNama === needle);
@@ -989,18 +1135,14 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   };
 
   // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI
-  const identityOrFilter = buildStudentIdentityOrFilter(student);
-  let resQuery = supabase
-    .from('hasil_ujian')
-    .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp')
-    .eq('id_ujian', examInfo.idUjian)
-    .limit(5);
-
-  if (identityOrFilter) {
-    resQuery = resQuery.or(identityOrFilter);
-  }
-
-  const { data: examResults, error: examResultsErr } = await resQuery;
+  const { data: examResults, error: examResultsErr } = await fetchRowsByStudentIdentity(
+    supabase,
+    'hasil_ujian',
+    'id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp',
+    examInfo.idUjian,
+    student,
+    { limit: 5 }
+  );
   if (examResultsErr) {
     return { success: false, message: 'Gagal memeriksa riwayat pengumpulan ujian: ' + examResultsErr.message };
   }
@@ -1045,19 +1187,14 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   }
 
   // 6. Cek apakah sudah ada sesi BERLANGSUNG -> Single-Device Lock (Last-Login Wins)
-  let sessQuery = supabase
-    .from('log_sesi_ujian')
-    .select('id_sesi, id_ujian, mahasiswa_id, nim, nama_mahasiswa, kelas, waktu_mulai, durasi_menit, status, jawaban_sementara, pelanggaran_tab, log_pelanggaran')
-    .eq('id_ujian', examInfo.idUjian)
-    .eq('status', 'BERLANGSUNG')
-    .order('waktu_mulai', { ascending: false })
-    .limit(5);
-
-  if (identityOrFilter) {
-    sessQuery = sessQuery.or(identityOrFilter);
-  }
-
-  const { data: activeSessions } = await sessQuery;
+  const { data: activeSessions } = await fetchRowsByStudentIdentity(
+    supabase,
+    'log_sesi_ujian',
+    'id_sesi, id_ujian, mahasiswa_id, nim, nama_mahasiswa, kelas, waktu_mulai, durasi_menit, status, jawaban_sementara, pelanggaran_tab, log_pelanggaran',
+    examInfo.idUjian,
+    student,
+    { status: 'BERLANGSUNG', orderDescCol: 'waktu_mulai', limit: 5 }
+  );
   const sess = (activeSessions || []).find(s => isSameStudentRecord(s, student));
 
   if (sess) {
@@ -1143,7 +1280,8 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
 }
 
 async function getSessionAndExamByToken(supabase, token) {
-  if (!token || typeof token !== 'string') {
+  const cleanToken = typeof token === 'string' ? token.trim() : '';
+  if (!cleanToken || cleanToken.length > 200 || !/^[a-zA-Z0-9._-]+$/.test(cleanToken)) {
     return {
       sessionReset: true,
       message: 'Token sesi tidak valid. Silakan login kembali.'
@@ -1153,8 +1291,15 @@ async function getSessionAndExamByToken(supabase, token) {
   let sessions = null;
   let error = null;
 
-  if (token.includes('.')) {
-    const idSesiPart = token.split('.')[0];
+  if (cleanToken.includes('.')) {
+    const parts = cleanToken.split('.');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+      return {
+        sessionReset: true,
+        message: 'Format token sesi tidak valid. Silakan login kembali.'
+      };
+    }
+    const idSesiPart = parts[0];
     const resById = await supabase
       .from('log_sesi_ujian')
       .select('*')
@@ -1163,13 +1308,24 @@ async function getSessionAndExamByToken(supabase, token) {
     sessions = resById.data;
     error = resById.error;
   } else {
-    const resLegacy = await supabase
+    const resActive = await supabase
       .from('log_sesi_ujian')
       .select('*')
-      .or(`token.eq.${token},active_token.eq.${token}`)
+      .eq('active_token', cleanToken)
       .limit(1);
-    sessions = resLegacy.data;
-    error = resLegacy.error;
+    if (resActive.error) {
+      error = resActive.error;
+    } else if (resActive.data && resActive.data.length > 0) {
+      sessions = resActive.data;
+    } else {
+      const resLegacy = await supabase
+        .from('log_sesi_ujian')
+        .select('*')
+        .eq('token', cleanToken)
+        .limit(1);
+      sessions = resLegacy.data;
+      error = resLegacy.error;
+    }
   }
 
   if (error) {
@@ -1271,11 +1427,14 @@ async function getQuestionsForStudent(supabase, token) {
     .update({ last_ping_at: new Date().toISOString() })
     .eq('id_sesi', session.id_sesi);
 
-  const { data: soalRows, error: soalErr } = await supabase
-    .from('master_soal')
-    .select('id_soal, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, bobot')
-    .eq('id_ujian', examInfo.idUjian)
-    .order('nomor_soal', { ascending: true });
+  const { data: soalRows, error: soalErr } = await fetchAllRows(() =>
+    supabase
+      .from('master_soal')
+      .select('id_soal, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, bobot')
+      .eq('id_ujian', examInfo.idUjian)
+      .order('nomor_soal', { ascending: true })
+      .order('id_soal', { ascending: true })
+  );
 
   if (soalErr) {
     return { success: false, message: 'Gagal memuat butir soal: ' + soalErr.message };
@@ -1510,18 +1669,14 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     nama: session.nama_mahasiswa || ''
   };
 
-  const identityOrFilter = buildStudentIdentityOrFilter(studentIdentity);
-  let resQuery = supabase
-    .from('hasil_ujian')
-    .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp')
-    .eq('id_ujian', examInfo.idUjian)
-    .limit(5);
-
-  if (identityOrFilter) {
-    resQuery = resQuery.or(identityOrFilter);
-  }
-
-  const { data: examResults, error: examResultsErr } = await resQuery;
+  const { data: examResults, error: examResultsErr } = await fetchRowsByStudentIdentity(
+    supabase,
+    'hasil_ujian',
+    'id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp',
+    examInfo.idUjian,
+    studentIdentity,
+    { limit: 5 }
+  );
   if (examResultsErr) {
     throw new Error('Gagal memverifikasi status hasil ujian: ' + examResultsErr.message);
   }
@@ -1542,11 +1697,17 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const sessionViolationsLog = parseJsonSafe(session.log_pelanggaran, []);
   const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, finalWaktuPerSoalObj);
 
-  const { data: soalRows } = await supabase
-    .from('master_soal')
-    .select('id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot')
-    .eq('id_ujian', examInfo.idUjian)
-    .order('nomor_soal', { ascending: true });
+  const { data: soalRows, error: soalFetchErr } = await fetchAllRows(() =>
+    supabase
+      .from('master_soal')
+      .select('id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot')
+      .eq('id_ujian', examInfo.idUjian)
+      .order('nomor_soal', { ascending: true })
+      .order('id_soal', { ascending: true })
+  );
+  if (soalFetchErr) {
+    throw new Error('Gagal memuat master soal untuk penilaian: ' + soalFetchErr.message);
+  }
 
   const questions = getAssignedQuestionsForSession(soalRows || [], session, examInfo);
   let totalBenar = 0;
@@ -1603,17 +1764,6 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const statusPengumpulan = customStatus || (isAutoSubmit ? 'Otomatis (Waktu Habis)' : 'Dikumpulkan Peserta');
   const nowIso = new Date().toISOString();
 
-  await supabase
-    .from('log_sesi_ujian')
-    .update({
-      status: 'SELESAI',
-      waktu_selesai: nowIso,
-      last_ping_at: nowIso,
-      jawaban_sementara: mergedAnswers,
-      waktu_per_soal: mergedWaktuPerSoal
-    })
-    .eq('id_sesi', session.id_sesi);
-
   const { data: insertedRows, error: insertResErr } = await supabase
     .from('hasil_ujian')
     .insert([{
@@ -1636,8 +1786,45 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     .select('timestamp');
 
   if (insertResErr) {
+    if (String(insertResErr.code || '') === '23505') {
+      const { data: dupRows } = await fetchRowsByStudentIdentity(
+        supabase,
+        'hasil_ujian',
+        'id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp',
+        examInfo.idUjian,
+        studentIdentity,
+        { limit: 5 }
+      );
+      const dupExisting = (dupRows || []).find(r =>
+        r.id_sesi === session.id_sesi || isSameStudentRecord(r, studentIdentity)
+      );
+      if (dupExisting) {
+        await supabase
+          .from('log_sesi_ujian')
+          .update({
+            status: 'SELESAI',
+            waktu_selesai: nowIso,
+            last_ping_at: nowIso,
+            jawaban_sementara: mergedAnswers,
+            waktu_per_soal: mergedWaktuPerSoal
+          })
+          .eq('id_sesi', session.id_sesi);
+        return await buildResultSummaryFromRow(supabase, dupExisting, examInfo);
+      }
+    }
     throw new Error('Gagal menyimpan rekap hasil ujian: ' + insertResErr.message);
   }
+
+  await supabase
+    .from('log_sesi_ujian')
+    .update({
+      status: 'SELESAI',
+      waktu_selesai: nowIso,
+      last_ping_at: nowIso,
+      jawaban_sementara: mergedAnswers,
+      waktu_per_soal: mergedWaktuPerSoal
+    })
+    .eq('id_sesi', session.id_sesi);
 
   const savedTs = insertedRows && insertedRows[0]
     ? (insertedRows[0].timestamp || nowIso)
@@ -1660,11 +1847,14 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
   let reviewSoal = [];
 
   if (examInfo.tampilkanPembahasan === 'YA') {
-    const { data: soalRows } = await supabase
-      .from('master_soal')
-      .select('id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan')
-      .eq('id_ujian', examInfo.idUjian)
-      .order('nomor_soal', { ascending: true });
+    const { data: soalRows } = await fetchAllRows(() =>
+      supabase
+        .from('master_soal')
+        .select('id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan')
+        .eq('id_ujian', examInfo.idUjian)
+        .order('nomor_soal', { ascending: true })
+        .order('id_soal', { ascending: true })
+    );
 
     const assignedSoal = resRow.id_sesi
       ? getAssignedQuestionsForSession(soalRows || [], { id_sesi: resRow.id_sesi }, examInfo)
@@ -1709,20 +1899,27 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
 async function getStoredAdminPassword(supabase) {
   const { data } = await supabase
     .from('konfigurasi_ujian')
-    .select('kunci_pengaturan, nilai_pengaturan, password_admin')
-    .limit(10);
+    .select('kunci_pengaturan, nilai_pengaturan')
+    .in('kunci_pengaturan', ['ADMIN_PASSWORD_HASH', 'ADMIN_PASSWORD_PLAIN']);
 
   if (Array.isArray(data) && data.length > 0) {
-    const directCol = data.find(r => r && r.password_admin);
-    if (directCol && directCol.password_admin) {
-      return String(directCol.password_admin);
+    const hashRow = data.find(r => r && r.kunci_pengaturan === 'ADMIN_PASSWORD_HASH' && r.nilai_pengaturan);
+    if (hashRow && hashRow.nilai_pengaturan) {
+      const val = String(hashRow.nilai_pengaturan).trim();
+      return { value: val, isHashed: val.startsWith('scrypt$'), source: 'db_hash' };
     }
-    const kvRow = data.find(r => r && r.kunci_pengaturan === 'ADMIN_PASSWORD_PLAIN' && r.nilai_pengaturan);
-    if (kvRow && kvRow.nilai_pengaturan) {
-      return String(kvRow.nilai_pengaturan);
+    const plainRow = data.find(r => r && r.kunci_pengaturan === 'ADMIN_PASSWORD_PLAIN' && r.nilai_pengaturan);
+    if (plainRow && plainRow.nilai_pengaturan) {
+      const val = String(plainRow.nilai_pengaturan);
+      return { value: val, isHashed: val.startsWith('scrypt$'), source: 'db_plain' };
     }
   }
-  return process.env.ADMIN_PASSWORD || 'admin123';
+
+  const envPass = String(process.env.ADMIN_PASSWORD || '').trim();
+  if (envPass) {
+    return { value: envPass, isHashed: envPass.startsWith('scrypt$'), source: 'env' };
+  }
+  return { value: '', isHashed: false, source: 'none' };
 }
 
 async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
@@ -1744,8 +1941,15 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
       return { success: false, message: rateCheck.message };
     }
 
-    const storedPass = await getStoredAdminPassword(supabase);
-    if (passClean !== storedPass) {
+    const storedMeta = await getStoredAdminPassword(supabase);
+    if (storedMeta.source === 'none' || !storedMeta.value) {
+      return {
+        success: false,
+        message: 'Password Super Administrator belum dikonfigurasi. Atur ADMIN_PASSWORD di Environment Variables Vercel.'
+      };
+    }
+
+    if (!verifyPassword(passClean, storedMeta.value)) {
       const failInfo = await recordFailedLoginAttempt(supabase, adminRateKey);
       const suffix = failInfo.locked
         ? ' Akses login admin dikunci selama 5 menit karena 5 kali percobaan gagal.'
@@ -1757,6 +1961,24 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
     }
 
     await clearLoginRateLimit(supabase, adminRateKey);
+
+    // Migrasi otomatis kredensial plaintext/non-scrypt di DB ke ADMIN_PASSWORD_HASH
+    if (storedMeta.source === 'db_plain' || (storedMeta.source === 'db_hash' && !storedMeta.isHashed)) {
+      const { error: migErr } = await supabase
+        .from('konfigurasi_ujian')
+        .upsert([{
+          kunci_pengaturan: 'ADMIN_PASSWORD_HASH',
+          nilai_pengaturan: hashPassword(passClean),
+          keterangan: 'Hash Kredensial Administrator CBT',
+          updated_at: new Date().toISOString()
+        }], { onConflict: 'kunci_pengaturan' });
+      if (!migErr) {
+        await supabase
+          .from('konfigurasi_ujian')
+          .delete()
+          .eq('kunci_pengaturan', 'ADMIN_PASSWORD_PLAIN');
+      }
+    }
 
     const profile = {
       role: 'superadmin',
@@ -1782,17 +2004,26 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
   }
 
   const escapedId = escapeIlike(idClean);
-  const { data: dosenRows, error: dosenErr } = await supabase
-    .from('master_dosen')
-    .select('id, nidn, nama_dosen, email, password, assigned_exam_ids, is_active')
-    .or(`nidn.ilike.${escapedId},email.ilike.${escapedId}`)
-    .limit(5);
+  const [byNidnRes, byEmailRes] = await Promise.all([
+    supabase
+      .from('master_dosen')
+      .select('id, nidn, nama_dosen, email, password, assigned_exam_ids, is_active')
+      .ilike('nidn', escapedId)
+      .limit(5),
+    supabase
+      .from('master_dosen')
+      .select('id, nidn, nama_dosen, email, password, assigned_exam_ids, is_active')
+      .ilike('email', escapedId)
+      .limit(5)
+  ]);
 
+  const dosenErr = byNidnRes.error || byEmailRes.error;
   if (dosenErr) {
     return { success: false, message: 'Gagal memeriksa akun dosen: ' + dosenErr.message };
   }
 
-  const dosenRow = (dosenRows || []).find(r => {
+  const dosenRows = [...(byNidnRes.data || []), ...(byEmailRes.data || [])];
+  const dosenRow = dosenRows.find(r => {
     const rNidn = String(r.nidn || '').trim().toLowerCase();
     const rEmail = String(r.email || '').trim().toLowerCase();
     return (rNidn && rNidn === normalizedId) || (rEmail && rEmail === normalizedId);
@@ -1879,21 +2110,30 @@ async function changeStaffPassword(supabase, token, oldPass, newPass) {
   }
 
   // Ganti password Super Admin
-  const storedPass = await getStoredAdminPassword(supabase);
-  if (String(oldPass || '') !== storedPass) {
+  const storedMeta = await getStoredAdminPassword(supabase);
+  if (storedMeta.source === 'none' || !storedMeta.value) {
+    return { success: false, message: 'Password Super Administrator belum dikonfigurasi di sistem.' };
+  }
+  if (!verifyPassword(String(oldPass || ''), storedMeta.value)) {
     return { success: false, message: 'Password lama Super Administrator tidak cocok.' };
   }
 
   const { error } = await supabase
     .from('konfigurasi_ujian')
     .upsert([{
-      kunci_pengaturan: 'ADMIN_PASSWORD_PLAIN',
-      nilai_pengaturan: String(newPass),
-      keterangan: 'Password Administrator CBT',
+      kunci_pengaturan: 'ADMIN_PASSWORD_HASH',
+      nilai_pengaturan: hashPassword(String(newPass)),
+      keterangan: 'Hash Kredensial Administrator CBT',
       updated_at: new Date().toISOString()
     }], { onConflict: 'kunci_pengaturan' });
 
   if (error) return { success: false, message: error.message };
+
+  await supabase
+    .from('konfigurasi_ujian')
+    .delete()
+    .eq('kunci_pengaturan', 'ADMIN_PASSWORD_PLAIN');
+
   return { success: true, message: 'Password Super Administrator berhasil diperbarui.' };
 }
 
@@ -2039,40 +2279,21 @@ async function saveCbtGuide(supabase, token, htmlInput) {
   const cleanHtml = sanitizeCbtGuideHtmlServer(rawInput);
   const nowIso = new Date().toISOString();
 
-  const { data: existing } = await supabase
+  const { error } = await supabase
     .from('konfigurasi_ujian')
-    .select('kunci_pengaturan')
-    .limit(1);
+    .upsert([{
+      kunci_pengaturan: 'CBT_GUIDE_HTML',
+      nilai_pengaturan: 'ACTIVE',
+      keterangan: 'Panduan Peserta Halaman Login',
+      cbt_guide_html: cleanHtml,
+      updated_at: nowIso
+    }], { onConflict: 'kunci_pengaturan' });
 
-  if (existing && existing.length > 0) {
-    const { error } = await supabase
-      .from('konfigurasi_ujian')
-      .update({ cbt_guide_html: cleanHtml, updated_at: nowIso })
-      .not('kunci_pengaturan', 'is', null);
-
-    if (error) {
-      return {
-        success: false,
-        message: 'Gagal menyimpan petunjuk CBT: ' + error.message
-      };
-    }
-  } else {
-    const { error } = await supabase
-      .from('konfigurasi_ujian')
-      .insert([{
-        kunci_pengaturan: 'CBT_GUIDE_HTML',
-        nilai_pengaturan: 'ACTIVE',
-        keterangan: 'Panduan Peserta Halaman Login',
-        cbt_guide_html: cleanHtml,
-        updated_at: nowIso
-      }]);
-
-    if (error) {
-      return {
-        success: false,
-        message: 'Gagal menyimpan petunjuk CBT: ' + error.message
-      };
-    }
+  if (error) {
+    return {
+      success: false,
+      message: 'Gagal menyimpan petunjuk CBT: ' + error.message
+    };
   }
 
   return {
@@ -2183,27 +2404,42 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   const activeExamId = targetExam ? targetExam.idUjian : '__NO_ASSIGNED_EXAM__';
 
   const [soalRes, allSoalMetaRes, mhsRes, runningRes, hasilRes, cbtGuideHtml] = await Promise.all([
-    supabase
-      .from('master_soal')
-      .select('id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot')
-      .eq('id_ujian', activeExamId)
-      .order('nomor_soal', { ascending: true }),
-    supabase
-      .from('master_soal')
-      .select('id_soal, id_ujian, nomor_soal, jenis_soal'),
-    supabase
-      .from('master_mahasiswa')
-      .select('id, nama_mahasiswa, kelas, nim')
-      .order('nama_mahasiswa', { ascending: true }),
-    supabase
-      .from('log_sesi_ujian')
-      .select('*')
-      .eq('status', 'BERLANGSUNG')
-      .order('waktu_mulai', { ascending: false }),
-    supabase
-      .from('hasil_ujian')
-      .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, waktu_per_soal, timestamp')
-      .eq('id_ujian', activeExamId),
+    fetchAllRows(() =>
+      supabase
+        .from('master_soal')
+        .select('id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot')
+        .eq('id_ujian', activeExamId)
+        .order('nomor_soal', { ascending: true })
+        .order('id_soal', { ascending: true })
+    ),
+    fetchAllRows(() =>
+      supabase
+        .from('master_soal')
+        .select('id_soal, id_ujian, nomor_soal, jenis_soal')
+        .order('id_soal', { ascending: true })
+    ),
+    fetchAllRows(() =>
+      supabase
+        .from('master_mahasiswa')
+        .select('id, nama_mahasiswa, kelas, nim')
+        .order('nama_mahasiswa', { ascending: true })
+        .order('id', { ascending: true })
+    ),
+    fetchAllRows(() =>
+      supabase
+        .from('log_sesi_ujian')
+        .select('*')
+        .eq('status', 'BERLANGSUNG')
+        .order('waktu_mulai', { ascending: false })
+        .order('id_sesi', { ascending: true })
+    ),
+    fetchAllRows(() =>
+      supabase
+        .from('hasil_ujian')
+        .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, waktu_per_soal, timestamp')
+        .eq('id_ujian', activeExamId)
+        .order('id', { ascending: true })
+    ),
     getGlobalCbtGuideHtml(supabase)
   ]);
 
@@ -2399,15 +2635,22 @@ async function getLiveProctoringSessions(supabase, token) {
   const [examsRes, soalMetaRes, sessionsRes] = await Promise.all([
     supabase
       .from('daftar_ujian')
-      .select('id_ujian, kode_ujian, nama_mapel, durasi_menit, jumlah_soal_tampil'),
-    supabase
-      .from('master_soal')
-      .select('id_soal, id_ujian, nomor_soal, jenis_soal'),
-    supabase
-      .from('log_sesi_ujian')
-      .select('*')
-      .eq('status', 'BERLANGSUNG')
-      .order('waktu_mulai', { ascending: false })
+      .select('id_ujian, kode_ujian, nama_mapel, durasi_menit, jumlah_soal_tampil')
+      .order('id_ujian', { ascending: true }),
+    fetchAllRows(() =>
+      supabase
+        .from('master_soal')
+        .select('id_soal, id_ujian, nomor_soal, jenis_soal')
+        .order('id_soal', { ascending: true })
+    ),
+    fetchAllRows(() =>
+      supabase
+        .from('log_sesi_ujian')
+        .select('*')
+        .eq('status', 'BERLANGSUNG')
+        .order('waktu_mulai', { ascending: false })
+        .order('id_sesi', { ascending: true })
+    )
   ]);
 
   if (sessionsRes.error) {
@@ -2607,7 +2850,7 @@ async function createNewExam(supabase, token, payload) {
   const { data: dup } = await supabase
     .from('daftar_ujian')
     .select('id_ujian')
-    .ilike('kode_ujian', kodeUjian)
+    .ilike('kode_ujian', escapeIlike(kodeUjian))
     .limit(1);
 
   if (dup && dup.length > 0) {
@@ -2689,7 +2932,7 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
   const { data: dup } = await supabase
     .from('daftar_ujian')
     .select('id_ujian')
-    .ilike('kode_ujian', kodeUjian)
+    .ilike('kode_ujian', escapeIlike(kodeUjian))
     .neq('id_ujian', targetId)
     .limit(1);
 
@@ -2740,6 +2983,24 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
   assertExamAccess(staffCtx, targetIdUjian);
   const isEdit = Boolean(p.idSoal && String(p.idSoal).trim());
   const idSoal = isEdit ? String(p.idSoal).trim() : generateRandomId('SOAL');
+
+  if (isEdit && !staffCtx.isSuperAdmin) {
+    const { data: existingQRows, error: ownerErr } = await supabase
+      .from('master_soal')
+      .select('id_soal, id_ujian')
+      .eq('id_soal', idSoal)
+      .limit(1);
+    if (ownerErr) {
+      return { success: false, message: 'Gagal memverifikasi kepemilikan soal: ' + ownerErr.message };
+    }
+    if (existingQRows && existingQRows.length > 0) {
+      const ownerExamId = String(existingQRows[0].id_ujian || '').trim();
+      assertExamAccess(staffCtx, ownerExamId);
+      if (ownerExamId && ownerExamId !== targetIdUjian) {
+        return { success: false, message: 'Akses ditolak: ID soal tersebut terdaftar pada mata kuliah lain.' };
+      }
+    }
+  }
 
   const row = {
     id_soal: idSoal,
@@ -2832,12 +3093,45 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
     return { success: false, message: 'Tidak ada baris soal valid (kolom Teks_Soal kosong).' };
   }
 
-  const { error } = await supabase
-    .from('master_soal')
-    .upsert(formattedRows, { onConflict: 'id_soal' });
+  if (!staffCtx.isSuperAdmin) {
+    const explicitIds = Array.from(new Set(
+      rows
+        .map(r => String(r.ID_Soal || r.id_soal || '').trim())
+        .filter(Boolean)
+    ));
+    const OWNER_CHUNK_SIZE = 200;
+    for (let i = 0; i < explicitIds.length; i += OWNER_CHUNK_SIZE) {
+      const idChunk = explicitIds.slice(i, i + OWNER_CHUNK_SIZE);
+      const { data: existingOwners, error: ownerErr } = await supabase
+        .from('master_soal')
+        .select('id_soal, id_ujian')
+        .in('id_soal', idChunk);
+      if (ownerErr) {
+        return { success: false, message: 'Gagal memverifikasi kepemilikan ID soal: ' + ownerErr.message };
+      }
+      const conflict = (existingOwners || []).find(o => {
+        const ownerExamId = String(o.id_ujian || '').trim();
+        return ownerExamId && ownerExamId !== targetIdUjian;
+      });
+      if (conflict) {
+        return {
+          success: false,
+          message: `Akses ditolak: ID soal "${conflict.id_soal}" sudah terdaftar pada mata kuliah lain.`
+        };
+      }
+    }
+  }
 
-  if (error) {
-    return { success: false, message: 'Gagal mengimpor soal: ' + error.message };
+  const UPSERT_CHUNK_SIZE = 200;
+  for (let i = 0; i < formattedRows.length; i += UPSERT_CHUNK_SIZE) {
+    const chunk = formattedRows.slice(i, i + UPSERT_CHUNK_SIZE);
+    const { error } = await supabase
+      .from('master_soal')
+      .upsert(chunk, { onConflict: 'id_soal' });
+
+    if (error) {
+      return { success: false, message: 'Gagal mengimpor soal: ' + error.message };
+    }
   }
 
   return {
@@ -2991,30 +3285,55 @@ async function deleteStudentAccount(supabase, token, identifier) {
   if (!cleanId) return { success: false, message: 'Identitas akun tidak valid.' };
 
   const escaped = escapeIlike(cleanId);
+  const lowerClean = cleanId.toLowerCase();
   const isNumericId = /^\d+$/.test(cleanId);
-  const orFilter = isNumericId
-    ? `id.eq.${cleanId},nim.ilike.${escaped},nama_mahasiswa.ilike.${escaped}`
-    : `nim.ilike.${escaped},nama_mahasiswa.ilike.${escaped}`;
+  let match = null;
 
-  const { data: rows } = await supabase
-    .from('master_mahasiswa')
-    .select('id, nama_mahasiswa, nim')
-    .or(orFilter)
-    .limit(5);
+  if (isNumericId) {
+    const { data: byIdRows, error: byIdErr } = await supabase
+      .from('master_mahasiswa')
+      .select('id, nama_mahasiswa, nim')
+      .eq('id', Number(cleanId))
+      .limit(1);
+    if (byIdErr) return { success: false, message: byIdErr.message };
+    if (byIdRows && byIdRows.length > 0) match = byIdRows[0];
+  }
 
-  const match = (rows || []).find(r =>
-    String(r.id || '') === cleanId ||
-    (r.nim && String(r.nim).trim().toLowerCase() === cleanId.toLowerCase()) ||
-    String(r.nama_mahasiswa || '').trim().toLowerCase() === cleanId.toLowerCase()
-  );
+  if (!match) {
+    const { data: byNimRows, error: byNimErr } = await supabase
+      .from('master_mahasiswa')
+      .select('id, nama_mahasiswa, nim')
+      .ilike('nim', escaped)
+      .limit(5);
+    if (byNimErr) return { success: false, message: byNimErr.message };
+    match = (byNimRows || []).find(r =>
+      r.nim && String(r.nim).trim().toLowerCase() === lowerClean
+    ) || null;
+  }
+
+  if (!match) {
+    const { data: byNamaRows, error: byNamaErr } = await supabase
+      .from('master_mahasiswa')
+      .select('id, nama_mahasiswa, nim')
+      .ilike('nama_mahasiswa', escaped)
+      .limit(5);
+    if (byNamaErr) return { success: false, message: byNamaErr.message };
+    match = (byNamaRows || []).find(r =>
+      String(r.nama_mahasiswa || '').trim().toLowerCase() === lowerClean
+    ) || null;
+  }
+
+  if (!match) {
+    return { success: false, message: `Akun mahasiswa "${cleanId}" tidak ditemukan atau sudah dihapus.` };
+  }
 
   const query = supabase.from('master_mahasiswa').delete();
-  const { error } = match && match.id !== undefined && match.id !== null
+  const { error } = match.id !== undefined && match.id !== null
     ? await query.eq('id', match.id)
-    : await query.eq('nama_mahasiswa', cleanId);
+    : await query.eq('nama_mahasiswa', match.nama_mahasiswa);
 
   if (error) return { success: false, message: error.message };
-  return { success: true, message: `Akun "${match ? match.nama_mahasiswa : cleanId}" berhasil dihapus.` };
+  return { success: true, message: `Akun "${match.nama_mahasiswa}" berhasil dihapus.` };
 }
 
 async function importStudentsBatch(supabase, token, rows) {
@@ -3024,9 +3343,12 @@ async function importStudentsBatch(supabase, token, rows) {
     return { success: false, message: 'Data mahasiswa dari file Excel kosong.' };
   }
 
-  const { data: existingRows, error: fetchErr } = await supabase
-    .from('master_mahasiswa')
-    .select('id, nama_mahasiswa, kelas, nim');
+  const { data: existingRows, error: fetchErr } = await fetchAllRows(() =>
+    supabase
+      .from('master_mahasiswa')
+      .select('id, nama_mahasiswa, kelas, nim')
+      .order('id', { ascending: true })
+  );
 
   if (fetchErr) {
     return { success: false, message: 'Gagal membaca data mahasiswa: ' + fetchErr.message };
@@ -3101,17 +3423,21 @@ async function importStudentsBatch(supabase, token, rows) {
   }
 
   if (toUpdate.length > 0) {
-    const updateResults = await Promise.all(
-      toUpdate.map(({ existingRow, payload }) => {
-        const query = supabase.from('master_mahasiswa').update(payload);
-        return existingRow.id !== undefined && existingRow.id !== null
-          ? query.eq('id', existingRow.id)
-          : query.eq('nama_mahasiswa', existingRow.nama_mahasiswa);
-      })
-    );
-    const failedUpdate = updateResults.find(res => res && res.error);
-    if (failedUpdate) {
-      return { success: false, message: 'Gagal memperbarui akun lama: ' + failedUpdate.error.message };
+    const UPDATE_CHUNK_SIZE = 25;
+    for (let i = 0; i < toUpdate.length; i += UPDATE_CHUNK_SIZE) {
+      const chunk = toUpdate.slice(i, i + UPDATE_CHUNK_SIZE);
+      const updateResults = await Promise.all(
+        chunk.map(({ existingRow, payload }) => {
+          const query = supabase.from('master_mahasiswa').update(payload);
+          return existingRow.id !== undefined && existingRow.id !== null
+            ? query.eq('id', existingRow.id)
+            : query.eq('nama_mahasiswa', existingRow.nama_mahasiswa);
+        })
+      );
+      const failedUpdate = updateResults.find(res => res && res.error);
+      if (failedUpdate) {
+        return { success: false, message: 'Gagal memperbarui akun lama: ' + failedUpdate.error.message };
+      }
     }
   }
 
