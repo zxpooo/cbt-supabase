@@ -522,12 +522,10 @@
             </button>
           </div>
 
-          <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3 text-[13px] text-[#615d59] flex items-center justify-between gap-2">
-            <span>Belum inisialisasi database?</span>
-            <button type="button" onclick="triggerInitialSetup()"
-              class="min-h-[44px] px-2 text-[#0075de] hover:text-[#005bab] font-medium underline">
-              Jalankan Setup Database
-            </button>
+          <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3 text-[12.5px] text-[#615d59]">
+            <p class="leading-relaxed">
+              Inisialisasi database hanya dapat dijalankan melalui SQL Editor Supabase atau oleh <strong>Super Admin</strong> setelah login.
+            </p>
           </div>
         </form>
       </div>
@@ -2026,7 +2024,7 @@
   <!-- ===================================================================== -->
   <!-- MODAL TAMBAH WAKTU EKSTRA PER PESERTA (LIVE PROCTORING - FASE 3)      -->
   <!-- ===================================================================== -->
-  <div id="modal-add-extra-time" onclick="if(event.target === this) closeAddExtraTimeModal()"
+  <div id="modal-add-extra-time" role="dialog" aria-modal="true" onclick="if(event.target === this) closeAddExtraTimeModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[55] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 space-y-5 bg-white">
       <div class="flex items-start justify-between border-b border-[#e6e6e6] pb-3.5 gap-3">
@@ -2112,7 +2110,7 @@
   <!-- ===================================================================== -->
   <!-- MODAL DETAIL JAWABAN PER SOAL PESERTA (REKAP HASIL UJIAN)             -->
   <!-- ===================================================================== -->
-  <div id="modal-result-detail" onclick="if(event.target === this) closeStudentResultDetailModal()"
+  <div id="modal-result-detail" role="dialog" aria-modal="true" onclick="if(event.target === this) closeStudentResultDetailModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="notion-modal max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
       <!-- Header Modal -->
@@ -2345,7 +2343,7 @@
   <!-- ===================================================================== -->
   <!-- MODAL RINCIAN WAKTU PENGERJAAN PER SOAL (LIVE PROCTORING)             -->
   <!-- ===================================================================== -->
-  <div id="modal-proctor-item-timing" onclick="if(event.target === this) closeProctorItemTimingModal()"
+  <div id="modal-proctor-item-timing" role="dialog" aria-modal="true" onclick="if(event.target === this) closeProctorItemTimingModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
       <!-- Header Modal -->
@@ -2386,7 +2384,7 @@
   <!-- ===================================================================== -->
   <!-- MODAL AUDIT LOG KRONOLOGI PELANGGARAN TAB / JENDELA (PENGAWAS)        -->
   <!-- ===================================================================== -->
-  <div id="modal-violation-log" onclick="if(event.target === this) closeViolationLogModal()"
+  <div id="modal-violation-log" role="dialog" aria-modal="true" onclick="if(event.target === this) closeViolationLogModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
       <!-- Header Modal -->
