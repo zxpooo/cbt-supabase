@@ -273,8 +273,11 @@ export function renderAdminQuestionsTable() {
   ensureAikenImportUi();
   ensureQuestionBankPrintUi();
   ensureBatchDeleteDropdownUi('questions');
-  const list = APP_STATE.adminData.questions;
-  document.getElementById('admin-total-questions').textContent = list.length;
+  const list = APP_STATE.adminData.questions || [];
+  const totalEl = document.getElementById('admin-total-questions');
+  if (totalEl) totalEl.textContent = list.length;
+  const tabBadgeEl = document.getElementById('questions-tab-badge');
+  if (tabBadgeEl) tabBadgeEl.textContent = list.length;
   const tbody = document.getElementById('admin-questions-tbody');
 
   if (list.length === 0) {
