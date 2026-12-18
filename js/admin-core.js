@@ -1866,6 +1866,14 @@ export async function handleAddExtraTimeSubmit(e) {
               : res.session.remaining_seconds !== undefined && res.session.remaining_seconds !== null;
 
           const merged = { ...cur, ...res.session };
+          if (
+            (!Array.isArray(res.session.itemTimings) || res.session.itemTimings.length === 0) &&
+            Array.isArray(cur.itemTimings) &&
+            cur.itemTimings.length > 0
+          ) {
+            merged.itemTimings = cur.itemTimings;
+          }
+
           // Hindari expiresAt lama menimpa remainingSeconds baru dari server
           if (!hasServerExpires && hasServerRem) {
             const newRem = Math.max(0, Number(res.session.remainingSeconds ?? res.session.remaining_seconds));
