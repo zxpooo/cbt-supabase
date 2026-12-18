@@ -814,7 +814,7 @@ module.exports = async function handler(req, res) {
     switch (action) {
       // --- PUBLIK & INISIALISASI ---
       case 'setupDatabase':
-        result = await setupDatabase(supabase);
+        result = await setupDatabase(supabase, args[0]);
         break;
       case 'getActiveExamsPublic':
         result = await getActiveExamsPublic(supabase);
@@ -946,7 +946,10 @@ module.exports = async function handler(req, res) {
 // =========================================================================
 // 1. INISIALISASI & DAFTAR UJIAN PUBLIK
 // =========================================================================
-async function setupDatabase(supabase) {
+async function setupDatabase(supabase, token) {
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
+
   const { data: exams, error: examErr } = await supabase
     .from('daftar_ujian')
     .select('id_ujian, kode_ujian, nama_mapel')
@@ -2819,10 +2822,24 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
     extra_time_reason: finalReason
   };
 
-  const { count: soalCount } = await supabase
-    .from('master_soal')
-    .select('id_soal', { count: 'exact', head: true })
-    .eq('id_ujian', sess.id_ujian);
+  const { data: soalMetaRows } = await fetchAllRows(() =>
+    supabase
+      .from('master_soal')
+      .select('id_soal, nomor_soal, jenis_soal')
+      .eq('id_ujian', sess.id_ujian)
+      .order('id_soal', { ascending: true })
+  );
+
+  const questionMetaMap = {};
+  (soalMetaRows || []).forEach(r => {
+    if (r.id_soal) {
+      questionMetaMap[r.id_soal] = {
+        nomorSoal: Number(r.nomor_soal) || 0,
+        jenisSoal: r.jenis_soal || 'Pilihan Ganda'
+      };
+    }
+  });
+  const soalCount = Array.isArray(soalMetaRows) ? soalMetaRows.length : 0;
 
   const examMap = {
     [sess.id_ujian]: {
@@ -2841,8 +2858,10 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
       extra_time_reason: finalReason
     },
     examMap,
-    { [sess.id_ujian]: soalCount || 1 }
+    { [sess.id_ujian]: soalCount || 1 },
+    questionMetaMap
   );
+
 
   return {
     success: true,
