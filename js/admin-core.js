@@ -772,6 +772,7 @@ export async function loadAdminDashboard(resetFormAfter) {
   }
 
   renderAdminQuestionsTable();
+  updateQuestionsTabBadge();
   populateAdminConfigForm();
   populateStudentsClassFilter();
   renderAdminStudentsTable();
@@ -2607,6 +2608,7 @@ const windowAdminCoreBindings = {
   toggleProctoringAutoRefresh,
   refreshProctoringDataNow,
   renderLiveProctoringTable,
+  updateQuestionsTabBadge,
   openAddExtraTimeModal,
   closeAddExtraTimeModal,
   setExtraTimePreset,
@@ -2654,6 +2656,9 @@ if (!window.__adminCoreGlobalListenersBound) {
       closeDosenAccountModal();
       closeProctorItemTimingModal();
       document.getElementById('modal-violation-log')?.classList.add('hidden');
+      if (typeof window.toggleAdminMobileSidebar === 'function') {
+        window.toggleAdminMobileSidebar(false);
+      }
     }
   });
 }
