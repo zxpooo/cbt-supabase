@@ -2686,6 +2686,7 @@
   
       sidebar.classList.toggle('-translate-x-full', !shouldOpen);
       backdrop.classList.toggle('hidden', !shouldOpen);
+      document.body.classList.toggle('overflow-hidden', shouldOpen && window.innerWidth < 1024);
     };
   
     window.jumpToGlobalCbtGuide = function() {
