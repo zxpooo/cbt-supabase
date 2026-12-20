@@ -856,76 +856,99 @@
     </aside>
 
     <div class="flex-1 min-w-0 flex flex-col">
-    <!-- Inline Content Header (Tanpa Top Navbar Global — Gaya Combo 2 Baris) -->
-     <header class="bg-transparent pt-6 px-4 sm:px-8 shrink-0">
-       <div class="max-w-6xl mx-auto space-y-4 pb-5 border-b border-[#e6e6e6]">
-         <!-- Baris 1: Identitas MK & Aksi Primer -->
-         <div class="flex flex-wrap items-end justify-between gap-4">
-           <div class="space-y-1.5 min-w-0 flex-1">
-             <div class="flex items-center flex-wrap gap-2.5">
-               <button type="button" onclick="toggleAdminMobileSidebar(true)"
-                 class="lg:hidden notion-btn-secondary min-h-[38px] py-1.5 px-3.5 text-[13px] inline-flex items-center justify-center">
-                 Menu
-               </button>
-               <span class="typo-eyebrow text-[#0075de]">Mata Kuliah Aktif</span>
-               <span id="admin-exam-status-badge"
-                 class="notion-pill px-2.5 py-0.5 bg-white text-black border border-[#e6e6e6] inline-flex items-center gap-1.5 shrink-0">
-                 <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF
-               </span>
-             </div>
-             <h1 id="admin-course-heading-title" class="typo-h2 text-black truncate">
-               Memuat Mata Kuliah...
-             </h1>
-             <p id="admin-course-heading-subtitle" class="text-[14px] font-normal leading-[1.45] text-[#615d59]">
-               Kelola bank soal, pantau peserta, dan ekspor laporan nilai.
-             </p>
-           </div>
-  
-           <div id="admin-exam-crud-actions" class="flex items-center gap-2 shrink-0">
-             <button type="button" onclick="openNewExamModal()"
-               class="notion-btn-primary min-h-[44px] py-2 px-5 text-[14px] whitespace-nowrap inline-flex items-center justify-center gap-1.5">
-               + Tambah MK
-             </button>
-           </div>
-         </div>
-  
-         <!-- Baris 2: Toolbar Pemilih MK & Utilitas Sekunder -->
-         <div class="flex flex-wrap items-center justify-between gap-3">
-           <div class="relative w-full sm:flex-1 sm:max-w-[520px] min-w-[220px]">
-             <select id="admin-exam-selector" onchange="handleAdminExamSwitch(this.value)"
-               aria-label="Pilih Mata Kuliah"
-               class="appearance-none bg-white border border-[#e6e6e6] rounded-full pl-4 pr-10 py-2 text-[14px] font-semibold text-black min-h-[42px] w-full cursor-pointer truncate"></select>
-             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
-               class="w-4 h-4 text-[#615d59] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2">
-               <path d="m6 9 6 6 6-6" />
-             </svg>
-           </div>
-  
-           <div class="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
-             <button type="button" onclick="refreshAdminData()"
-               class="notion-btn-utility min-h-[42px] py-2 px-4 text-[13.5px] whitespace-nowrap inline-flex items-center justify-center gap-1.5">
-               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4 shrink-0">
-                 <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-                 <path d="M21 3v5h-5" />
-               </svg>
-               <span>Segarkan</span>
-             </button>
-             <button type="button" id="btn-delete-current-exam" onclick="handleDeleteCurrentExam()"
-               class="notion-btn-utility min-h-[42px] py-2 px-4 text-[13.5px] text-[#793400] hover:bg-[#fceee6] hover:border-[#dd5b00]/30 whitespace-nowrap inline-flex items-center justify-center gap-1.5">
-               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4 shrink-0">
-                 <path d="M3 6h18" />
-                 <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                 <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-               </svg>
-               <span>Hapus MK</span>
-             </button>
-           </div>
-         </div>
-       </div>
-     </header>
+    <!-- Inline Content Header (Kombinasi Opsi A + B: Judul Penuh & Toolbar 3 Kontrol) -->
+      <header class="bg-transparent pt-6 px-4 sm:px-8 shrink-0">
+        <div class="max-w-6xl mx-auto space-y-4 pb-5 border-b border-[#e6e6e6]">
+          <!-- Baris 1: Identitas MK Penuh -->
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex items-center flex-wrap gap-2.5">
+              <button type="button" onclick="toggleAdminMobileSidebar(true)"
+                class="lg:hidden notion-btn-secondary min-h-[38px] py-1.5 px-3.5 text-[13px] inline-flex items-center justify-center">
+                Menu
+              </button>
+              <span class="typo-eyebrow text-[#0075de]">Mata Kuliah Aktif</span>
+              <span id="admin-exam-status-badge"
+                class="notion-pill px-2.5 py-0.5 bg-white text-black border border-[#e6e6e6] inline-flex items-center gap-1.5 shrink-0">
+                <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF
+              </span>
+            </div>
+            <h1 id="admin-course-heading-title" class="typo-h2 text-black truncate">
+              Memuat Mata Kuliah...
+            </h1>
+            <p id="admin-course-heading-subtitle" class="text-[14px] font-normal leading-[1.45] text-[#615d59]">
+              Kelola bank soal, pantau peserta, dan ekspor laporan nilai.
+            </p>
+          </div>
+    
+          <!-- Baris 2: Pemilih MK (Kiri) + [+ Tambah MK] [Segarkan] [⋯] (Kanan) -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="relative w-full sm:flex-1 sm:max-w-[560px] min-w-[220px]">
+              <select id="admin-exam-selector" onchange="handleAdminExamSwitch(this.value)"
+                aria-label="Pilih Mata Kuliah"
+                class="appearance-none bg-white border border-[#e6e6e6] rounded-full pl-4 pr-10 py-2 text-[14px] font-semibold text-black min-h-[44px] w-full cursor-pointer truncate"></select>
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+                class="w-4 h-4 text-[#615d59] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </div>
+    
+            <div class="flex items-center gap-2 shrink-0 ml-auto flex-nowrap">
+              <!-- 1. Pojok Kiri: + Tambah MK (dibungkus agar izin Super Admin tetap kompatibel dengan main.js) -->
+              <div id="admin-exam-crud-actions" class="flex items-center shrink-0">
+                <button type="button" onclick="openNewExamModal()"
+                  class="notion-btn-primary min-h-[44px] py-2 px-4 text-[13.5px] whitespace-nowrap inline-flex items-center justify-center gap-1.5">
+                  + Tambah MK
+                </button>
+              </div>
+    
+              <!-- 2. Tengah: Segarkan (selalu tampil untuk Super Admin maupun Dosen) -->
+              <button type="button" onclick="refreshAdminData()"
+                class="notion-btn-utility min-h-[44px] py-2 px-3.5 text-[13.5px] whitespace-nowrap inline-flex items-center justify-center gap-1.5">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4 shrink-0">
+                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+                <span>Segarkan</span>
+              </button>
+    
+              <!-- 3. Pojok Kanan: Menu Dropdown ⋯ (hanya berisi Hapus MK) -->
+              <div id="admin-exam-more-menu-wrap" class="relative shrink-0">
+                <button type="button" id="btn-admin-exam-more"
+                  onclick="toggleAdminExamMoreMenu(event)"
+                  aria-label="Opsi lainnya mata kuliah"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="admin-exam-more-menu"
+                  title="Opsi lainnya"
+                  class="notion-btn-utility w-[44px] h-[44px] !p-0 shrink-0 inline-flex items-center justify-center text-[#31302e] hover:text-black">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="w-4 h-4">
+                    <circle cx="5" cy="12" r="2" />
+                    <circle cx="12" cy="12" r="2" />
+                    <circle cx="19" cy="12" r="2" />
+                  </svg>
+                </button>
+    
+                <div id="admin-exam-more-menu" role="menu" aria-labelledby="btn-admin-exam-more"
+                  class="hidden absolute right-0 top-full mt-2 w-48 bg-white border border-[#d9d6d1] rounded-[18px] p-1.5 z-40">
+                  <button type="button" id="btn-delete-current-exam" role="menuitem"
+                    onclick="closeAdminExamMoreMenu(); handleDeleteCurrentExam();"
+                    class="w-full min-h-[42px] px-3.5 py-2 rounded-[12px] text-[13.5px] font-semibold text-[#793400] hover:bg-[#fceee6] transition-colors flex items-center gap-2.5 text-left">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4 shrink-0">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                    </svg>
+                    <span>Hapus MK</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
 
       <div class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-8">
 
@@ -1522,14 +1545,35 @@
       }, 80);
     };
 
-    (function initAdminHeaderSync() {
+ window.closeAdminExamMoreMenu = function(returnFocus = false) {
+   const menu = document.getElementById('admin-exam-more-menu');
+   const trigger = document.getElementById('btn-admin-exam-more');
+   if (!menu || menu.classList.contains('hidden')) return;
+   menu.classList.add('hidden');
+   if (trigger) {
+     trigger.setAttribute('aria-expanded', 'false');
+     if (returnFocus) trigger.focus();
+   }
+ };
+
+   window.toggleAdminExamMoreMenu = function(event) {
+     if (event) event.stopPropagation();
+     const menu = document.getElementById('admin-exam-more-menu');
+     const trigger = document.getElementById('btn-admin-exam-more');
+     if (!menu || !trigger) return;
+     const willOpen = menu.classList.contains('hidden');
+     menu.classList.toggle('hidden', !willOpen);
+     trigger.setAttribute('aria-expanded', String(willOpen));
+   };
+  
+   (function initAdminHeaderSync() {
      const selector = document.getElementById('admin-exam-selector');
      const headingEl = document.getElementById('admin-course-heading-title');
      const subtitleEl = document.getElementById('admin-course-heading-subtitle');
      const statusBadge = document.getElementById('admin-exam-status-badge');
      const mapelLabel = document.getElementById('admin-questions-mapel-label');
      const crudWrapper = document.getElementById('admin-exam-crud-actions');
-     const deleteBtn = document.getElementById('btn-delete-current-exam');
+     const moreMenuWrap = document.getElementById('admin-exam-more-menu-wrap');
   
      const tabDescriptions = {
        'admin-panel-questions': 'Kelola bank soal, pratinjau tampilan peserta, dan impor paket soal.',
@@ -1577,12 +1621,29 @@
      };
   
      const syncDeleteVisibility = () => {
-       if (!crudWrapper || !deleteBtn) return;
+       if (!crudWrapper || !moreMenuWrap) return;
        const isHidden = crudWrapper.classList.contains('hidden') || crudWrapper.style.display === 'none';
-       deleteBtn.classList.toggle('hidden', isHidden);
+       moreMenuWrap.classList.toggle('hidden', isHidden);
+       if (isHidden) window.closeAdminExamMoreMenu();
      };
   
-     if (selector) selector.addEventListener('change', syncHeaderText);
+     if (selector) {
+       selector.addEventListener('change', () => {
+         window.closeAdminExamMoreMenu();
+         syncHeaderText();
+       });
+     }
+  
+     document.addEventListener('click', (e) => {
+       if (moreMenuWrap && !moreMenuWrap.contains(e.target)) {
+         window.closeAdminExamMoreMenu();
+       }
+     });
+  
+     document.addEventListener('keydown', (e) => {
+       if (e.key === 'Escape') window.closeAdminExamMoreMenu(true);
+     });
+  
      if (typeof MutationObserver !== 'undefined') {
        const textObserver = new MutationObserver(syncHeaderText);
        [selector, statusBadge, mapelLabel].filter(Boolean).forEach((el) => {
