@@ -500,3 +500,6 @@ window.renderLiveMonitoringTable = renderLiveMonitoringTable;
 window.handleAddExtraTime = handleAddExtraTime;
 window.handleResetStudentSession = handleResetStudentSession;
 window.handleForceFinishSession = handleForceFinishSession;
+
+export { renderStudentsTable as renderAdminStudentsTable };
+
