@@ -277,6 +277,7 @@ export function renderResultsTable() {
     `;
   }).join('');
 }
+
 export function openStudentResultDetailModal(filteredIdx) {
   const record = UI_STATE.currentFilteredResults[filteredIdx];
   if (!record) return;
@@ -313,6 +314,7 @@ export function closeStudentResultDetailModal() {
   document.getElementById('modal-result-detail').classList.add('hidden');
   UI_STATE.activeDetailResult = null;
 }
+
 export function openViolationLogModal(filteredIdx) {
   const record = typeof filteredIdx === 'number'
     ? UI_STATE.currentFilteredResults[filteredIdx]
@@ -450,14 +452,12 @@ function evaluateResultTimingStats(record, itemsWithStatus = null) {
         }
         maxBarSec = Math.max(30, ...timedItems.map(it => it.itemSeconds || 0));
       } else {
-        // Fallback bila ID soal di waktuPerSoal sudah berbeda dari bank soal saat ini
         const vals = Object.values(waktuMap);
         answeredTimedCount = vals.length;
         totalTimedSec = vals.reduce((sum, sec) => sum + sec, 0);
         fastItemsCount = vals.filter(sec => sec > 0 && sec <= SPEEDING_FAST_ITEM_SEC).length;
       }
     } else {
-      // Mode ringkas untuk baris tabel rekap hasil
       const entries = Object.entries(waktuMap);
       const answeredEntries = entries.filter(([idSoal]) => {
         const ans = detailMap[idSoal]?.jawaban;
@@ -767,11 +767,11 @@ export function exportResultsToCsv() {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
 function ensureResultsExcelExportUi() {
   const csvBtn = document.querySelector('#admin-panel-results button[onclick="exportResultsToCsv()"]');
   if (!csvBtn?.parentNode || document.getElementById('btn-export-results-xlsx')) return;
 
-  // Sesuaikan gaya tombol CSV menjadi tombol sekunder agar tombol Excel menjadi aksi utama
   csvBtn.className = 'notion-btn-utility flex items-center gap-1.5';
 
   const xlsxBtn = document.createElement('button');
@@ -821,7 +821,6 @@ function autoFitWorksheetColumns(ws, aoaRows, minW = 10, maxW = 45) {
       const cellVal = aoaRows[r] && aoaRows[r][c] !== undefined && aoaRows[r][c] !== null
         ? String(aoaRows[r][c])
         : '';
-      // Abaikan baris judul panjang di 4 baris pertama agar tidak melebarkan kolom pertama secara berlebihan
       if (r < 4 && c === 0) continue;
       const lines = cellVal.split('\n');
       const longestLine = lines.reduce((m, line) => Math.max(m, line.length), 0);
@@ -909,16 +908,13 @@ export async function exportResultsToExcel() {
   const passedCount = rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
   const passPct = nRows > 0 ? ((passedCount / nRows) * 100).toFixed(1) : '0.0';
 
-
   showLoader('Menyusun file ExcelJS multi-sheet...');
   try {
     const wb = new window.ExcelJS.Workbook();
     wb.creator = 'CBT System';
     wb.created = new Date();
 
-    // ---------------------------------------------------------------------
     // SHEET 1: REKAP NILAI & STATISTIK
-    // ---------------------------------------------------------------------
     const ws1 = wb.addWorksheet('Rekap Nilai & Statistik', {
       views: [{ state: 'frozen', ySplit: 12 }]
     });
@@ -961,9 +957,7 @@ export async function exportResultsToExcel() {
     applyExcelDataBorders(sumRow1);
     autoFitExcelJsColumns(ws1, 10, 38);
 
-    // ---------------------------------------------------------------------
     // SHEET 2: MATRIKS JAWABAN MENTAH
-    // ---------------------------------------------------------------------
     const ws2 = wb.addWorksheet('Matriks Jawaban Mentah', {
       views: [{ state: 'frozen', xSplit: hasNim ? 4 : 3, ySplit: 6 }]
     });
@@ -1006,9 +1000,7 @@ export async function exportResultsToExcel() {
     });
     autoFitExcelJsColumns(ws2, 8, 32);
 
-    // ---------------------------------------------------------------------
     // SHEET 3: MATRIKS JAWABAN & DURASI PER SOAL (#14)
-    // ---------------------------------------------------------------------
     const wsDurasi = wb.addWorksheet('Jawaban & Durasi per Soal', {
       views: [{ state: 'frozen', xSplit: hasNim ? 4 : 3, ySplit: 4 }]
     });
@@ -1043,9 +1035,7 @@ export async function exportResultsToExcel() {
     });
     autoFitExcelJsColumns(wsDurasi, 9, 28);
 
-    // ---------------------------------------------------------------------
     // SHEET 4: ANALISIS BUTIR SOAL & PSIKOMETRI
-    // ---------------------------------------------------------------------
     const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
     const ws3 = wb.addWorksheet('Analisis Butir Soal', {
       views: [{ state: 'frozen', ySplit: 6 }]
@@ -1084,7 +1074,6 @@ export async function exportResultsToExcel() {
     });
     autoFitExcelJsColumns(ws3, 10, 48);
 
-    // Unduh file .xlsx
     const buffer = await wb.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const safeCode = String(kodeUjian).replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1474,7 +1463,6 @@ function ensureItemAnalysisEnhancementsUi() {
         </div>
       </div>
 
-      <!-- Stacked Bar Sebaran Status Butir -->
       <div class="space-y-2">
         <div id="analysis-status-stacked-bar" class="w-full h-3 bg-[#f6f5f4] border border-[#e6e6e6] rounded-full overflow-hidden flex"></div>
         <div id="analysis-status-legend" class="flex flex-wrap items-center gap-3 text-[12px] text-[#31302e]"></div>
@@ -1489,7 +1477,6 @@ function ensureItemAnalysisEnhancementsUi() {
       <div id="modal-item-analysis-chart" onclick="if(event.target === this) closeItemAnalysisChartModal()"
         class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
         <div class="notion-modal max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden bg-white">
-          <!-- Header Modal -->
           <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
             <div>
               <div class="flex items-center gap-2 flex-wrap">
@@ -1503,10 +1490,8 @@ function ensureItemAnalysisEnhancementsUi() {
               class="notion-btn-utility px-2.5 py-1.5 text-[13px] shrink-0">Tutup</button>
           </div>
 
-          <!-- Body Modal -->
           <div id="ichart-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-5 flex-1"></div>
 
-          <!-- Footer Navigasi Antar Soal -->
           <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex items-center justify-between gap-3 shrink-0">
             <div class="flex items-center gap-2">
               <button type="button" id="ichart-btn-prev" onclick="navigateItemAnalysisChartModal(-1)"
@@ -1567,7 +1552,6 @@ export function renderItemAnalysisTable() {
 
   const allItems = Array.isArray(analysis.items) ? analysis.items : [];
 
-  // Perbarui Stacked Bar Ringkasan Status Butir
   const countDiterima = allItems.filter(it => String(it.statusButir).includes('Diterima')).length;
   const countRevisi = allItems.filter(it => String(it.statusButir).includes('Revisi')).length;
   const countDitolak = allItems.filter(it => String(it.statusButir).includes('Ditolak')).length;
@@ -1715,7 +1699,6 @@ export function openItemAnalysisChartModal(itemIdx) {
   if (prevBtn) prevBtn.disabled = itemIdx <= 0;
   if (nextBtn) nextBtn.disabled = itemIdx >= analysis.items.length - 1;
 
-  // Deteksi otomatis pengecoh mati atau mengecoh kelompok atas
   const distractorAlerts = [];
   metrics.options.forEach(opt => {
     if (opt.isDeadDistractor) {
@@ -1728,7 +1711,6 @@ export function openItemAnalysisChartModal(itemIdx) {
 
   const bodyEl = document.getElementById('ichart-modal-body');
   bodyEl.innerHTML = `
-    <!-- Teks Pokok Soal -->
     <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[10px] p-4 space-y-1.5">
       <span class="notion-eyebrow uppercase text-[#615d59] block">${escapeHtml(item.analisisKualitatif)}</span>
       <p class="text-[14px] text-[#000000] leading-relaxed whitespace-pre-line">
@@ -1736,7 +1718,6 @@ export function openItemAnalysisChartModal(itemIdx) {
       </p>
     </div>
 
-    <!-- Grafik Batang Distribusi Jawaban & Perbandingan Kelompok Atas vs Bawah -->
     <div class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h4 class="notion-eyebrow uppercase text-[#31302e]">Distribusi Jawaban &amp; Efektivitas Pengecoh</h4>
@@ -1805,7 +1786,6 @@ export function openItemAnalysisChartModal(itemIdx) {
       </div>
     ` : ''}
 
-    <!-- 3 Kartu Metrik Psikometri -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <div class="p-3.5 rounded-[10px] border border-[#e6e6e6] bg-[#f6f5f4]/50">
         <span class="notion-eyebrow uppercase text-[#615d59] block">Tingkat Kesukaran (P)</span>
@@ -1835,7 +1815,6 @@ export function openItemAnalysisChartModal(itemIdx) {
       </div>
     </div>
 
-    <!-- Rekomendasi Tindak Lanjut -->
     <div class="p-3.5 rounded-[10px] border border-[#e6e6e6] bg-white text-[13px] text-[#31302e]">
       <strong class="font-semibold text-[#000000]">Rekomendasi Tindak Lanjut:</strong> ${escapeHtml(item.tindakLanjut || '-')}
     </div>
@@ -2268,7 +2247,6 @@ export function executePrintExamReport(e) {
   </div>
 
   <div class="page-sheet">
-    <!-- HALAMAN 1: BERITA ACARA -->
     <div class="kop">
       <h1>${escapeHtml(cfg.namaUniversitas || cfg.namaUniv || 'INSTITUSI PENDIDIKAN TINGGI')}</h1>
       <p>PANITIA PENYELENGGARA UJIAN BERBASIS KOMPUTER (CBT)</p>
@@ -2365,7 +2343,6 @@ export function executePrintExamReport(e) {
       </tr>
     </table>
 
-    <!-- HALAMAN 2: LAMPIRAN DAFTAR HADIR & REKAP NILAI -->
     <div class="appendix-break">
       <div class="kop">
         <h1>LAMPIRAN BERITA ACARA UJIAN CBT</h1>
