@@ -130,9 +130,22 @@ export function hideLoginAlert() {
 }
 
 export async function triggerInitialSetup() {
+  const isSuperAdmin = Boolean(
+    APP_STATE.token &&
+    APP_STATE.staffProfile &&
+    APP_STATE.staffProfile.isSuperAdmin
+  );
+
+  if (!isSuperAdmin) {
+    const msg = 'Silakan login sebagai Super Administrator terlebih dahulu untuk memeriksa atau melakukan setup database.';
+    showLoginAlert(msg, true);
+    showToast(msg, 'warning');
+    return;
+  }
+
   showLoader('Memeriksa koneksi & konfigurasi database Supabase...');
   try {
-    const res = await runServer('setupDatabase');
+    const res = await runServer('setupDatabase', APP_STATE.token);
     hideLoader();
     if (res && res.success) {
       showLoginAlert(res.message, false);
@@ -140,10 +153,12 @@ export async function triggerInitialSetup() {
       loadPublicExamList();
     } else {
       showLoginAlert((res && res.message) || 'Gagal menghubungkan database.', true);
+      showToast((res && res.message) || 'Gagal menghubungkan database.', 'error');
     }
   } catch (err) {
     hideLoader();
     showLoginAlert('Gagal setup database: ' + err.message, true);
+    showToast('Gagal setup database: ' + err.message, 'error');
   }
 }
 
