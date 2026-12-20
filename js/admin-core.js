@@ -2662,4 +2662,3 @@ if (!window.__adminCoreGlobalListenersBound) {
     }
   });
 }
-export { renderStudentsTable as renderAdminStudentsTable };
