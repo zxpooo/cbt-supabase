@@ -623,10 +623,20 @@ export function renderCurrentQuestion() {
 
   const displayNo = APP_STATE.currentIndex + 1;
   const stimulusBody = document.getElementById('stimulus-body');
-  const hasStimulusText = q.teksStimulus && q.teksStimulus.trim().length > 0;
+  const cleanStimText = String(q.teksStimulus || '').replace(/<[^>]*>/g, '').trim();
+  const hasStimulusText = cleanStimText.length > 0 || (q.teksStimulus && q.teksStimulus.includes('<table'));
   const hasStimulusImg = q.gambarStimulusUrl && q.gambarStimulusUrl.trim().length > 0;
-
-  if (!hasStimulusText && !hasStimulusImg) {
+  const hasStimulusContent = Boolean(hasStimulusText || hasStimulusImg);
+  
+  const stimDot = document.getElementById('stimulus-status-dot');
+  if (stimDot) {
+    stimDot.className = hasStimulusContent
+      ? 'w-2.5 h-2.5 rounded-full bg-[#1aae39] transition-colors'
+      : 'w-2.5 h-2.5 rounded-full bg-[#dd5b00] transition-colors';
+    stimDot.title = hasStimulusContent ? 'Stimulus tersedia' : 'Tidak ada stimulus';
+  }
+  
+  if (!hasStimulusContent) {
     stimulusBody.innerHTML = `
       <div class="h-44 flex flex-col items-center justify-center text-center text-[#615d59] p-6 border border-[#e6e6e6] bg-[#f6f5f4] rounded-[12px]">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 text-[#a39e98] mb-2 shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg>
@@ -727,9 +737,9 @@ export function renderCurrentQuestion() {
   const isDoubtful = APP_STATE.doubtful.includes(q.idSoal);
   const btnDoubt = document.getElementById('btn-toggle-doubtful');
   btnDoubt.className = isDoubtful
-    ? 'notion-btn-utility border-[#dd5b00] bg-[#dd5b00]/[0.06] text-[#793400] flex items-center gap-2'
-    : 'notion-btn-utility flex items-center gap-2';
-  document.getElementById('btn-doubtful-label').textContent = isDoubtful ? 'Tandai Yakin' : 'Ragu-Ragu';
+    ? 'notion-btn-secondary bg-[#dd5b00] border-[#dd5b00] text-white hover:bg-[#c24f00] flex items-center justify-center gap-2'
+    : 'notion-btn-secondary bg-[#fceee6] border-[#dd5b00]/40 text-[#793400] hover:bg-[#f9e1d2] flex items-center justify-center gap-2';
+  document.getElementById('btn-doubtful-label').textContent = isDoubtful ? 'Hapus Ragu-Ragu' : 'Ragu-Ragu';
 
   document.getElementById('btn-prev-question').disabled = APP_STATE.currentIndex === 0;
   const nextBtn = document.getElementById('btn-next-question');
@@ -822,30 +832,37 @@ export function renderNavigationGrid() {
     else if (hasAnswer) answeredCount++;
     else unansweredCount++;
 
-    let statusDot = '';
-    if (isDoubt) {
-      statusDot = '<span class="w-2 h-2 rounded-full bg-[#dd5b00] absolute top-1.5 right-1.5"></span>';
+    // Prioritas warna: Sedang Dibuka (Hitam) > Ragu-Ragu (Oranye) > Dijawab (Hijau) > Belum Dijawab (Abu lembut)
+    let btnStyle = 'bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] hover:bg-[#ebe9e6]';
+    if (isActive) {
+      btnStyle = 'bg-[#000000] text-white border border-[#000000]';
+    } else if (isDoubt) {
+      btnStyle = 'bg-[#fceee6] text-[#793400] border border-[#dd5b00]/50';
     } else if (hasAnswer) {
-      statusDot = '<span class="w-2 h-2 rounded-full bg-[#1aae39] absolute top-1.5 right-1.5"></span>';
+      btnStyle = 'bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/50';
     }
 
-    const activeStyle = isActive
-      ? 'border-[#0075de] ring-1 ring-[#0075de] font-semibold text-[#0075de] bg-white'
-      : 'border-[#e6e6e6] font-medium text-[#000000] bg-white hover:bg-[#f6f5f4]';
-
     return `
-      <button type="button" onclick="jumpToQuestion(${idx})"
-        class="relative min-h-[44px] min-w-[44px] rounded-[8px] border text-[13px] transition-colors flex items-center justify-center ${activeStyle}">
-        ${statusDot}
+      <button type="button" onclick="jumpToQuestion(${idx})" aria-label="Buka soal ${idx + 1}"
+        class="relative h-11 w-11 mx-auto rounded-full text-[13.5px] font-semibold tabular transition-transform active:scale-95 flex items-center justify-center ${btnStyle}">
         ${idx + 1}
       </button>
     `;
   }).join('');
 
+  const total = APP_STATE.questions.length || 1;
+  const doneTotal = answeredCount + doubtfulCount;
+  const pct = Math.round((doneTotal / total) * 100);
+
   document.getElementById('legend-answered').textContent = answeredCount;
   document.getElementById('legend-doubtful').textContent = doubtfulCount;
   document.getElementById('legend-unanswered').textContent = unansweredCount;
-  document.getElementById('mobile-nav-progress').textContent = `${answeredCount}/${APP_STATE.questions.length}`;
+  document.getElementById('mobile-nav-progress').textContent = `${doneTotal}/${APP_STATE.questions.length}`;
+
+  const pctEl = document.getElementById('nav-progress-percent');
+  const barEl = document.getElementById('nav-progress-bar');
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (barEl) barEl.style.width = `${pct}%`;
 }
 
 export function toggleMobilePanel(panelName) {
