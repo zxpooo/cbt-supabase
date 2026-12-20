@@ -91,28 +91,28 @@ const BASE_SIMULATION_QUESTIONS = [
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td>Titik Hijau</td>
-            <td>Soal sudah dijawab</td>
-          </tr>
-          <tr>
-            <td>Titik Oranye</td>
-            <td>Soal ditandai Ragu-Ragu</td>
-          </tr>
-          <tr>
-            <td>Tanpa Titik (Polos)</td>
-            <td>Soal belum dijawab</td>
-          </tr>
-          <tr>
-            <td>Bingkai Biru</td>
-            <td>Nomor soal yang sedang dibuka saat ini</td>
-          </tr>
-        </tbody>
+         <tr>
+           <td>Lingkaran Hijau</td>
+           <td>Soal sudah dijawab</td>
+         </tr>
+         <tr>
+           <td>Lingkaran Oranye</td>
+           <td>Soal ditandai Ragu-Ragu</td>
+         </tr>
+         <tr>
+           <td>Lingkaran Abu-abu</td>
+           <td>Soal belum dijawab</td>
+         </tr>
+         <tr>
+           <td>Lingkaran Hitam</td>
+           <td>Nomor soal yang sedang dibuka saat ini</td>
+         </tr>
+       </tbody>
       </table>
     `,
     gambarStimulusUrl: '',
     teksSoal:
-      'Berdasarkan tabel informasi pada panel Stimulus di sebelah kiri (atau tombol Stimulus / Bacaan di ponsel), apa arti nomor soal yang memiliki titik berwarna oranye pada panel Navigasi Soal?',
+      'Berdasarkan tabel informasi pada panel Stimulus di sebelah kiri (atau tombol Stimulus / Bacaan di ponsel), apa arti nomor soal yang memiliki lingkaran berwarna oranye pada panel Navigasi Soal?',
     gambarSoalUrl: '',
     pilihan: {
       A: 'Soal tersebut memiliki stimulus gambar yang belum dibuka',
@@ -124,7 +124,7 @@ const BASE_SIMULATION_QUESTIONS = [
     optionOrder: ['A', 'B', 'C', 'D', 'E'],
     kunciJawaban: 'B',
     pembahasan:
-      'Sesuai tabel stimulus, titik berwarna oranye menandakan soal sedang ditandai Ragu-Ragu. Jawaban tetap tersimpan, namun Anda diingatkan untuk memeriksa kembali soal tersebut sebelum mengirim ujian.'
+      'Sesuai tabel stimulus, lingkaran berwarna oranye menandakan soal sedang ditandai Ragu-Ragu. Jawaban tetap tersimpan, namun Anda diingatkan untuk memeriksa kembali soal tersebut sebelum mengirim ujian.'
   },
   {
     idSoal: 'SIM-Q3',
@@ -212,7 +212,7 @@ const SIMULATION_TOUR_STEPS = [
   {
     targetId: 'btn-toggle-doubtful',
     title: '6. Tombol Penanda Ragu-Ragu',
-    desc: 'Klik tombol "Ragu-Ragu" jika Anda ingin menandai nomor soal dengan titik oranye agar mudah dicek kembali sebelum mengumpulkan ujian.'
+    desc: 'Klik tombol "Ragu-Ragu" berwarna oranye jika Anda ingin menandai nomor soal dengan lingkaran oranye agar mudah dicek kembali sebelum mengumpulkan ujian.'
   },
   {
     targetId: 'question-nav-footer',
@@ -223,7 +223,7 @@ const SIMULATION_TOUR_STEPS = [
     targetId: 'panel-nav',
     mobilePanel: 'nav',
     title: '8. Panel Navigasi Soal & Legenda Warna',
-    desc: 'Klik nomor mana saja untuk melompat langsung ke soal tersebut. Titik hijau berarti sudah dijawab, titik oranye berarti ragu-ragu, polos berarti kosong, dan bingkai biru adalah soal aktif.'
+    desc: 'Klik nomor mana saja untuk melompat langsung ke soal tersebut. Lingkaran hijau berarti sudah dijawab, oranye berarti ragu-ragu, abu-abu berarti kosong, dan hitam adalah soal yang sedang dibuka.'
   },
   {
     targetId: 'btn-submit-exam',
