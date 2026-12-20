@@ -27,6 +27,7 @@ const SYNC_QUEUE_RUNTIME = {
   pendingSubmit: false,
   isAutoSubmit: false
 };
+
 // =========================================================================
 // PELACAKAN DURASI PENGERJAAN PER SOAL (FITUR #21)
 // =========================================================================
@@ -180,7 +181,7 @@ function hydrateExamStateFromLocalQueue() {
   const savedRev = Number(saved.rev) || 0;
   const savedSyncedRev = Number(saved.syncedRev) || 0;
 
-    if (savedRev > savedSyncedRev || saved.pendingSubmit) {
+  if (savedRev > savedSyncedRev || saved.pendingSubmit) {
     if (saved.answers && typeof saved.answers === 'object') {
       APP_STATE.answers = Object.assign({}, APP_STATE.answers || {}, saved.answers);
     }
@@ -363,7 +364,7 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
   const pendingDelta = targetRev - SYNC_QUEUE_RUNTIME.syncedRev;
   renderQueueStatusIndicator('syncing', pendingDelta);
 
-    try {
+  try {
     const currentItemTimes = flushActiveItemTimer();
     const res = await runServer(
       'syncStudentProgress',
@@ -372,7 +373,6 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       APP_STATE.doubtful || [],
       currentItemTimes
     );
-
 
     if (!res) {
       throw new Error('Tidak ada respons dari server.');
@@ -1030,7 +1030,7 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     renderQueueStatusIndicator('syncing', 0);
   }
 
-    try {
+  try {
     const res = await runServer(
       'submitStudentExam',
       APP_STATE.token,
