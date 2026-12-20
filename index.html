@@ -7,7 +7,7 @@
   <!-- Google Font Inter (Substitusi Resmi untuk NotionInter) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet" />
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -21,6 +21,7 @@
        DESIGN TOKENS: NOTION DESIGN SYSTEM (DESIGN-notion.md)
        ===================================================================== */
     :root {
+      /* A · NOTION PALETTE + SOFT STICKER BLOCKS */
       --notion-primary: #0075de;
       --notion-primary-active: #005bab;
       --notion-secondary: #213183;
@@ -33,6 +34,14 @@
       --notion-ink-muted: #615d59;
       --notion-ink-faint: #a39e98;
       --notion-hairline: #e6e6e6;
+
+      /* Soft Sticker Blocks (Selaras Notion) */
+      --block-cream: #f2ece0;
+      --block-sky: #e8f3fc;
+      --block-green: #e7f6ea;
+      --block-orange: #fceee6;
+      --block-purple: #f3ecfc;
+
       /* Decorative Sticker Palette */
       --notion-sky: #62aef0;
       --notion-purple: #d6b6f6;
@@ -43,28 +52,29 @@
       --notion-teal: #2a9d99;
       --notion-green: #1aae39;
       --notion-brown: #523410;
-      /* Shadows */
-      --notion-shadow-soft: 0 0.175px 1.041px rgba(0, 0, 0, 0.01),
-                            0 0.8px 2.925px rgba(0, 0, 0, 0.02),
-                            0 2.025px 7.847px rgba(0, 0, 0, 0.027),
-                            0 4px 18px rgba(0, 0, 0, 0.04);
-      --notion-shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.03),
-                                0 12px 28px rgba(0, 0, 0, 0.04),
-                                0 23px 52px rgba(0, 0, 0, 0.05);
+
+      /* C · FIGMA: Datar tanpa bayangan */
+      --notion-shadow-soft: none;
+      --notion-shadow-elevated: none;
     }
 
     body {
-      font-family: 'Inter', -apple-system, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+      /* B · APPLE: SF Pro / Inter tanpa bobot 500 */
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
       font-feature-settings: "lnum" 1, "locl" 1;
       background-color: var(--notion-canvas-soft);
       color: var(--notion-ink);
       font-size: 15px;
       font-weight: 400;
       line-height: 1.5;
-      letter-spacing: 0;
+      letter-spacing: -0.01em;
     }
 
-    /* Hierarki Tipografi Notion (Tracking Negatif Ketat pada Judul) */
+    /* Paksa Tailwind font-medium (500) menjadi 600 sesuai aturan Apple */
+    .font-medium {
+      font-weight: 600 !important;
+    }
+
     .notion-heading-2 {
       font-size: 26px;
       font-weight: 700;
@@ -93,22 +103,22 @@
       letter-spacing: 0.125px;
     }
 
-    /* Kartu & Kontainer (Hairline + Barely-There Layered Shadow) */
+    /* C · FIGMA: Kartu datar bersudut 24px bergaris hairline tanpa bayangan */
     .notion-card {
       background-color: var(--notion-surface);
       border: 1px solid var(--notion-hairline);
-      border-radius: 12px;
-      box-shadow: var(--notion-shadow-soft);
+      border-radius: 24px;
+      box-shadow: none !important;
     }
 
     .notion-modal {
       background-color: var(--notion-surface);
       border: 1px solid var(--notion-hairline);
-      border-radius: 16px;
-      box-shadow: var(--notion-shadow-elevated);
+      border-radius: 24px;
+      box-shadow: none !important;
     }
 
-    /* Tombol Utama Pil Penuh (button-primary: rounded 9999px, #0075de) */
+    /* Tombol Utama Pil Penuh (50px / 9999px) */
     .notion-btn-primary {
       background-color: var(--notion-primary);
       color: var(--notion-on-primary);
@@ -117,7 +127,7 @@
       min-width: 44px;
       padding: 10px 24px;
       font-size: 15px;
-      font-weight: 500;
+      font-weight: 600;
       line-height: 1.5;
       transition: background-color 150ms ease, transform 120ms ease;
     }
@@ -129,40 +139,42 @@
       transform: scale(0.96);
     }
 
-    /* Tombol Sekunder Pil Penuh (button-secondary: rounded 9999px, #ffffff) */
+    /* Tombol Sekunder Pil Penuh (tanpa bayangan) */
     .notion-btn-secondary {
       background-color: var(--notion-surface);
       color: var(--notion-ink);
       border: 1px solid var(--notion-hairline);
       border-radius: 9999px;
-      box-shadow: var(--notion-shadow-soft);
+      box-shadow: none !important;
       min-height: 44px;
       min-width: 44px;
       padding: 10px 24px;
       font-size: 15px;
-      font-weight: 500;
+      font-weight: 600;
       line-height: 1.5;
       transition: background-color 150ms ease, transform 120ms ease;
     }
     .notion-btn-secondary:hover:not(:disabled) {
-      background-color: var(--notion-canvas-soft);
+      background-color: var(--block-sky);
+      border-color: rgba(0, 117, 222, 0.25);
     }
     .notion-btn-secondary:active:not(:disabled) {
       transform: scale(0.96);
     }
 
-    /* Tombol Utilitas & Navigasi (button-utility: tighter 8px radius, 1px hairline) */
+    /* Tombol Utilitas & Navigasi (Pil 50px / 9999px) */
     .notion-btn-utility {
       background-color: var(--notion-surface);
       color: var(--notion-ink);
       border: 1px solid var(--notion-hairline);
-      border-radius: 8px;
+      border-radius: 9999px;
       min-height: 44px;
       min-width: 44px;
-      padding: 6px 14px;
+      padding: 6px 16px;
       font-size: 14px;
-      font-weight: 500;
+      font-weight: 600;
       line-height: 1.4;
+      box-shadow: none !important;
       transition: background-color 150ms ease, border-color 150ms ease;
     }
     .notion-btn-utility:hover:not(:disabled) {
@@ -170,24 +182,24 @@
       border-color: #d4d1cd;
     }
 
-    /* Kolom Input Formulir (text-input: ketat 4px radius, 1px border) */
+    /* Kolom Input Formulir (halus 14px agar serasi dengan kartu 24px & tombol pil) */
     .notion-input {
       background-color: var(--notion-surface);
       color: var(--notion-ink);
       border: 1px solid #dddddd;
-      border-radius: 4px;
+      border-radius: 14px;
       min-height: 44px;
       font-size: 15px;
       font-weight: 400;
       line-height: 1.33;
-      transition: border-color 150ms ease, box-shadow 150ms ease;
+      transition: border-color 150ms ease, outline 150ms ease;
     }
     .notion-input::placeholder {
       color: var(--notion-ink-faint);
     }
     .notion-input:focus {
       border-color: var(--notion-primary);
-      box-shadow: var(--notion-shadow-soft);
+      box-shadow: none;
       outline: 2px solid rgba(0, 117, 222, 0.25);
       outline-offset: 1px;
     }
@@ -301,17 +313,17 @@
     }
 
     /* =====================================================================
-    LEFT SIDEBAR ADMIN (FASE 1)
+    LEFT SIDEBAR ADMIN (PIL BULAT 9999px - FIGMA + EXPO)
     ===================================================================== */
     .admin-sidebar-nav-btn {
       width: 100%;
       display: flex;
       align-items: center;
       gap: 0.625rem;
-      padding: 0.625rem 0.75rem;
-      border-radius: 8px;
+      padding: 0.625rem 1rem;
+      border-radius: 9999px;
       font-size: 13.5px;
-      font-weight: 500;
+      font-weight: 600;
       color: #615d59;
       border: 1px solid transparent;
       border-bottom: 1px solid transparent !important;
@@ -321,16 +333,22 @@
       min-height: 40px;
     }
     .admin-sidebar-nav-btn:hover {
-      background-color: #f6f5f4;
+      background-color: var(--block-cream);
       color: #000000;
     }
-    /* Override state aktif yang dipasang JS (border-[#0075de] text-[#0075de]) */
+    /* Override state aktif yang dipasang JS */
     .admin-sidebar-nav-btn.text-\[\#0075de\],
     .admin-sidebar-nav-btn.border-\[\#0075de\] {
-      background-color: rgba(0, 117, 222, 0.08);
+      background-color: var(--block-sky);
       color: #0075de !important;
       font-weight: 600;
-      border-color: rgba(0, 117, 222, 0.18) !important;
+      border-color: rgba(0, 117, 222, 0.2) !important;
+    }
+
+    /* Navigasi nomor soal berbentuk bulat penuh */
+    #question-nav-grid button {
+      border-radius: 9999px !important;
+      font-weight: 600;
     }
 
     /* Pusatkan kartu login saat tab Administrator aktif */
