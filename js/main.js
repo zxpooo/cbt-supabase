@@ -7,189 +7,34 @@ import {
   runServer,
   switchView
 } from './api.js';
-import {
-  initApp,
-  handleAdminLogin,
-  handleStudentLogin,
-  handleLogout,
-  openAdminGuideModal,
-  closeAdminGuideModal,
-  openExamSimulationModal,
-  closeExamSimulationModal
-} from './auth.js';
-import {
-  renderCurrentQuestion,
-  selectAnswerOption,
-  toggleFlagQuestion,
-  navigateQuestion,
-  jumpToQuestion,
-  openConfirmFinishModal,
-  closeConfirmFinishModal,
-  submitExamNow
-} from './exam.js';
-import {
-  loadAdminDashboard,
-  switchAdminTab,
-  handleExamSelectorChange,
-  openCreateExamModal,
-  closeCreateExamModal,
-  handleCreateExamSubmit,
-  handleSaveExamConfig,
-  toggleSelectAll,
-  confirmDestructiveAction
-} from './admin-core.js';
-import {
-  renderQuestionsTable,
-  openAddQuestionModal,
-  openEditQuestionModal,
-  closeQuestionFormModal,
-  handleSaveQuestionForm,
-  handleDeleteSingleQuestion,
-  handleBatchDeleteQuestions,
-  downloadQuestionExcelTemplate,
-  handleImportQuestionsFile
-} from './admin-questions.js';
-import {
-  populateResultsClassFilter,
-  getFilteredSortedResults,
-  renderResultsTable,
-  openStudentResultDetailModal,
-  closeStudentResultDetailModal,
-  openViolationLogModal,
-  closeViolationLogModal,
-  filterStudentResultDetailItems,
-  renderStudentResultDetailBody,
-  exportResultsToCsv,
-  exportResultsToExcel,
-  exportResultsToPdf,
-  handleBatchDeleteResults,
-  filterItemAnalysisList,
-  renderItemAnalysisTable,
-  openItemAnalysisChartModal,
-  navigateItemAnalysisChartModal,
-  closeItemAnalysisChartModal,
-  openExamReportPrintModal,
-  closeExamReportPrintModal,
-  executePrintExamReport
-} from './admin-results.js';
-import {
-  populateStudentsClassFilter,
-  getFilteredStudents,
-  renderStudentsTable,
-  openAddStudentModal,
-  openEditStudentModal,
-  closeStudentFormModal,
-  handleSaveStudentForm,
-  handleDeleteSingleStudent,
-  handleBatchDeleteStudents,
-  downloadStudentExcelTemplate,
-  handleImportStudentsFile,
-  renderLiveMonitoringTable,
-  handleAddExtraTime,
-  handleResetStudentSession,
-  handleForceFinishSession
-} from './admin-students.js';
+import * as AuthModule from './auth.js';
+import * as ExamModule from './exam-student.js';
+import * as SimulationModule from './simulation.js';
+import * as StorageModule from './storage.js';
+import * as AdminCoreModule from './admin-core.js';
+import * as AdminQuestionsModule from './admin-questions.js';
+import * as AdminResultsModule from './admin-results.js';
+import * as AdminStudentsModule from './admin-students.js';
 
-// Ekspos seluruh fungsi global ke window untuk kompatibilitas handler inline di index.html
-Object.assign(window, {
-  // State & Core API
-  APP_STATE,
-  UI_STATE,
-  showLoader,
-  hideLoader,
-  showToast,
-  escapeHtml,
-  runServer,
-  switchView,
-
-  // Auth & Navigation
-  initApp,
-  handleAdminLogin,
-  handleStudentLogin,
-  handleLogout,
-  openAdminGuideModal,
-  closeAdminGuideModal,
-  openExamSimulationModal,
-  closeExamSimulationModal,
-
-  // Exam Engine
-  renderCurrentQuestion,
-  selectAnswerOption,
-  toggleFlagQuestion,
-  navigateQuestion,
-  jumpToQuestion,
-  openConfirmFinishModal,
-  closeConfirmFinishModal,
-  submitExamNow,
-
-  // Admin Core
-  loadAdminDashboard,
-  switchAdminTab,
-  handleExamSelectorChange,
-  openCreateExamModal,
-  closeCreateExamModal,
-  handleCreateExamSubmit,
-  handleSaveExamConfig,
-  toggleSelectAll,
-  confirmDestructiveAction,
-
-  // Admin Questions
-  renderQuestionsTable,
-  openAddQuestionModal,
-  openEditQuestionModal,
-  closeQuestionFormModal,
-  handleSaveQuestionForm,
-  handleDeleteSingleQuestion,
-  handleBatchDeleteQuestions,
-  downloadQuestionExcelTemplate,
-  handleImportQuestionsFile,
-
-  // Admin Results & Analysis
-  populateResultsClassFilter,
-  getFilteredSortedResults,
-  renderResultsTable,
-  openStudentResultDetailModal,
-  closeStudentResultDetailModal,
-  openViolationLogModal,
-  closeViolationLogModal,
-  filterStudentResultDetailItems,
-  renderStudentResultDetailBody,
-  exportResultsToCsv,
-  exportResultsToExcel,
-  exportResultsToPdf,
-  handleBatchDeleteResults,
-  filterItemAnalysisList,
-  renderItemAnalysisTable,
-  openItemAnalysisChartModal,
-  navigateItemAnalysisChartModal,
-  closeItemAnalysisChartModal,
-  openExamReportPrintModal,
-  closeExamReportPrintModal,
-  executePrintExamReport,
-
-  // Admin Students & Live Proctoring
-  populateStudentsClassFilter,
-  getFilteredStudents,
-  renderStudentsTable,
-  openAddStudentModal,
-  openEditStudentModal,
-  closeStudentFormModal,
-  handleSaveStudentForm,
-  handleDeleteSingleStudent,
-  handleBatchDeleteStudents,
-  downloadStudentExcelTemplate,
-  handleImportStudentsFile,
-  renderLiveMonitoringTable,
-  handleAddExtraTime,
-  handleResetStudentSession,
-  handleForceFinishSession
-});
+// Ekspos seluruh fungsi dari semua modul ke window agar onclick/onchange di index.html berjalan
+Object.assign(
+  window,
+  { APP_STATE, UI_STATE, showLoader, hideLoader, showToast, escapeHtml, runServer, switchView },
+  AuthModule,
+  ExamModule,
+  SimulationModule,
+  StorageModule,
+  AdminCoreModule,
+  AdminQuestionsModule,
+  AdminResultsModule,
+  AdminStudentsModule
+);
 
 // Inisialisasi aplikasi saat DOM siap
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
-    if (typeof initApp === 'function') initApp();
+    if (typeof AuthModule.initApp === 'function') AuthModule.initApp();
   });
 } else {
-  if (typeof initApp === 'function') initApp();
+  if (typeof AuthModule.initApp === 'function') AuthModule.initApp();
 }
