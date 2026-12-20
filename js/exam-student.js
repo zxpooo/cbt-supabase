@@ -737,9 +737,10 @@ export function renderCurrentQuestion() {
   const isDoubtful = APP_STATE.doubtful.includes(q.idSoal);
   const btnDoubt = document.getElementById('btn-toggle-doubtful');
   btnDoubt.className = isDoubtful
-    ? 'notion-btn-secondary bg-[#dd5b00] border-[#dd5b00] text-white hover:bg-[#c24f00] flex items-center justify-center gap-2'
-    : 'notion-btn-secondary bg-[#fceee6] border-[#dd5b00]/40 text-[#793400] hover:bg-[#f9e1d2] flex items-center justify-center gap-2';
-  document.getElementById('btn-doubtful-label').textContent = isDoubtful ? 'Hapus Ragu-Ragu' : 'Ragu-Ragu';
+    ? 'notion-btn-secondary bg-[#dd5b00] border-[#dd5b00] text-white hover:bg-[#c24f00] px-3 sm:px-4 text-[13.5px] whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5'
+    : 'notion-btn-secondary bg-[#fceee6] border-[#dd5b00]/40 text-[#793400] hover:bg-[#f9e1d2] px-3 sm:px-4 text-[13.5px] whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5';
+  document.getElementById('btn-doubtful-label').textContent = isDoubtful ? 'Ragu-Ragu ✓' : 'Ragu-Ragu';
+
 
   document.getElementById('btn-prev-question').disabled = APP_STATE.currentIndex === 0;
   const nextBtn = document.getElementById('btn-next-question');
