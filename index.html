@@ -18,7 +18,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
   <style>
     /* =====================================================================
-       DESIGN TOKENS: NOTION DESIGN SYSTEM (DESIGN-notion.md)
+       DESIGN TOKENS: CUSTOM COMBO (NOTION + APPLE + FIGMA + EXPO)
        ===================================================================== */
     :root {
       /* A · NOTION PALETTE + SOFT STICKER BLOCKS */
@@ -256,12 +256,12 @@
     }
     .stimulus-content th,
     .stimulus-content td {
-      border: 1px solid var(--notion-hairline);
+      border: 1px solid #d5c9b3;
       padding: 8px 12px;
       text-align: left;
     }
     .stimulus-content th {
-      background-color: var(--notion-canvas-soft);
+      background-color: #e6dcc8;
       color: var(--notion-ink);
       font-weight: 600;
     }
@@ -313,8 +313,8 @@
     }
 
     /* =====================================================================
-    LEFT SIDEBAR ADMIN (PIL BULAT 9999px - FIGMA + EXPO)
-    ===================================================================== */
+       LEFT SIDEBAR ADMIN (PIL BULAT 9999px - FIGMA + EXPO)
+       ===================================================================== */
     .admin-sidebar-nav-btn {
       width: 100%;
       display: flex;
@@ -352,8 +352,8 @@
     }
 
     /* Pusatkan kartu login saat tab Administrator aktif */
-    #view-login > div:has(#login-cbt-guide-card.hidden),
-    #view-login > div:has(#form-login-admin:not(.hidden)) {
+    #login-cards-container:has(#login-cbt-guide-card.hidden),
+    #login-cards-container:has(#form-login-admin:not(.hidden)) {
       display: flex !important;
       justify-content: center !important;
       max-width: 28rem !important;
@@ -362,8 +362,8 @@
       margin-right: auto !important;
     }
 
-    #view-login > div:has(#login-cbt-guide-card.hidden) > div,
-    #view-login > div:has(#form-login-admin:not(.hidden)) > div {
+    #login-cards-container:has(#login-cbt-guide-card.hidden) > div,
+    #login-cards-container:has(#form-login-admin:not(.hidden)) > div {
       width: 100% !important;
       max-width: 28rem !important;
       margin-left: auto !important;
@@ -389,300 +389,305 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- VIEW 1: HALAMAN LOGIN MULTI-ROLE & MULTI-MATA KULIAH (TEMA NOTION)    -->
+  <!-- VIEW 1: HALAMAN LOGIN MULTI-ROLE (HERO FULL-WIDTH + 2 KOLOM)          -->
   <!-- ===================================================================== -->
-  <main id="view-login" class="flex-1 flex items-center justify-center p-4 sm:p-6">
-    <div id="login-cards-container" class="w-full max-w-[920px] grid grid-cols-1 md:grid-cols-2 items-stretch gap-5 md:min-h-[540px]">
+  <main id="view-login" class="flex-1 flex flex-col">
+    <!-- Hero Band Lebar Penuh (#213183) dengan Aksen Sticker Palette -->
+    <div class="w-full bg-[#213183] text-white py-10 sm:py-14 px-4 text-center relative overflow-hidden">
+      <span class="w-3 h-3 rounded-full bg-[#62aef0] absolute top-6 left-10 opacity-85"></span>
+      <span class="w-2.5 h-2.5 rounded-full bg-[#ff64c8] absolute top-10 right-16 opacity-85"></span>
+      <span class="w-3 h-3 rounded-full bg-[#1aae39] absolute bottom-6 left-20 opacity-80"></span>
+      <span class="w-2.5 h-2.5 rounded-full bg-[#d6b6f6] absolute bottom-8 right-24 opacity-85"></span>
 
-      <!-- KOLOM KIRI (Desktop): Kartu Petunjuk Penggunaan CBT -->
-      <aside id="login-cbt-guide-card" class="order-2 md:order-1 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card p-5 sm:p-6 flex flex-col justify-between gap-3 md:h-0 md:min-h-full">
-        <!-- Header Kartu -->
-        <div class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-[#e6e6e6]">
-          <h2 class="notion-title text-[#000000] flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
-            <span>Selamat Datang</span>
-          </h2>
-          <span class="notion-pill bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] px-2.5 py-0.5">Panduan Peserta</span>
+      <div class="max-w-3xl mx-auto">
+        <div class="w-14 h-14 bg-white/10 border border-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4 text-white">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" class="w-7 h-7 shrink-0" aria-hidden="true"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z" /></svg>
         </div>
-
-        <!-- Kontainer Scrollable Petunjuk CBT + Gradasi Bawah -->
-        <div class="relative flex-1 min-h-0 flex flex-col">
-          <div id="login-cbt-guide-content"
-            class="cbt-guide-viewer flex-1 min-h-0 max-h-[320px] md:max-h-none overflow-y-auto custom-scroll pr-2 pb-3 text-[14px] leading-relaxed text-[#31302e] space-y-2.5"></div>
-          <div id="login-cbt-guide-fade" aria-hidden="true"
-            class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-white via-white/85 to-transparent transition-opacity duration-200 opacity-0"></div>
-        </div>
-
-        <!-- Area Simulasi & Tutorial Ujian -->
-        <div class="shrink-0 pt-3 border-t border-[#e6e6e6] space-y-2.5">
-          <p class="text-[12.5px] leading-relaxed text-[#615d59]">
-            Baru pertama kali menggunakan CBT? Pelajari fungsi waktu ujian, stimulus, ragu-ragu, dan navigasi soal melalui latihan interaktif.
-          </p>
-          <button type="button" id="btn-start-exam-simulation" onclick="startExamSimulation()"
-            class="notion-btn-secondary w-full border-[#0075de]/30 text-[#0075de] hover:bg-[#0075de]/5 font-semibold flex items-center justify-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polygon points="10 8 16 12 10 16 10 8" /></svg>
-            <span>Coba Simulasi &amp; Tutorial Ujian</span>
-          </button>
-        </div>
-      </aside>
-
-      <!-- KOLOM KANAN (Desktop): Kartu Login Utama -->
-      <div class="order-1 md:order-2 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card overflow-hidden">
-      <!-- Single Dark Indigo Hero Band (#213183) dengan Aksen Sticker Palette -->
-      <div class="bg-[#213183] text-white p-6 sm:p-8 text-center relative overflow-hidden">
-        <!-- Decorative Sticker Dots -->
-        <span class="w-2.5 h-2.5 rounded-full bg-[#62aef0] absolute top-5 left-6 opacity-80"></span>
-        <span class="w-2 h-2 rounded-full bg-[#ff64c8] absolute top-9 right-8 opacity-85"></span>
-        <span class="w-2.5 h-2.5 rounded-full bg-[#1aae39] absolute bottom-5 left-10 opacity-80"></span>
-        <span class="w-2 h-2 rounded-full bg-[#d6b6f6] absolute bottom-6 right-12 opacity-85"></span>
-
-        <div class="w-12 h-12 bg-white/10 border border-white/20 rounded-xl flex items-center justify-center mx-auto mb-3 text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z" /></svg>
-        </div>
-        <h1 class="notion-heading-3 text-white">Sistem Ujian Berbasis Komputer</h1>
-        <p class="text-[14px] text-white/80 mt-1">Ruang Evaluasi Digital Multi-Mata Kuliah</p>
-      </div>
-
-      <!-- Tab Pemilih Peran (Minimal Touch Target 44px) -->
-      <div class="grid grid-cols-2 border-b border-[#e6e6e6] bg-[#f6f5f4]">
-        <button type="button" id="tab-role-student" onclick="switchLoginRole('student')"
-          class="min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /> <path d="M22 10v6" /> <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></svg> Mahasiswa
-        </button>
-        <button type="button" id="tab-role-admin" onclick="switchLoginRole('admin')"
-          class="min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg> Admin / Dosen
-        </button>
-      </div>
-
-      <div class="p-6">
-        <!-- Alert Error / Info Login -->
-        <div id="login-alert" class="hidden mb-4 p-3 rounded-[8px] text-[14px] border"></div>
-
-        <!-- Form Login Mahasiswa -->
-        <form id="form-login-student" onsubmit="handleStudentLogin(event)" class="space-y-4">
-          <div>
-            <label for="input-student-name" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Nama Lengkap atau NIM
-            </label>
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg>
-              </span>
-              <input type="text" id="input-student-name" required autocomplete="username"
-                placeholder="Masukkan Nama Lengkap atau NIM"
-                class="notion-input w-full pl-9 pr-3 py-2" />
-            </div>
-          </div>
-
-          <div>
-            <label for="input-student-pass" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Password Peserta
-            </label>
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-              </span>
-              <input type="password" id="input-student-pass" required autocomplete="current-password"
-                placeholder="Masukkan password Anda"
-                class="notion-input w-full pl-9 pr-11 py-2" />
-              <button type="button" onclick="togglePasswordVisibility('input-student-pass', this)"
-                aria-label="Tampilkan atau sembunyikan password"
-                class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label for="input-student-exam-code" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Kode Ujian / Mata Kuliah
-            </label>
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></svg>
-              </span>
-              <input type="text" id="input-student-exam-code" required
-                placeholder="Contoh: MK-01 atau MK-02"
-                class="notion-input w-full pl-9 pr-3 py-2 uppercase tracking-wider" />
-            </div>
-            <!-- Pilihan Cepat Mata Kuliah Aktif -->
-            <div id="public-exams-chips" class="hidden mt-2.5 flex flex-wrap gap-2"></div>
-          </div>
-
-          <div class="pt-1">
-            <button type="submit"
-              class="notion-btn-primary w-full flex items-center justify-center gap-2">
-              <span>Masuk ke Ruang Ujian</span>
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></svg>
-            </button>
-          </div>
-
-          <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3 text-[13px] text-[#31302e] space-y-1">
-            <p class="font-semibold text-[#000000] flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-[#2a9d99] inline-block"></span>
-              <span>Akun Uji Coba Bawaan:</span>
-            </p>
-            <p class="leading-relaxed text-[#615d59]">
-              Nama: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#000000]">Nisa Putri</code> •
-              Pass: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#000000]">mhs123</code> •
-              Kode: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#0075de] font-semibold">MK-01</code> /
-              <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#0075de] font-semibold">MK-02</code>
-            </p>
-          </div>
-        </form>
-
-        <!-- Form Login Admin & Dosen -->
-        <form id="form-login-admin" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
-          <div>
-            <label for="input-admin-username" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              NIDN / Username Dosen <span class="font-normal normal-case text-[#615d59]">(Opsional)</span>
-            </label>
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg>
-              </span>
-              <input type="text" id="input-admin-username" autocomplete="username"
-                placeholder="NIDN Dosen (kosongkan jika Super Admin)"
-                class="notion-input w-full pl-9 pr-3 py-2" />
-            </div>
-            <p class="text-[12px] text-[#615d59] mt-1">
-              Kosongkan kolom ini jika login sebagai <strong>Super Admin</strong>.
-            </p>
-          </div>
-
-          <div>
-            <label for="input-admin-pass" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Password Pengelola
-            </label>
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg>
-              </span>
-              <input type="password" id="input-admin-pass" required autocomplete="current-password"
-                placeholder="Masukkan password Super Admin atau Dosen"
-                class="notion-input w-full pl-9 pr-11 py-2" />
-              <button type="button" onclick="togglePasswordVisibility('input-admin-pass', this)"
-                aria-label="Tampilkan atau sembunyikan password pengelola"
-                class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
-              </button>
-            </div>
-          </div>
-
-          <div class="pt-1">
-            <button type="submit"
-              class="notion-btn-primary w-full flex items-center justify-center gap-2">
-              <span>Masuk Dashboard Pengelola</span>
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></svg>
-            </button>
-          </div>
-
-          <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3 text-[12.5px] text-[#615d59]">
-            <p class="leading-relaxed">
-              Inisialisasi database hanya dapat dijalankan melalui SQL Editor Supabase atau oleh <strong>Super Admin</strong> setelah login.
-            </p>
-          </div>
-        </form>
-      </div>
+        <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Sistem Ujian Berbasis Komputer</h1>
+        <p class="text-[15px] text-white/80 mt-1.5">Ruang Evaluasi Digital Multi-Mata Kuliah</p>
       </div>
     </div>
+
+    <!-- Area 2 Kolom Sejajar di Bawah Hero -->
+    <section class="flex-1 py-8 sm:py-12 px-4 sm:px-6 flex items-start justify-center">
+      <div id="login-cards-container" class="w-full max-w-[960px] grid grid-cols-1 md:grid-cols-2 items-stretch gap-6 md:min-h-[520px]">
+
+        <!-- KOLOM KIRI (Desktop): Kartu Petunjuk Penggunaan CBT -->
+        <aside id="login-cbt-guide-card" class="order-2 md:order-1 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card p-6 flex flex-col justify-between gap-3 md:h-0 md:min-h-full">
+          <!-- Header Kartu -->
+          <div class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-[#e6e6e6]">
+            <h2 class="notion-title text-[#000000] flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
+              <span>Selamat Datang</span>
+            </h2>
+            <span class="notion-pill bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] px-2.5 py-0.5">Panduan Peserta</span>
+          </div>
+
+          <!-- Kontainer Scrollable Petunjuk CBT + Gradasi Bawah -->
+          <div class="relative flex-1 min-h-0 flex flex-col">
+            <div id="login-cbt-guide-content"
+              class="cbt-guide-viewer flex-1 min-h-0 max-h-[320px] md:max-h-none overflow-y-auto custom-scroll pr-2 pb-3 text-[14px] leading-relaxed text-[#31302e] space-y-2.5"></div>
+            <div id="login-cbt-guide-fade" aria-hidden="true"
+              class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-white via-white/85 to-transparent transition-opacity duration-200 opacity-0"></div>
+          </div>
+
+          <!-- Area Simulasi & Tutorial Ujian -->
+          <div class="shrink-0 pt-3 border-t border-[#e6e6e6] space-y-2.5">
+            <p class="text-[12.5px] leading-relaxed text-[#615d59]">
+              Baru pertama kali menggunakan CBT? Pelajari fungsi waktu ujian, stimulus, ragu-ragu, dan navigasi soal melalui latihan interaktif.
+            </p>
+            <button type="button" id="btn-start-exam-simulation" onclick="startExamSimulation()"
+              class="notion-btn-secondary w-full border-[#0075de]/30 text-[#0075de] hover:bg-[#e8f3fc] font-semibold flex items-center justify-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polygon points="10 8 16 12 10 16 10 8" /></svg>
+              <span>Coba Simulasi &amp; Tutorial Ujian</span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- KOLOM KANAN (Desktop): Kartu Login Utama -->
+        <div class="order-1 md:order-2 w-full max-w-md md:max-w-none mx-auto md:mx-0 notion-card overflow-hidden">
+          <!-- Tab Pemilih Peran (Minimal Touch Target 44px) -->
+          <div class="grid grid-cols-2 border-b border-[#e6e6e6] bg-[#f6f5f4]">
+            <button type="button" id="tab-role-student" onclick="switchLoginRole('student')"
+              class="min-h-[48px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /> <path d="M22 10v6" /> <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></svg> Mahasiswa
+            </button>
+            <button type="button" id="tab-role-admin" onclick="switchLoginRole('admin')"
+              class="min-h-[48px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg> Admin / Dosen
+            </button>
+          </div>
+
+          <div class="p-6">
+            <!-- Alert Error / Info Login -->
+            <div id="login-alert" class="hidden mb-4 p-3 rounded-[12px] text-[14px] border"></div>
+
+            <!-- Form Login Mahasiswa -->
+            <form id="form-login-student" onsubmit="handleStudentLogin(event)" class="space-y-4">
+              <div>
+                <label for="input-student-name" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Nama Lengkap atau NIM
+                </label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg>
+                  </span>
+                  <input type="text" id="input-student-name" required autocomplete="username"
+                    placeholder="Masukkan Nama Lengkap atau NIM"
+                    class="notion-input w-full pl-9 pr-3 py-2" />
+                </div>
+              </div>
+
+              <div>
+                <label for="input-student-pass" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Password Peserta
+                </label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+                  </span>
+                  <input type="password" id="input-student-pass" required autocomplete="current-password"
+                    placeholder="Masukkan password Anda"
+                    class="notion-input w-full pl-9 pr-11 py-2" />
+                  <button type="button" onclick="togglePasswordVisibility('input-student-pass', this)"
+                    aria-label="Tampilkan atau sembunyikan password"
+                    class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label for="input-student-exam-code" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Kode Ujian / Mata Kuliah
+                </label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></svg>
+                  </span>
+                  <input type="text" id="input-student-exam-code" required
+                    placeholder="Contoh: MK-01 atau MK-02"
+                    class="notion-input w-full pl-9 pr-3 py-2 uppercase tracking-wider" />
+                </div>
+                <!-- Pilihan Cepat Mata Kuliah Aktif -->
+                <div id="public-exams-chips" class="hidden mt-2.5 flex flex-wrap gap-2"></div>
+              </div>
+
+              <div class="pt-1">
+                <button type="submit"
+                  class="notion-btn-primary w-full flex items-center justify-center gap-2">
+                  <span>Masuk ke Ruang Ujian</span>
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></svg>
+                </button>
+              </div>
+
+              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[12px] p-3 text-[13px] text-[#31302e] space-y-1">
+                <p class="font-semibold text-[#000000] flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-[#2a9d99] inline-block"></span>
+                  <span>Akun Uji Coba Bawaan:</span>
+                </p>
+                <p class="leading-relaxed text-[#615d59]">
+                  Nama: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#000000]">Nisa Putri</code> •
+                  Pass: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#000000]">mhs123</code> •
+                  Kode: <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#0075de] font-semibold">MK-01</code> /
+                  <code class="bg-white px-1.5 py-0.5 rounded-[4px] border border-[#e6e6e6] text-[#0075de] font-semibold">MK-02</code>
+                </p>
+              </div>
+            </form>
+
+            <!-- Form Login Admin & Dosen -->
+            <form id="form-login-admin" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
+              <div>
+                <label for="input-admin-username" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  NIDN / Username Dosen <span class="font-normal normal-case text-[#615d59]">(Opsional)</span>
+                </label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg>
+                  </span>
+                  <input type="text" id="input-admin-username" autocomplete="username"
+                    placeholder="NIDN Dosen (kosongkan jika Super Admin)"
+                    class="notion-input w-full pl-9 pr-3 py-2" />
+                </div>
+                <p class="text-[12px] text-[#615d59] mt-1">
+                  Kosongkan kolom ini jika login sebagai <strong>Super Admin</strong>.
+                </p>
+              </div>
+
+              <div>
+                <label for="input-admin-pass" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
+                  Password Pengelola
+                </label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-[#a39e98]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg>
+                  </span>
+                  <input type="password" id="input-admin-pass" required autocomplete="current-password"
+                    placeholder="Masukkan password Super Admin atau Dosen"
+                    class="notion-input w-full pl-9 pr-11 py-2" />
+                  <button type="button" onclick="togglePasswordVisibility('input-admin-pass', this)"
+                    aria-label="Tampilkan atau sembunyikan password pengelola"
+                    class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="pt-1">
+                <button type="submit"
+                  class="notion-btn-primary w-full flex items-center justify-center gap-2">
+                  <span>Masuk Dashboard Pengelola</span>
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></svg>
+                </button>
+              </div>
+
+              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[12px] p-3 text-[12.5px] text-[#615d59]">
+                <p class="leading-relaxed">
+                  Inisialisasi database hanya dapat dijalankan melalui SQL Editor Supabase atau oleh <strong>Super Admin</strong> setelah login.
+                </p>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- ===================================================================== -->
-  <!-- VIEW 2: ANTARMUKA UJIAN MAHASISWA (TIGA PANEL RESPONSIF - TEMA NOTION)-->
+  <!-- VIEW 2: ANTARMUKA UJIAN MAHASISWA (BLOK HEADER INDIGO + STIMULUS KREM)-->
   <!-- ===================================================================== -->
   <section id="view-exam" class="hidden flex-1 flex flex-col min-h-screen exam-protected bg-[#f6f5f4] text-[#000000]">
-    <!-- Header Ujian Tetap di Atas (nav-bar: #ffffff + hairline #e6e6e6) -->
-    <header class="bg-white border-b border-[#e6e6e6] sticky top-0 z-30">
-      <!-- Bilah Informasi & Kontrol Khusus Mode Simulasi (Tersembunyi Saat Ujian Asli) -->
-      <div id="sim-mode-banner" class="hidden bg-[#213183] text-white border-b border-white/15">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-[13px]">
-          <div class="flex items-center gap-2">
-            <span class="notion-pill bg-[#62aef0]/20 text-[#62aef0] border border-[#62aef0]/40 px-2.5 py-0.5">MODE SIMULASI</span>
-            <span class="text-white/90">Latihan interaktif — jawaban tidak dikirim ke server.</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="restartSimulationTour()"
-              class="min-h-[34px] px-3 py-1 rounded-[8px] bg-white/15 hover:bg-white/25 text-white font-medium transition-colors">
-              Buka Ulang Panduan Tur
-            </button>
-            <button type="button" onclick="exitExamSimulation()"
-              class="min-h-[34px] px-3 py-1 rounded-[8px] bg-white text-[#213183] hover:bg-[#f6f5f4] font-semibold transition-colors">
-              Keluar Simulasi
-            </button>
-          </div>
-        </div>
-      </div>
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <!-- Info Ujian & Institusi -->
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span id="exam-header-code" class="notion-pill bg-[#f6f5f4] text-[#0075de] border border-[#e6e6e6] px-2.5 py-0.5 font-mono">MK-01</span>
-            <span id="exam-header-title" class="notion-title text-[#000000] truncate">[JENIS_UJIAN]</span>
-            <span class="hidden sm:inline text-[#e6e6e6]">|</span>
-            <span id="exam-header-univ" class="text-[13px] text-[#615d59] truncate">[NAMA_UNIVERSITAS]</span>
-          </div>
-          <div class="flex items-center gap-2 text-[14px] text-[#31302e] mt-1 flex-wrap">
-            <span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg><strong id="exam-header-mapel" class="font-semibold text-[#000000]">[NAMA_MAPEL]</strong></span>
-            <span class="text-[#a39e98]">•</span>
-            <span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg><span id="exam-header-student">-</span></span>
-            <span class="text-[#a39e98]">•</span>
-            <span class="notion-pill bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6] px-2.5 py-0.5" id="exam-header-class">-</span>
+    <!-- Blok Header Indigo di Dalam Container (Tanpa Top Bar Sticky Putih) -->
+    <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
+      <header class="bg-[#213183] text-white rounded-[24px] px-5 sm:px-7 py-5 overflow-hidden">
+        <!-- Bilah Informasi & Kontrol Khusus Mode Simulasi -->
+        <div id="sim-mode-banner" class="hidden mb-4 pb-3 border-b border-white/15">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+            <div class="flex items-center gap-2">
+              <span class="notion-pill bg-[#62aef0]/20 text-[#62aef0] border border-[#62aef0]/40 px-2.5 py-0.5">MODE SIMULASI</span>
+              <span class="text-white/90">Latihan interaktif — jawaban tidak dikirim ke server.</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="restartSimulationTour()"
+                class="min-h-[34px] px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white font-semibold transition-colors">
+                Buka Ulang Panduan Tur
+              </button>
+              <button type="button" onclick="exitExamSimulation()"
+                class="min-h-[34px] px-3 py-1 rounded-full bg-white text-[#213183] hover:bg-[#f6f5f4] font-semibold transition-colors">
+                Keluar Simulasi
+              </button>
+            </div>
           </div>
         </div>
 
-        <!-- Status Sync, Pelanggaran, & Timer Hitung Mundur -->
-        <div class="flex items-center gap-2.5">
-          <div id="exam-sync-indicator" class="hidden md:flex items-center gap-2 text-[13px] font-medium text-[#31302e] bg-[#f6f5f4] border border-[#e6e6e6] px-3 py-1.5 rounded-full">
-            <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span>
-            <span>Tersimpan</span>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <!-- Info Ujian & Institusi -->
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="exam-header-code" class="notion-pill bg-white/15 text-white border border-white/25 px-2.5 py-0.5 font-mono">MK-01</span>
+              <span id="exam-header-title" class="notion-title text-white truncate">[JENIS_UJIAN]</span>
+              <span class="hidden sm:inline text-white/40">|</span>
+              <span id="exam-header-univ" class="text-[13px] text-white/80 truncate">[NAMA_UNIVERSITAS]</span>
+            </div>
+            <div class="flex items-center gap-2 text-[14px] text-white/90 mt-1.5 flex-wrap">
+              <span><strong id="exam-header-mapel" class="font-semibold text-white">[NAMA_MAPEL]</strong></span>
+              <span class="text-white/40">•</span>
+              <span id="exam-header-student">-</span>
+              <span class="text-white/40">•</span>
+              <span class="notion-pill bg-white/15 text-white border border-white/20 px-2.5 py-0.5" id="exam-header-class">-</span>
+            </div>
           </div>
 
-          <div id="exam-violation-badge" title="Jumlah pelanggaran perpindahan tab/jendela"
-            class="flex items-center gap-1.5 text-[13px] font-medium px-3 py-1.5 rounded-full bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">
-            <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
-            <span class="hidden sm:inline text-[#615d59]">Pelanggaran:</span>
-            <span id="exam-violation-count" class="font-semibold text-[#000000]">0</span>
-          </div>
+          <!-- Status Sync, Pelanggaran, & Timer Hitung Mundur -->
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <div id="exam-sync-indicator" class="hidden md:flex items-center gap-2 text-[13px] font-semibold text-white bg-white/15 border border-white/20 px-3.5 py-1.5 rounded-full">
+              <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span>
+              <span>Tersimpan</span>
+            </div>
 
-          <!-- Timer Hitung Mundur -->
-          <div id="exam-timer-box"
-            class="flex items-center gap-2 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] px-3.5 py-1.5 rounded-[8px] font-mono font-semibold text-[15px] tracking-tight transition-colors">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#615d59] shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>
-            <span id="exam-timer-display">00:00:00</span>
+            <div id="exam-violation-badge" title="Jumlah pelanggaran perpindahan tab/jendela"
+              class="flex items-center gap-1.5 text-[13px] font-semibold px-3.5 py-1.5 rounded-full bg-white/15 text-white border border-white/20">
+              <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
+              <span class="hidden sm:inline text-white/85">Pelanggaran:</span>
+              <span id="exam-violation-count" class="font-bold text-white">0</span>
+            </div>
+
+            <!-- Timer Hitung Mundur (Pil Putih Kontras) -->
+            <div id="exam-timer-box"
+              class="flex items-center gap-2 bg-white text-black px-4 py-1.5 rounded-full font-mono font-bold text-[15px] tracking-tight transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#0075de] shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>
+              <span id="exam-timer-display">00:00:00</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Bar Kontrol Mobile/Tablet (Minimal Touch Target 44px) -->
-      <div class="lg:hidden bg-[#f6f5f4] border-t border-[#e6e6e6] px-4 py-2 flex items-center justify-between gap-2.5">
-        <button type="button" onclick="toggleMobilePanel('stimulus')"
-          class="notion-btn-utility flex-1 flex items-center justify-center gap-1.5">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#615d59] shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg>
-          <span>Stimulus / Bacaan</span>
-        </button>
-        <button type="button" onclick="toggleMobilePanel('nav')"
-          class="notion-btn-utility flex-1 flex items-center justify-center gap-1.5">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#615d59] shrink-0" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /></svg>
-          <span>Nomor Soal (<span id="mobile-nav-progress">0/0</span>)</span>
-        </button>
-      </div>
-    </header>
+        <!-- Bar Kontrol Mobile/Tablet (Minimal Touch Target 44px) -->
+        <div class="lg:hidden mt-4 pt-3 border-t border-white/15 flex items-center justify-between gap-2.5">
+          <button type="button" onclick="toggleMobilePanel('stimulus')"
+            class="flex-1 min-h-[40px] px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[13.5px] font-semibold flex items-center justify-center gap-1.5">
+            <span>Stimulus / Bacaan</span>
+          </button>
+          <button type="button" onclick="toggleMobilePanel('nav')"
+            class="flex-1 min-h-[40px] px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[13.5px] font-semibold flex items-center justify-center gap-1.5">
+            <span>Nomor Soal (<span id="mobile-nav-progress">0/0</span>)</span>
+          </button>
+        </div>
+      </header>
+    </div>
 
     <!-- Kontainer Tiga Panel Utama -->
     <div class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-      <!-- PANEL 1: STIMULUS (Kiri di Desktop, Drawer/Modal di Ponsel) -->
+      <!-- PANEL 1: STIMULUS KREM HANGAT (#f2ece0) -->
       <aside id="panel-stimulus"
-        class="hidden lg:flex lg:col-span-4 flex-col notion-card lg:sticky lg:top-24 lg:max-h-[calc(100vh-7.5rem)] overflow-hidden">
-        <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex items-center justify-between">
-          <h2 class="notion-eyebrow uppercase text-[#615d59] flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-[#62aef0]"></span>
+        class="hidden lg:flex lg:col-span-4 flex-col rounded-[24px] bg-[#f2ece0] border border-[#e0d5c1] lg:sticky lg:top-6 lg:max-h-[calc(100vh-4rem)] overflow-hidden">
+        <div class="px-6 py-3.5 bg-[#eae1cf] border-b border-[#e0d5c1] flex items-center justify-between">
+          <h2 class="notion-eyebrow uppercase text-[#523410] flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
             <span>Stimulus &amp; Informasi</span>
           </h2>
           <button type="button" onclick="closeMobilePanels()" aria-label="Tutup panel stimulus"
-            class="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+            class="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#523410] hover:text-[#000000] rounded-full">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
           </button>
         </div>
@@ -718,13 +723,13 @@
 
           <div id="question-image-container" class="hidden"></div>
 
-          <div id="question-instruction-hint" class="text-[13px] text-[#615d59] bg-[#f6f5f4] px-3.5 py-2.5 rounded-[8px] border border-[#e6e6e6]"></div>
+          <div id="question-instruction-hint" class="text-[13px] text-[#615d59] bg-[#f6f5f4] px-3.5 py-2.5 rounded-[12px] border border-[#e6e6e6]"></div>
 
           <!-- Daftar Pilihan Jawaban A-E -->
           <div id="options-container" class="space-y-2.5"></div>
         </div>
 
-        <!-- Footer Tombol Navigasi Soal (button-utility 8px radius, min-h 44px) -->
+        <!-- Footer Tombol Navigasi Soal -->
         <div id="question-nav-footer" class="px-4 sm:px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex flex-wrap items-center justify-between gap-2.5">
           <button type="button" id="btn-prev-question" onclick="navigateQuestion(-1)"
             class="notion-btn-utility disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5">
@@ -746,14 +751,14 @@
 
       <!-- PANEL 3: NAVIGASI NOMOR SOAL & KIRIM (Kanan di Desktop, Drawer di Ponsel) -->
       <aside id="panel-nav"
-        class="hidden lg:flex lg:col-span-3 flex-col notion-card lg:sticky lg:top-24 overflow-hidden">
+        class="hidden lg:flex lg:col-span-3 flex-col notion-card lg:sticky lg:top-6 overflow-hidden">
         <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex items-center justify-between">
           <h2 class="notion-eyebrow uppercase text-[#615d59] flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-[#2a9d99]"></span>
             <span>Navigasi Soal</span>
           </h2>
           <button type="button" onclick="closeMobilePanels()" aria-label="Tutup panel navigasi"
-            class="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+            class="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-full">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
           </button>
         </div>
@@ -762,7 +767,7 @@
           <!-- Grid Nomor Soal -->
           <div id="question-nav-grid" class="grid grid-cols-5 gap-2 max-h-64 overflow-y-auto custom-scroll p-0.5"></div>
 
-          <!-- Legenda Status (Monochrome + Titik Sticker Palette) -->
+          <!-- Legenda Status -->
           <div class="border-t border-[#e6e6e6] pt-4 space-y-2 text-[13px] text-[#31302e]">
             <div class="flex items-center justify-between">
               <span class="flex items-center gap-2">
@@ -786,12 +791,12 @@
               <strong id="legend-unanswered" class="font-semibold text-[#000000]">0</strong>
             </div>
             <div class="flex items-center gap-2 pt-1 text-[#615d59]">
-              <span class="w-3.5 h-3.5 rounded-[4px] border-2 border-[#0075de] inline-block"></span>
+              <span class="w-3.5 h-3.5 rounded-full border-2 border-[#0075de] inline-block"></span>
               <span>Soal Sedang Aktif</span>
             </div>
           </div>
 
-          <!-- Tombol Selesai & Kirim (Single Primary Pill CTA #0075de) -->
+          <!-- Tombol Selesai & Kirim -->
           <button type="button" id="btn-submit-exam" onclick="openSubmitConfirmationModal()"
             class="notion-btn-primary w-full flex items-center justify-center gap-2">
             <span>Selesai &amp; Kirim Ujian</span>
@@ -799,7 +804,7 @@
           </button>
 
           <!-- Catatan Kejujuran Akademik -->
-          <p class="text-[12px] leading-relaxed text-[#615d59] bg-[#f6f5f4] p-3 rounded-[8px] border border-[#e6e6e6]">
+          <p class="text-[12px] leading-relaxed text-[#615d59] bg-[#f6f5f4] p-3 rounded-[12px] border border-[#e6e6e6]">
             Sistem mencatat perpindahan tab/jendela secara otomatis. Pembatasan browser membantu ketertiban teknis, namun integritas akademik tetap memerlukan pengawasan ujian.
           </p>
         </div>
@@ -812,18 +817,18 @@
   </section>
 
   <!-- ===================================================================== -->
-  <!-- MODAL PERINGATAN PELANGGARAN TAB / JENDELA (ex-modal-card)            -->
+  <!-- MODAL PERINGATAN PELANGGARAN TAB / JENDELA                            -->
   <!-- ===================================================================== -->
   <div id="modal-violation" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 text-center space-y-4">
-      <div class="w-12 h-12 rounded-full bg-[#dd5b00]/10 text-[#dd5b00] flex items-center justify-center mx-auto text-xl">
+      <div class="w-12 h-12 rounded-full bg-[#fceee6] text-[#dd5b00] flex items-center justify-center mx-auto text-xl">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></svg>
       </div>
       <h3 class="notion-heading-3 text-[#000000]">Peringatan Aktivitas Ujian</h3>
       <p id="modal-violation-message" class="text-[15px] text-[#31302e] leading-relaxed">
         Anda terdeteksi meninggalkan halaman atau berpindah tab/jendela ujian. Aktivitas ini telah dicatat ke server.
       </p>
-      <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] py-2.5 px-4 text-[14px] font-semibold text-[#793400]">
+      <div class="bg-[#fceee6] border border-[#f5d5c2] rounded-[12px] py-2.5 px-4 text-[14px] font-semibold text-[#793400]">
         Total Pelanggaran Tercatat: <span id="modal-violation-total">1</span> kali
       </div>
       <div class="pt-1">
@@ -836,12 +841,12 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL KONFIRMASI SELESAI & KIRIM UJIAN (ex-modal-card)                -->
+  <!-- MODAL KONFIRMASI SELESAI & KIRIM UJIAN                                -->
   <!-- ===================================================================== -->
   <div id="modal-confirm-submit" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 space-y-5">
       <div class="flex items-start gap-3.5">
-        <div class="w-10 h-10 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[#0075de] flex items-center justify-center shrink-0 mt-0.5">
+        <div class="w-10 h-10 rounded-[12px] bg-[#e8f3fc] text-[#0075de] flex items-center justify-center shrink-0 mt-0.5">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /> <path d="m9 14 2 2 4-4" /></svg>
         </div>
         <div>
@@ -851,19 +856,19 @@
       </div>
 
       <div class="grid grid-cols-3 gap-2.5 text-center">
-        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
+        <div class="bg-[#e7f6ea] rounded-[16px] p-3">
           <div id="confirm-answered-count" class="text-xl font-bold text-[#000000]">0</div>
-          <div class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5 mt-0.5">
+          <div class="text-[12px] text-[#31302e] flex items-center justify-center gap-1.5 mt-0.5">
             <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Dijawab
           </div>
         </div>
-        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
+        <div class="bg-[#fceee6] rounded-[16px] p-3">
           <div id="confirm-doubtful-count" class="text-xl font-bold text-[#000000]">0</div>
-          <div class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5 mt-0.5">
+          <div class="text-[12px] text-[#793400] flex items-center justify-center gap-1.5 mt-0.5">
             <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Ragu-Ragu
           </div>
         </div>
-        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
+        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[16px] p-3">
           <div id="confirm-unanswered-count" class="text-xl font-bold text-[#000000]">0</div>
           <div class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5 mt-0.5">
             <span class="w-2 h-2 rounded-full bg-[#a39e98]"></span> Kosong
@@ -871,8 +876,7 @@
         </div>
       </div>
 
-      <div id="confirm-unanswered-warning" class="hidden text-[14px] text-[#793400] bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#dd5b00] inline-block align-[-2px] mr-1 shrink-0" aria-hidden="true"><path d="M12 16h.01" /> <path d="M12 8v4" /> <path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z" /></svg>
+      <div id="confirm-unanswered-warning" class="hidden text-[14px] text-[#793400] bg-[#fceee6] border border-[#f5d5c2] rounded-[12px] p-3">
         Masih terdapat soal yang belum dijawab. Setelah dikumpulkan, jawaban tidak dapat diubah kembali.
       </div>
 
@@ -890,11 +894,11 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- VIEW 3: HALAMAN HASIL UJIAN MAHASISWA (TEMA NOTION)                   -->
+  <!-- VIEW 3: HALAMAN HASIL UJIAN MAHASISWA (4 KARTU BLOK PASTEL)           -->
   <!-- ===================================================================== -->
   <section id="view-result" class="hidden flex-1 py-8 px-4 sm:px-6 bg-[#f6f5f4] text-[#000000]">
     <div class="max-w-3xl mx-auto space-y-6">
-      <!-- Kartu Ringkasan Skor dengan Single Deep Indigo Header Band (#213183) -->
+      <!-- Kartu Ringkasan Skor dengan Deep Indigo Header Band -->
       <div class="notion-card overflow-hidden">
         <div class="bg-[#213183] text-white p-6 sm:p-8 text-center relative overflow-hidden">
           <span class="w-2.5 h-2.5 rounded-full bg-[#62aef0] absolute top-6 left-8 opacity-80"></span>
@@ -909,7 +913,7 @@
 
         <div class="p-6 space-y-6">
           <!-- Identitas Peserta -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#f6f5f4] p-4 rounded-[8px] border border-[#e6e6e6] text-[14px]">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#f6f5f4] p-4 rounded-[16px] border border-[#e6e6e6] text-[14px]">
             <div>
               <span class="text-[12px] text-[#615d59] block">Nama Mahasiswa</span>
               <strong id="result-student-name" class="font-semibold text-[#000000]">-</strong>
@@ -924,41 +928,41 @@
             </div>
           </div>
 
-          <!-- Statistik Nilai -->
+          <!-- 4 Kartu Statistik Blok Pastel -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-            <div class="bg-white border border-[#e6e6e6] rounded-[12px] p-4">
-              <span class="text-[12px] text-[#615d59] block">Nilai Akhir</span>
+            <div class="bg-[#e8f3fc] rounded-[24px] p-5 text-center">
+              <span class="text-[12px] font-semibold text-[#0075de] block">Nilai Akhir</span>
               <span id="result-final-score" class="text-3xl font-bold text-[#0075de] mt-1 block tracking-tight">0</span>
             </div>
-            <div class="bg-white border border-[#e6e6e6] rounded-[12px] p-4">
-              <span class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5">
+            <div class="bg-[#e7f6ea] rounded-[24px] p-5 text-center">
+              <span class="text-[12px] font-semibold text-[#1aae39] flex items-center justify-center gap-1.5">
                 <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Total Benar
               </span>
               <span id="result-correct-count" class="text-2xl font-bold text-[#000000] mt-1 block">0</span>
             </div>
-            <div class="bg-white border border-[#e6e6e6] rounded-[12px] p-4">
-              <span class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Total Salah
+            <div class="bg-[#fceee6] rounded-[24px] p-5 text-center">
+              <span class="text-[12px] font-semibold text-[#dd5b00] flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Total Salah
               </span>
               <span id="result-wrong-count" class="text-2xl font-bold text-[#000000] mt-1 block">0</span>
             </div>
-            <div class="bg-white border border-[#e6e6e6] rounded-[12px] p-4">
-              <span class="text-[12px] text-[#615d59] flex items-center justify-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Pelanggaran Tab
+            <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[24px] p-5 text-center">
+              <span class="text-[12px] font-semibold text-[#615d59] flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-[#a39e98]"></span> Pelanggaran Tab
               </span>
               <span id="result-violation-count" class="text-2xl font-bold text-[#000000] mt-1 block">0</span>
             </div>
           </div>
 
           <!-- Info Kebijakan Pembahasan -->
-          <div id="result-review-locked-notice" class="hidden bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-4 text-[14px] text-[#615d59] flex items-center gap-3">
+          <div id="result-review-locked-notice" class="hidden bg-[#f6f5f4] border border-[#e6e6e6] rounded-[12px] p-4 text-[14px] text-[#615d59] flex items-center gap-3">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#615d59] shrink-0" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
             <span>Kunci jawaban dan pembahasan tidak ditampilkan sesuai pengaturan administrator ujian.</span>
           </div>
 
           <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button type="button" id="btn-repeat-simulation" onclick="repeatExamSimulation()"
-              class="hidden notion-btn-secondary border-[#0075de]/30 text-[#0075de] hover:bg-[#0075de]/5 font-semibold flex items-center gap-2">
+              class="hidden notion-btn-secondary border-[#0075de]/30 text-[#0075de] hover:bg-[#e8f3fc] font-semibold flex items-center gap-2">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
               <span>Ulangi Simulasi &amp; Tutorial</span>
             </button>
@@ -971,7 +975,7 @@
         </div>
       </div>
 
-      <!-- Kontainer Kunci & Pembahasan (Muncul Hanya Jika Diizinkan Admin) -->
+      <!-- Kontainer Kunci & Pembahasan -->
       <div id="result-review-section" class="hidden space-y-4">
         <h3 class="notion-title text-[#000000] flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
@@ -983,7 +987,7 @@
   </section>
 
   <!-- ===================================================================== -->
-  <!-- VIEW 4: DASHBOARD ADMIN (MULTI-MATA KULIAH - TEMA NOTION)             -->
+  <!-- VIEW 4: DASHBOARD ADMIN (INLINE HEADER + KPI #4 GELAP INVERSI EXPO)   -->
   <!-- ===================================================================== -->
   <section id="view-admin" class="hidden flex-1 flex min-h-screen bg-[#f6f5f4] text-[#000000]">
 
@@ -991,16 +995,14 @@
     <div id="admin-sidebar-backdrop" onclick="toggleAdminMobileSidebar(false)"
       class="hidden lg:hidden fixed inset-0 bg-black/35 backdrop-blur-[1px] z-40"></div>
 
-    <!-- ================================================================= -->
-    <!-- LEFT SIDEBAR ADMIN (3 GRUP MENU + STICKY FOOTER)                  -->
-    <!-- ================================================================= -->
+    <!-- LEFT SIDEBAR ADMIN -->
     <aside id="admin-sidebar"
       class="fixed lg:sticky top-0 left-0 z-50 lg:z-30 h-screen w-64 shrink-0 bg-white border-r border-[#e6e6e6] flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
 
       <!-- Brand / Header Sidebar -->
       <div class="h-[68px] px-4 border-b border-[#e6e6e6] flex items-center justify-between gap-2 shrink-0 relative z-30 bg-white">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-[8px] bg-[#0075de]/10 border border-[#0075de]/20 text-[#0075de] flex items-center justify-center shrink-0">
+          <div class="w-9 h-9 rounded-[12px] bg-[#e8f3fc] text-[#0075de] flex items-center justify-center shrink-0">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></svg>
           </div>
           <div class="min-w-0">
@@ -1008,21 +1010,16 @@
             <p class="text-[11.5px] text-[#615d59] whitespace-nowrap">Pengelola Ujian</p>
           </div>
         </div>
-        <!-- Tombol Tutup Drawer (Khusus Mobile) -->
         <button type="button" onclick="toggleAdminMobileSidebar(false)" aria-label="Tutup menu sidebar"
-          class="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-[8px] text-[#615d59] hover:bg-[#f6f5f4] hover:text-[#000000]">
+          class="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-[#615d59] hover:bg-[#f6f5f4] hover:text-[#000000]">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
         </button>
       </div>
 
       <!-- Area Navigasi Scrollable (3 Grup) -->
       <nav class="flex-1 overflow-y-auto custom-scroll p-3 space-y-5" aria-label="Navigasi Dashboard Pengelola">
-
-        <!-- GRUP 1: UJIAN & EVALUASI (Kontekstual per Mata Kuliah Aktif) -->
         <div class="space-y-1">
-          <div class="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[#a39e98]">
-            Ujian &amp; Evaluasi
-          </div>
+          <div class="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[#a39e98]">Ujian &amp; Evaluasi</div>
           <button type="button" id="admin-tab-btn-questions" onclick="switchAdminTab('questions'); toggleAdminMobileSidebar(false);"
             class="admin-tab-btn admin-sidebar-nav-btn border-b-2 border-[#0075de] text-[#0075de] font-semibold justify-between">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -1031,19 +1028,16 @@
             </span>
             <span id="questions-tab-badge" class="notion-pill px-2 py-0.5 bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 text-[11px] font-bold shrink-0">0</span>
           </button>
-
           <button type="button" id="admin-tab-btn-results" onclick="switchAdminTab('results'); toggleAdminMobileSidebar(false);"
             class="admin-tab-btn admin-sidebar-nav-btn border-b-2 border-transparent text-[#615d59]">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M12 3v18" /><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M3 9h18" /><path d="M3 15h18" /></svg>
             <span class="truncate">Rekap Hasil Ujian</span>
           </button>
-
           <button type="button" id="admin-tab-btn-analysis" onclick="switchAdminTab('analysis'); toggleAdminMobileSidebar(false);"
             class="admin-tab-btn admin-sidebar-nav-btn border-b-2 border-transparent text-[#615d59]">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>
             <span class="truncate">Analisis Butir Soal</span>
           </button>
-
           <button type="button" id="admin-tab-btn-proctoring" onclick="switchAdminTab('proctoring'); toggleAdminMobileSidebar(false);"
             class="admin-tab-btn admin-sidebar-nav-btn border-b-2 border-transparent text-[#615d59] justify-between">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -1054,17 +1048,13 @@
           </button>
         </div>
 
-        <!-- GRUP 2: MANAJEMEN PENGGUNA (Global / Khusus Super Admin) -->
         <div id="sidebar-group-users" class="space-y-1">
-          <div class="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[#a39e98]">
-            Manajemen Pengguna
-          </div>
+          <div class="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[#a39e98]">Manajemen Pengguna</div>
           <button type="button" id="admin-tab-btn-students" onclick="switchAdminTab('students'); toggleAdminMobileSidebar(false);"
             class="admin-tab-btn admin-sidebar-nav-btn border-b-2 border-transparent text-[#615d59]">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
             <span class="truncate">Akun Mahasiswa</span>
           </button>
-
           <button type="button" id="admin-tab-btn-dosen" onclick="switchAdminTab('dosen'); toggleAdminMobileSidebar(false);"
             class="hidden admin-tab-btn admin-sidebar-nav-btn border-b-2 border-transparent text-[#615d59]">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z" /><path d="M20 21a8 8 0 0 0-16 0" /><path d="m16 11 2 2 4-4" /></svg>
@@ -1072,66 +1062,57 @@
           </button>
         </div>
 
-        <!-- GRUP 3: SISTEM -->
         <div class="space-y-1">
-          <div class="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[#a39e98]">
-            Sistem
-          </div>
+          <div class="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[#a39e98]">Sistem</div>
           <button type="button" id="admin-tab-btn-settings" onclick="switchAdminTab('settings'); toggleAdminMobileSidebar(false);"
             class="admin-tab-btn admin-sidebar-nav-btn border-b-2 border-transparent text-[#615d59]">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></svg>
             <span class="truncate">Pengaturan Ujian</span>
           </button>
-
           <button type="button" id="admin-tab-btn-global-guide" onclick="jumpToGlobalCbtGuide();"
             class="admin-sidebar-nav-btn text-[#615d59]">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
             <span class="truncate">Pengaturan Global / Panduan</span>
           </button>
         </div>
-
       </nav>
 
-      <!-- Sticky Footer Sidebar: Profil Peran & Tombol Keluar -->
+      <!-- Sticky Footer Sidebar -->
       <div class="p-3 border-t border-[#e6e6e6] bg-[#f6f5f4]/60 shrink-0 space-y-2.5">
         <div class="px-2 flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <span id="admin-role-badge" class="notion-pill px-2 py-0.5 bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 text-[11px] font-semibold inline-block">Super Admin</span>
+            <span id="admin-role-badge" class="notion-pill px-2 py-0.5 bg-[#e8f3fc] text-[#0075de] border border-[#0075de]/25 text-[11px] font-semibold inline-block">Super Admin</span>
             <p id="admin-header-subtitle" class="text-[11px] text-[#615d59] truncate mt-1">Manajemen Multi-Mata Kuliah</p>
           </div>
         </div>
         <button type="button" onclick="handleAdminLogout()"
-          class="w-full min-h-[38px] px-3 py-1.5 rounded-[8px] border border-[#e6e6e6] bg-white hover:bg-[#dd5b00]/10 hover:border-[#dd5b00]/30 text-[#793400] text-[13px] font-medium flex items-center justify-center gap-2 transition-colors">
+          class="w-full min-h-[38px] px-3 py-1.5 rounded-full border border-[#e6e6e6] bg-white hover:bg-[#fceee6] hover:border-[#dd5b00]/30 text-[#793400] text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></svg>
           <span>Keluar</span>
         </button>
       </div>
     </aside>
 
-    <!-- ================================================================= -->
-    <!-- KOLOM KANAN: TOP BAR RINGKAS + AREA KONTEN                        -->
-    <!-- ================================================================= -->
+    <!-- KOLOM KANAN: HEADER KONTEN INLINE + AREA KONTEN -->
     <div class="flex-1 min-w-0 flex flex-col">
 
-      <!-- Top Bar Ringkas (1 Baris: Hamburger + Mata Kuliah Aktif + Aksi) -->
-      <header class="bg-white border-b border-[#e6e6e6] sticky top-0 z-20 shrink-0">
-        <div class="min-h-[68px] px-4 sm:px-6 lg:pl-14 py-2 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Header Konten Inline (Menyatu dengan kanvas #f6f5f4) -->
+      <header class="bg-transparent pt-6 px-4 sm:px-8 shrink-0">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 flex-1 min-w-[220px]">
-            <!-- Tombol Hamburger (Khusus Mobile/Tablet) -->
             <button type="button" onclick="toggleAdminMobileSidebar(true)" aria-label="Buka menu navigasi"
-              class="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-[8px] border border-[#e6e6e6] bg-white text-[#31302e] hover:bg-[#f6f5f4] shrink-0">
+              class="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full border border-[#e6e6e6] bg-white text-[#31302e] hover:bg-[#f2ece0] shrink-0">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></svg>
             </button>
 
-            <!-- Dropdown Pemilih Mata Kuliah Aktif -->
             <label for="admin-exam-selector" class="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#615d59] whitespace-nowrap">
               <span class="w-2 h-2 rounded-full bg-[#0075de]"></span>
               <span>MK Aktif:</span>
             </label>
             <select id="admin-exam-selector" onchange="handleAdminExamSwitch(this.value)"
-              class="notion-input flex-1 max-w-md min-h-[40px] px-3 py-1 text-[13.5px] font-medium bg-white text-[#000000]">
+              class="notion-input flex-1 max-w-md min-h-[42px] px-3.5 py-1 text-[13.5px] font-semibold bg-white text-[#000000]">
             </select>
-            <span id="admin-exam-status-badge" class="notion-pill px-2.5 py-1 bg-white text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5 shrink-0">
+            <span id="admin-exam-status-badge" class="notion-pill px-3 py-1 bg-white text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5 shrink-0">
               <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> AKTIF
             </span>
           </div>
@@ -1139,19 +1120,19 @@
           <div class="flex items-center gap-2 flex-wrap">
             <div id="admin-exam-crud-actions" class="flex items-center gap-2">
               <button type="button" onclick="openNewExamModal()"
-                class="notion-btn-primary min-h-[38px] py-1.5 px-3.5 text-[13px] flex items-center gap-1.5">
+                class="notion-btn-primary min-h-[40px] py-1.5 px-4 text-[13px] flex items-center gap-1.5">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
                 <span class="hidden sm:inline">Tambah MK</span>
               </button>
               <button type="button" onclick="handleDeleteCurrentExam()"
-                class="notion-btn-utility min-h-[38px] py-1.5 px-3 text-[13px] text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
+                class="notion-btn-utility min-h-[40px] py-1.5 px-3.5 text-[13px] text-[#793400] hover:bg-[#fceee6] flex items-center gap-1.5">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
                 <span class="hidden sm:inline">Hapus MK</span>
               </button>
             </div>
 
             <button type="button" onclick="refreshAdminData()" title="Segarkan Data"
-              class="notion-btn-utility min-h-[38px] py-1.5 px-3 text-[13px] flex items-center gap-1.5">
+              class="notion-btn-utility min-h-[40px] py-1.5 px-3.5 text-[13px] flex items-center gap-1.5">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] shrink-0" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg>
               <span class="hidden md:inline">Segarkan</span>
             </button>
@@ -1160,171 +1141,128 @@
       </header>
 
     <!-- Konten Utama Dashboard Admin -->
-    <div class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+    <div class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-8">
 
-      <!-- ================================================================= -->
-      <!-- TAB A: BANK SOAL & LIVE PREVIEW                                   -->
-      <!-- ================================================================= -->
+      <!-- TAB A: BANK SOAL & LIVE PREVIEW -->
       <div id="admin-panel-questions" class="space-y-6">
-        <!-- Grid Form Tambah/Edit + Live Preview -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <!-- Kolom Kiri: Form Tambah/Edit Soal (7 Kolom) -->
           <div class="lg:col-span-7 notion-card p-6 space-y-5">
             <div class="flex items-center justify-between border-b border-[#e6e6e6] pb-3.5">
               <h2 id="question-form-title" class="notion-title text-[#000000] flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
                 <span>Tambah Soal Baru</span>
               </h2>
-              <button type="button" onclick="resetQuestionForm()"
-                class="notion-btn-utility">
-                Reset Form
-              </button>
+              <button type="button" onclick="resetQuestionForm()" class="notion-btn-utility">Reset Form</button>
             </div>
 
             <form id="form-admin-question" onsubmit="handleSaveQuestion(event)" class="space-y-4">
               <input type="hidden" id="q-id-soal" value="" />
-
               <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nomor Soal *</label>
-                  <input type="number" id="q-nomor" min="1" required oninput="updateLivePreview()"
-                    class="notion-input w-full px-3 py-2" />
+                  <input type="number" id="q-nomor" min="1" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
-
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jenis Soal *</label>
-                  <select id="q-jenis" onchange="onQuestionTypeChange(); updateLivePreview();"
-                    class="notion-input w-full px-3 py-2">
+                  <select id="q-jenis" onchange="onQuestionTypeChange(); updateLivePreview();" class="notion-input w-full px-3 py-2">
                     <option value="Pilihan Ganda">Pilihan Ganda</option>
                     <option value="Pilihan Ganda Kompleks">Pilihan Ganda Kompleks</option>
                   </select>
                 </div>
-
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Bobot Skor *</label>
-                  <input type="number" id="q-bobot" min="0.1" step="0.1" value="10" required oninput="updateLivePreview()"
-                    class="notion-input w-full px-3 py-2" />
+                  <input type="number" id="q-bobot" min="0.1" step="0.1" value="10" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
                 <div>
                   <label for="q-ambang-waktu" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Ambang Waktu (Detik)</label>
-                  <input type="number" id="q-ambang-waktu" min="0" step="1" value="0" oninput="updateLivePreview()"
-                    placeholder="0 = nonaktif"
-                    class="notion-input w-full px-3 py-2" />
+                  <input type="number" id="q-ambang-waktu" min="0" step="1" value="0" oninput="updateLivePreview()" placeholder="0 = nonaktif" class="notion-input w-full px-3 py-2" />
                 </div>
-
               </div>
 
-              <!-- Stimulus Teks / Tabel HTML -->
               <div>
                 <div class="flex items-center justify-between mb-1.5">
                   <label class="block notion-eyebrow uppercase text-[#31302e]">Teks Stimulus / Bacaan / Tabel (Opsional)</label>
-                  <button type="button" onclick="insertSampleTableToStimulus()"
-                    class="min-h-[36px] px-2 text-[13px] text-[#0075de] hover:text-[#005bab] font-medium underline">
-                    + Sisipkan Template Tabel
-                  </button>
+                  <button type="button" onclick="insertSampleTableToStimulus()" class="min-h-[36px] px-2 text-[13px] text-[#0075de] hover:text-[#005bab] font-semibold underline">+ Sisipkan Template Tabel</button>
                 </div>
-                <textarea id="q-stimulus-text" rows="3" oninput="updateLivePreview()"
-                  placeholder="Masukkan wacana, kasus klinis, data pengamatan, atau tag HTML <table>..."
-                  class="notion-input w-full px-3 py-2"></textarea>
+                <textarea id="q-stimulus-text" rows="3" oninput="updateLivePreview()" placeholder="Masukkan wacana, kasus klinis, data pengamatan, atau tag HTML <table>..." class="notion-input w-full px-3 py-2"></textarea>
               </div>
 
-              <!-- URL Gambar Stimulus -->
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">URL Gambar Stimulus (Opsional, https://...)</label>
-                <input type="url" id="q-stimulus-img" oninput="updateLivePreview()"
-                  placeholder="https://contoh.com/diagram-stimulus.png"
-                  class="notion-input w-full px-3 py-2" />
+                <input type="url" id="q-stimulus-img" oninput="updateLivePreview()" placeholder="https://contoh.com/diagram-stimulus.png" class="notion-input w-full px-3 py-2" />
               </div>
 
-              <!-- Teks Pertanyaan -->
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Teks Pertanyaan *</label>
-                <textarea id="q-teks-soal" rows="3" required oninput="updateLivePreview()"
-                  placeholder="Tuliskan pokok pertanyaan dengan jelas..."
-                  class="notion-input w-full px-3 py-2"></textarea>
+                <textarea id="q-teks-soal" rows="3" required oninput="updateLivePreview()" placeholder="Tuliskan pokok pertanyaan dengan jelas..." class="notion-input w-full px-3 py-2"></textarea>
               </div>
 
-              <!-- URL Gambar Soal -->
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">URL Gambar Soal (Opsional, https://...)</label>
-                <input type="url" id="q-soal-img" oninput="updateLivePreview()"
-                  placeholder="https://contoh.com/gambar-soal.jpg"
-                  class="notion-input w-full px-3 py-2" />
+                <input type="url" id="q-soal-img" oninput="updateLivePreview()" placeholder="https://contoh.com/gambar-soal.jpg" class="notion-input w-full px-3 py-2" />
               </div>
 
-              <!-- Pilihan Jawaban A - E -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan A *</label>
-                  <input type="text" id="q-opt-a" required oninput="updateLivePreview()"
-                    class="notion-input w-full px-3 py-2" />
+                  <input type="text" id="q-opt-a" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan B *</label>
-                  <input type="text" id="q-opt-b" required oninput="updateLivePreview()"
-                    class="notion-input w-full px-3 py-2" />
+                  <input type="text" id="q-opt-b" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan C *</label>
-                  <input type="text" id="q-opt-c" required oninput="updateLivePreview()"
-                    class="notion-input w-full px-3 py-2" />
+                  <input type="text" id="q-opt-c" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
                 <div>
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan D *</label>
-                  <input type="text" id="q-opt-d" required oninput="updateLivePreview()"
-                    class="notion-input w-full px-3 py-2" />
+                  <input type="text" id="q-opt-d" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
                 <div class="sm:col-span-2">
                   <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pilihan E *</label>
-                  <input type="text" id="q-opt-e" required oninput="updateLivePreview()"
-                    class="notion-input w-full px-3 py-2" />
+                  <input type="text" id="q-opt-e" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
               </div>
 
-              <!-- Kunci Jawaban Dinamis (A - E) -->
-              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-4">
+              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[16px] p-4">
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-2">
                   Kunci Jawaban * <span id="kunci-helper-text" class="font-normal normal-case text-[#615d59]">(Pilih 1 jawaban benar)</span>
                 </label>
                 <div id="kunci-selector-group" class="flex flex-wrap gap-2.5">
-                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-semibold text-[#000000] cursor-pointer hover:bg-[#e8f3fc]">
                     <input type="radio" name="kunci_opt" value="A" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi A
                   </label>
-                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-semibold text-[#000000] cursor-pointer hover:bg-[#e8f3fc]">
                     <input type="radio" name="kunci_opt" value="B" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi B
                   </label>
-                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-semibold text-[#000000] cursor-pointer hover:bg-[#e8f3fc]">
                     <input type="radio" name="kunci_opt" value="C" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi C
                   </label>
-                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-semibold text-[#000000] cursor-pointer hover:bg-[#e8f3fc]">
                     <input type="radio" name="kunci_opt" value="D" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi D
                   </label>
-                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-[8px] border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-medium text-[#000000] cursor-pointer hover:bg-[#f6f5f4]">
+                  <label class="min-h-[44px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[14px] font-semibold text-[#000000] cursor-pointer hover:bg-[#e8f3fc]">
                     <input type="radio" name="kunci_opt" value="E" onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de]" /> Opsi E
                   </label>
                 </div>
               </div>
-              
-              <!-- Pembahasan -->
+
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pembahasan / Rasional Jawaban</label>
-                <textarea id="q-pembahasan" rows="2" oninput="updateLivePreview()"
-                  placeholder="Jelaskan alasan mengapa kunci jawaban benar..."
-                  class="notion-input w-full px-3 py-2"></textarea>
+                <textarea id="q-pembahasan" rows="2" oninput="updateLivePreview()" placeholder="Jelaskan alasan mengapa kunci jawaban benar..." class="notion-input w-full px-3 py-2"></textarea>
               </div>
 
               <div class="flex items-center justify-end gap-2 pt-2">
-                <button type="submit"
-                  class="notion-btn-primary flex items-center gap-2">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg>
+                <button type="submit" class="notion-btn-primary flex items-center gap-2">
                   <span>Simpan Soal ke Mata Kuliah Ini</span>
                 </button>
               </div>
             </form>
           </div>
 
-          <!-- Kolom Kanan: LIVE PREVIEW REAL-TIME (5 Kolom) -->
-          <div class="lg:col-span-5 notion-card overflow-hidden lg:sticky lg:top-40">
+          <!-- Kolom Kanan: Live Preview Real-Time -->
+          <div class="lg:col-span-5 notion-card overflow-hidden lg:sticky lg:top-8">
             <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex items-center justify-between">
               <span class="notion-eyebrow uppercase text-[#31302e] flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-[#2a9d99]"></span>
@@ -1334,7 +1272,6 @@
             </div>
 
             <div class="p-6 space-y-4 max-h-[calc(100vh-13rem)] overflow-y-auto custom-scroll">
-              <!-- Header Preview -->
               <div class="flex items-center justify-between text-[13px] border-b border-[#e6e6e6] pb-3">
                 <div class="flex items-center gap-2">
                   <span class="font-semibold text-[#000000]">Soal No. <span id="prev-nomor">1</span></span>
@@ -1346,37 +1283,32 @@
                 </div>
               </div>
 
-              <!-- Preview Stimulus -->
-              <div id="prev-stimulus-box" class="hidden bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3.5 text-[14px] text-[#31302e] space-y-2 stimulus-content">
-                <div class="notion-eyebrow uppercase text-[#615d59]">Stimulus</div>
+              <div id="prev-stimulus-box" class="hidden bg-[#f2ece0] border border-[#e0d5c1] rounded-[16px] p-3.5 text-[14px] text-[#31302e] space-y-2 stimulus-content">
+                <div class="notion-eyebrow uppercase text-[#523410]">Stimulus</div>
                 <div id="prev-stimulus-text"></div>
                 <div id="prev-stimulus-img-wrap" class="hidden"></div>
               </div>
 
-              <!-- Preview Pertanyaan -->
               <div id="prev-teks-soal" class="text-[15px] font-normal text-[#000000] leading-relaxed whitespace-pre-line">
                 (Pratinjau teks pertanyaan akan muncul di sini saat Anda mengetik...)
               </div>
               <div id="prev-soal-img-wrap" class="hidden"></div>
-
-              <!-- Preview Opsi A-E -->
               <div id="prev-options-list" class="space-y-2 text-[14px]"></div>
 
-              <!-- Preview Kunci & Pembahasan (Khusus Admin) -->
-              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] p-3.5 text-[13px] space-y-1 text-[#31302e]">
+              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[12px] p-3.5 text-[13px] space-y-1 text-[#31302e]">
                 <div class="font-semibold text-[#000000] flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span>
                   <span>Kunci Terpilih: <span id="prev-kunci" class="text-[#0075de]">-</span></span>
                 </div>
                 <div class="text-[#615d59]">
-                  <strong class="font-medium text-[#31302e]">Pembahasan:</strong> <span id="prev-pembahasan">-</span>
+                  <strong class="font-semibold text-[#31302e]">Pembahasan:</strong> <span id="prev-pembahasan">-</span>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Daftar Bank Soal Tersimpan (ex-data-table-cell) -->
+        <!-- Daftar Bank Soal Tersimpan -->
         <div class="notion-card overflow-hidden">
           <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1386,22 +1318,13 @@
               <p class="text-[13px] text-[#615d59] mt-0.5">Kunci jawaban dan pembahasan hanya terlihat di dashboard ini dan terisolasi per mata kuliah.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" onclick="downloadExcelTemplate('soal')"
-                class="notion-btn-utility flex items-center gap-1.5">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] shrink-0" aria-hidden="true"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg> Template
-              </button>
+              <button type="button" onclick="downloadExcelTemplate('soal')" class="notion-btn-utility flex items-center gap-1.5">Template</button>
               <label class="notion-btn-primary py-2 px-4 text-[14px] cursor-pointer inline-flex items-center gap-1.5">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 13h2" /> <path d="M14 13h2" /> <path d="M8 17h2" /> <path d="M14 17h2" /></svg> Impor Excel
+                Impor Excel
                 <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event, 'soal')" />
               </label>
-              <button type="button" onclick="handleBatchDeleteQuestions(false)"
-                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Hapus Terpilih
-              </button>
-              <button type="button" onclick="handleBatchDeleteQuestions(true)"
-                class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Hapus Semua
-              </button>
+              <button type="button" onclick="handleBatchDeleteQuestions(false)" class="notion-btn-utility text-[#793400] hover:bg-[#fceee6]">Hapus Terpilih</button>
+              <button type="button" onclick="handleBatchDeleteQuestions(true)" class="notion-btn-utility text-[#793400] hover:bg-[#fceee6]">Hapus Semua</button>
             </div>
           </div>
 
@@ -1427,11 +1350,8 @@
         </div>
       </div>
 
-      <!-- ================================================================= -->
-      <!-- TAB B: REKAP HASIL UJIAN                                          -->
-      <!-- ================================================================= -->
+      <!-- TAB B: REKAP HASIL UJIAN (KPI #4 GELAP INVERSI #1d1c1a) -->
       <div id="admin-panel-results" class="hidden space-y-6">
-        <!-- Ringkasan KPI -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div class="notion-card p-5">
             <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
@@ -1451,11 +1371,12 @@
             </span>
             <div id="kpi-max-score" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
           </div>
-          <div class="notion-card p-5">
-            <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
+          <!-- KPI #4: Gelap Inversi ala Expo -->
+          <div class="rounded-[24px] bg-[#1d1c1a] text-white p-5">
+            <span class="notion-eyebrow text-white/75 flex items-center gap-1.5">
               <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Total Pelanggaran Tab
             </span>
-            <div id="kpi-total-violations" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
+            <div id="kpi-total-violations" class="text-2xl font-bold text-white mt-1.5 tracking-tight">0</div>
           </div>
         </div>
 
@@ -1464,18 +1385,12 @@
           <div class="flex flex-wrap items-center gap-2.5 flex-1">
             <div class="relative min-w-[200px] flex-1 sm:flex-initial">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#a39e98] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none shrink-0" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>
-              <input type="text" id="filter-result-search" oninput="renderResultsTable()"
-                placeholder="Cari nama mahasiswa..."
-                class="notion-input w-full pl-9 pr-3 py-2" />
+              <input type="text" id="filter-result-search" oninput="renderResultsTable()" placeholder="Cari nama mahasiswa..." class="notion-input w-full pl-9 pr-3 py-2" />
             </div>
-
-            <select id="filter-result-class" onchange="renderResultsTable()"
-              class="notion-input px-3 py-2">
+            <select id="filter-result-class" onchange="renderResultsTable()" class="notion-input px-3 py-2">
               <option value="">Semua Kelas</option>
             </select>
-
-            <select id="filter-result-sort" onchange="renderResultsTable()"
-              class="notion-input px-3 py-2">
+            <select id="filter-result-sort" onchange="renderResultsTable()" class="notion-input px-3 py-2">
               <option value="newest">Urut: Terbaru</option>
               <option value="score_desc">Urut: Nilai Tertinggi</option>
               <option value="score_asc">Urut: Nilai Terendah</option>
@@ -1485,26 +1400,13 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="refreshAdminData()"
-              class="notion-btn-utility flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] shrink-0" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg> Segarkan
-            </button>
-            <button type="button" onclick="exportResultsToCsv()"
-              class="notion-btn-primary py-2 px-4 text-[14px] flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="m16 13-3.5 3.5-2-2L8 17" /></svg> Ekspor CSV
-            </button>
-            <button type="button" onclick="handleBatchDeleteResults(false)"
-              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Hapus Terpilih
-            </button>
-            <button type="button" onclick="handleBatchDeleteResults(true)"
-              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Hapus Semua
-            </button>
+            <button type="button" onclick="refreshAdminData()" class="notion-btn-utility">Segarkan</button>
+            <button type="button" onclick="exportResultsToCsv()" class="notion-btn-primary py-2 px-4 text-[14px]">Ekspor CSV</button>
+            <button type="button" onclick="handleBatchDeleteResults(false)" class="notion-btn-utility text-[#793400] hover:bg-[#fceee6]">Hapus Terpilih</button>
+            <button type="button" onclick="handleBatchDeleteResults(true)" class="notion-btn-utility text-[#793400] hover:bg-[#fceee6]">Hapus Semua</button>
           </div>
         </div>
 
-        <!-- Tabel Rekap Hasil (ex-data-table-cell) -->
         <div class="notion-card overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-[14px]">
@@ -1517,11 +1419,8 @@
         </div>
       </div>
 
-      <!-- ================================================================= -->
-      <!-- TAB C: ANALISIS BUTIR SOAL                                        -->
-      <!-- ================================================================= -->
+      <!-- TAB C: ANALISIS BUTIR SOAL -->
       <div id="admin-panel-analysis" class="hidden space-y-6">
-        <!-- Ringkasan Reliabilitas & Metodologi Statistik -->
         <div class="notion-card p-6 space-y-5">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -1531,17 +1430,16 @@
               </h2>
               <p id="analysis-method-note" class="text-[14px] text-[#615d59] mt-1">-</p>
             </div>
-            <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px] px-4 py-2.5 text-right">
+            <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[16px] px-4 py-2.5 text-right">
               <span class="notion-eyebrow uppercase text-[#615d59] block">Reliabilitas Tes (Alpha Cronbach)</span>
               <span id="analysis-reliability-value" class="text-xl font-bold text-[#000000]">-</span>
-              <span id="analysis-reliability-cat" class="text-[13px] text-[#0075de] font-medium block">-</span>
+              <span id="analysis-reliability-cat" class="text-[13px] text-[#0075de] font-semibold block">-</span>
             </div>
           </div>
 
-          <div id="analysis-sample-warning" class="hidden p-3.5 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[14px] text-[#793400]"></div>
+          <div id="analysis-sample-warning" class="hidden p-3.5 rounded-[12px] bg-[#fceee6] border border-[#f5d5c2] text-[14px] text-[#793400]"></div>
 
-          <!-- Penjelasan Metode Statistik -->
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-[13px] bg-[#f6f5f4] p-4 rounded-[8px] border border-[#e6e6e6]">
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-[13px] bg-[#f6f5f4] p-4 rounded-[16px] border border-[#e6e6e6]">
             <div>
               <strong class="font-semibold text-[#000000] block">1. Tingkat Kesukaran (P)</strong>
               <span class="text-[#615d59]">Proporsi peserta menjawab benar (P = B/N). Ideal: 0,30 – 0,70.</span>
@@ -1561,7 +1459,6 @@
           </div>
         </div>
 
-        <!-- Tabel Analisis Per Butir Soal -->
         <div class="notion-card overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-[14px]">
@@ -1582,33 +1479,30 @@
         </div>
       </div>
 
-      <!-- ================================================================= -->
-      <!-- TAB D: LIVE PROCTORING & KONTROL WAKTU PESERTA (FASE 3)           -->
-      <!-- ================================================================= -->
+      <!-- TAB D: LIVE PROCTORING -->
       <div id="admin-panel-proctoring" class="hidden space-y-6">
-        <!-- Ringkasan KPI Live Proctoring -->
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-4">
           <div class="notion-card p-5">
             <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-[#0075de]"></span> Total Sesi Ujian Aktif
+              <span class="w-2 h-2 rounded-full bg-[#0075de]"></span> Total Sesi Aktif
             </span>
             <div id="kpi-proctor-total" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
           </div>
           <div class="notion-card p-5">
             <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Online (Terhubung)
+              <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Online
             </span>
             <div id="kpi-proctor-online" class="text-2xl font-bold text-[#1aae39] mt-1.5 tracking-tight">0</div>
           </div>
           <div class="notion-card p-5">
             <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Koneksi Terputus / Idle
+              <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Terputus / Idle
             </span>
             <div id="kpi-proctor-disconnected" class="text-2xl font-bold text-[#793400] mt-1.5 tracking-tight">0</div>
           </div>
           <div class="notion-card p-5">
             <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Terdeteksi Pelanggaran Tab
+              <span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Pelanggaran Tab
             </span>
             <div id="kpi-proctor-flagged" class="text-2xl font-bold text-[#000000] mt-1.5 tracking-tight">0</div>
           </div>
@@ -1620,25 +1514,17 @@
           </div>
         </div>
 
-
-        <!-- Bilah Kontrol Real-Time & Filter Pengawasan -->
         <div class="notion-card p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2.5 flex-1">
             <div class="relative min-w-[200px] flex-1 sm:flex-initial">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#a39e98] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none shrink-0" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>
-              <input type="text" id="filter-proctor-search" oninput="renderLiveProctoringTable()"
-                placeholder="Cari nama, NIM, atau kelas..."
-                class="notion-input w-full pl-9 pr-3 py-2" />
+              <input type="text" id="filter-proctor-search" oninput="renderLiveProctoringTable()" placeholder="Cari nama, NIM, atau kelas..." class="notion-input w-full pl-9 pr-3 py-2" />
             </div>
-
-            <select id="filter-proctor-exam-scope" onchange="renderLiveProctoringTable()"
-              class="notion-input px-3 py-2 text-[14px]">
+            <select id="filter-proctor-exam-scope" onchange="renderLiveProctoringTable()" class="notion-input px-3 py-2 text-[14px]">
               <option value="current">Mata Kuliah Aktif Saja</option>
               <option value="all">Semua Mata Kuliah Berjalan</option>
             </select>
-
-            <select id="filter-proctor-status" onchange="renderLiveProctoringTable()"
-              class="notion-input px-3 py-2 text-[14px]">
+            <select id="filter-proctor-status" onchange="renderLiveProctoringTable()" class="notion-input px-3 py-2 text-[14px]">
               <option value="all">Semua Status Koneksi</option>
               <option value="online">Online Saja</option>
               <option value="disconnected">Terputus / Idle Saja</option>
@@ -1648,26 +1534,17 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <span id="proctor-live-status-badge"
-              class="notion-pill px-3 py-1.5 bg-[#1aae39]/[0.08] text-[#000000] border border-[#1aae39]/30 inline-flex items-center gap-2">
+            <span id="proctor-live-status-badge" class="notion-pill px-3 py-1.5 bg-[#e7f6ea] text-[#000000] border border-[#1aae39]/30 inline-flex items-center gap-2">
               <span class="w-2 h-2 rounded-full bg-[#1aae39] animate-pulse"></span>
               <span id="proctor-live-status-text">Auto-Sync: 15 dtk</span>
             </span>
-
-            <button type="button" id="btn-toggle-proctor-autorefresh" onclick="toggleProctoringAutoRefresh()"
-              class="notion-btn-utility flex items-center gap-1.5 text-[13px]">
+            <button type="button" id="btn-toggle-proctor-autorefresh" onclick="toggleProctoringAutoRefresh()" class="notion-btn-utility text-[13px]">
               <span id="proctor-autorefresh-btn-label">Jeda Live</span>
             </button>
-
-            <button type="button" id="btn-refresh-proctor-now" onclick="refreshProctoringDataNow()"
-              class="notion-btn-primary py-2 px-4 text-[13px] flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg>
-              <span>Sinkronkan Sekarang</span>
-            </button>
+            <button type="button" id="btn-refresh-proctor-now" onclick="refreshProctoringDataNow()" class="notion-btn-primary py-2 px-4 text-[13px]">Sinkronkan Sekarang</button>
           </div>
         </div>
 
-        <!-- Tabel Pemantauan Peserta Real-Time -->
         <div class="notion-card overflow-hidden">
           <div class="px-6 py-3.5 bg-white border-b border-[#e6e6e6] flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1675,15 +1552,10 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-[#1aae39]"></span>
                 <span>Pemantauan Peserta Ujian Secara Real-Time</span>
               </h3>
-              <p class="text-[13px] text-[#615d59] mt-0.5">
-                Pantau progres pengerjaan, sisa waktu hitung mundur, anomali perpindahan tab, serta berikan tambahan waktu ekstra per peserta jika terjadi kendala teknis.
-              </p>
+              <p class="text-[13px] text-[#615d59] mt-0.5">Pantau progres pengerjaan, sisa waktu hitung mundur, anomali perpindahan tab, serta berikan tambahan waktu ekstra per peserta.</p>
             </div>
-            <span id="proctor-last-updated-label" class="text-[12px] text-[#615d59] font-mono">
-              Terakhir diperbarui: -
-            </span>
+            <span id="proctor-last-updated-label" class="text-[12px] text-[#615d59] font-mono">Terakhir diperbarui: -</span>
           </div>
-
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-[14px]">
               <thead>
@@ -1703,11 +1575,8 @@
         </div>
       </div>
 
-      <!-- ================================================================= -->
-      <!-- TAB E: MANAJEMEN AKUN MAHASISWA (TERPISAH DARI PENGATURAN)        -->
-      <!-- ================================================================= -->
+      <!-- TAB E: MANAJEMEN AKUN MAHASISWA -->
       <div id="admin-panel-students" class="hidden space-y-6">
-        <!-- Ringkasan Status Akun -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="notion-card p-5">
             <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
@@ -1729,49 +1598,28 @@
           </div>
         </div>
 
-        <!-- Bilah Pencarian, Filter Kelas, & Aksi Akun -->
         <div class="notion-card p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2.5 flex-1">
             <div class="relative min-w-[200px] flex-1 sm:flex-initial">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#a39e98] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none shrink-0" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>
-              <input type="text" id="filter-student-search" oninput="renderAdminStudentsTable()"
-                placeholder="Cari nama mahasiswa..."
-                class="notion-input w-full pl-9 pr-3 py-2" />
+              <input type="text" id="filter-student-search" oninput="renderAdminStudentsTable()" placeholder="Cari nama mahasiswa..." class="notion-input w-full pl-9 pr-3 py-2" />
             </div>
-
-            <select id="filter-student-class" onchange="renderAdminStudentsTable()"
-              class="notion-input px-3 py-2">
+            <select id="filter-student-class" onchange="renderAdminStudentsTable()" class="notion-input px-3 py-2">
               <option value="">Semua Kelas</option>
             </select>
           </div>
-
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="openStudentAccountModal('add')"
-              title="Tambah akun mahasiswa secara manual"
-              class="notion-btn-primary py-2 px-4 text-[14px] inline-flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
-              <span>Tambah Akun</span>
-            </button>
-            <button type="button" onclick="downloadExcelTemplate('mahasiswa')"
-              class="notion-btn-utility flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#615d59] shrink-0" aria-hidden="true"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg> Template
-            </button>
+            <button type="button" onclick="openStudentAccountModal('add')" class="notion-btn-primary py-2 px-4 text-[14px]">Tambah Akun</button>
+            <button type="button" onclick="downloadExcelTemplate('mahasiswa')" class="notion-btn-utility">Template</button>
             <label class="notion-btn-utility cursor-pointer inline-flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#0075de] shrink-0" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 13h2" /> <path d="M14 13h2" /> <path d="M8 17h2" /> <path d="M14 17h2" /></svg> Impor Excel
+              Impor Excel
               <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event, 'mahasiswa')" />
             </label>
-            <button type="button" onclick="handleBatchDeleteStudents(false)"
-              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Hapus Terpilih
-            </button>
-            <button type="button" onclick="handleBatchDeleteStudents(true)"
-              class="notion-btn-utility text-[#793400] hover:bg-[#dd5b00]/10 flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-[#dd5b00] shrink-0" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Hapus Semua
-            </button>
+            <button type="button" onclick="handleBatchDeleteStudents(false)" class="notion-btn-utility text-[#793400] hover:bg-[#fceee6]">Hapus Terpilih</button>
+            <button type="button" onclick="handleBatchDeleteStudents(true)" class="notion-btn-utility text-[#793400] hover:bg-[#fceee6]">Hapus Semua</button>
           </div>
         </div>
 
-        <!-- Tabel Daftar Akun Mahasiswa -->
         <div class="notion-card overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-[14px]">
@@ -1784,11 +1632,8 @@
         </div>
       </div>
 
-      <!-- ================================================================= -->
-      <!-- TAB E2: MANAJEMEN AKUN DOSEN & PENUGASAN MATA KULIAH (SUPER ADMIN)-->
-      <!-- ================================================================= -->
+      <!-- TAB E2: MANAJEMEN AKUN DOSEN -->
       <div id="admin-panel-dosen" class="hidden space-y-6">
-        <!-- Ringkasan Status Akun Dosen -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="notion-card p-5">
             <span class="notion-eyebrow text-[#615d59] flex items-center gap-1.5">
@@ -1810,34 +1655,23 @@
           </div>
         </div>
 
-        <!-- Bilah Pencarian, Filter Status, & Aksi Akun Dosen -->
         <div class="notion-card p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2.5 flex-1">
             <div class="relative min-w-[220px] flex-1 sm:flex-initial">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#a39e98] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none shrink-0" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>
-              <input type="text" id="filter-dosen-search" oninput="renderAdminDosenTable()"
-                placeholder="Cari nama atau NIDN dosen..."
-                class="notion-input w-full pl-9 pr-3 py-2" />
+              <input type="text" id="filter-dosen-search" oninput="renderAdminDosenTable()" placeholder="Cari nama atau NIDN dosen..." class="notion-input w-full pl-9 pr-3 py-2" />
             </div>
-
-            <select id="filter-dosen-status" onchange="renderAdminDosenTable()"
-              class="notion-input px-3 py-2">
+            <select id="filter-dosen-status" onchange="renderAdminDosenTable()" class="notion-input px-3 py-2">
               <option value="">Semua Status</option>
               <option value="AKTIF">AKTIF</option>
               <option value="NONAKTIF">NONAKTIF</option>
             </select>
           </div>
-
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="openDosenAccountModal('add')"
-              class="notion-btn-primary py-2 px-4 text-[14px] inline-flex items-center gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
-              <span>Tambah Dosen</span>
-            </button>
+            <button type="button" onclick="openDosenAccountModal('add')" class="notion-btn-primary py-2 px-4 text-[14px]">Tambah Dosen</button>
           </div>
         </div>
 
-        <!-- Tabel Daftar Akun Dosen -->
         <div class="notion-card overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-[14px]">
@@ -1856,11 +1690,8 @@
         </div>
       </div>
 
-      <!-- ================================================================= -->
-      <!-- TAB F: PENGATURAN UJIAN & PASSWORD ADMINISTRATOR                  -->
-      <!-- ================================================================= -->
+      <!-- TAB F: PENGATURAN UJIAN & PASSWORD ADMIN -->
       <div id="admin-panel-settings" class="hidden max-w-3xl mx-auto space-y-6">
-        <!-- Form Pengaturan Ujian -->
         <div class="notion-card p-6 space-y-5">
           <h2 class="notion-title text-[#000000] border-b border-[#e6e6e6] pb-3.5 flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
@@ -1871,140 +1702,102 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jenis / Judul Ujian</label>
-                <input type="text" id="cfg-jenis-ujian" required
-                  class="notion-input w-full px-3 py-2" />
+                <input type="text" id="cfg-jenis-ujian" required class="notion-input w-full px-3 py-2" />
               </div>
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Mata Pelajaran / Mata Kuliah</label>
-                <input type="text" id="cfg-nama-mapel" required
-                  class="notion-input w-full px-3 py-2" />
+                <input type="text" id="cfg-nama-mapel" required class="notion-input w-full px-3 py-2" />
               </div>
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Universitas / Institusi</label>
-                <input type="text" id="cfg-nama-univ" required
-                  class="notion-input w-full px-3 py-2" />
+                <input type="text" id="cfg-nama-univ" required class="notion-input w-full px-3 py-2" />
               </div>
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kelas / Fase Target</label>
-                <input type="text" id="cfg-nama-kelas" required
-                  class="notion-input w-full px-3 py-2" />
+                <input type="text" id="cfg-nama-kelas" required class="notion-input w-full px-3 py-2" />
               </div>
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Durasi Ujian (Menit)</label>
-                <input type="number" id="cfg-durasi" min="1" max="600" required
-                  class="notion-input w-full px-3 py-2" />
+                <input type="number" id="cfg-durasi" min="1" max="600" required class="notion-input w-full px-3 py-2" />
               </div>
               <div>
                 <label for="cfg-kkm" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">KKM / Nilai Minimum Lulus</label>
-                <input type="number" id="cfg-kkm" min="0" max="100" step="0.5" value="70"
-                  class="notion-input w-full px-3 py-2" />
+                <input type="number" id="cfg-kkm" min="0" max="100" step="0.5" value="70" class="notion-input w-full px-3 py-2" />
               </div>
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kode Ujian (Dipakai Mahasiswa Login)</label>
-                <input type="text" id="cfg-kode-sesi" required
-                  placeholder="Contoh: MK-01"
-                  class="notion-input w-full px-3 py-2 uppercase" />
+                <input type="text" id="cfg-kode-sesi" required placeholder="Contoh: MK-01" class="notion-input w-full px-3 py-2 uppercase" />
               </div>
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Status Pelaksanaan Ujian</label>
-                <select id="cfg-status-ujian"
-                  class="notion-input w-full px-3 py-2">
+                <select id="cfg-status-ujian" class="notion-input w-full px-3 py-2">
                   <option value="AKTIF">AKTIF (Peserta Dapat Login &amp; Ujian)</option>
                   <option value="DITUTUP">DITUTUP (Akses Ujian Ditutup)</option>
                 </select>
               </div>
               <div>
                 <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Tampilkan Kunci &amp; Pembahasan Pascaujian?</label>
-                <select id="cfg-tampilkan-pembahasan"
-                  class="notion-input w-full px-3 py-2">
+                <select id="cfg-tampilkan-pembahasan" class="notion-input w-full px-3 py-2">
                   <option value="TIDAK">TIDAK (Sembunyikan dari Peserta)</option>
                   <option value="YA">YA (Tampilkan Setelah Selesai)</option>
                 </select>
               </div>
               <div>
-                <label for="cfg-waktu-buka" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-                  Jadwal Buka Otomatis (Opsional)
-                </label>
-                <input type="datetime-local" id="cfg-waktu-buka"
-                  class="notion-input w-full px-3 py-2" />
+                <label for="cfg-waktu-buka" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jadwal Buka Otomatis (Opsional)</label>
+                <input type="datetime-local" id="cfg-waktu-buka" class="notion-input w-full px-3 py-2" />
                 <p class="text-[12px] text-[#615d59] mt-1">Kosongkan jika ujian langsung dibuka.</p>
               </div>
               <div>
-                <label for="cfg-waktu-tutup" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-                  Jadwal Tutup Otomatis (Opsional)
-                </label>
-                <input type="datetime-local" id="cfg-waktu-tutup"
-                  class="notion-input w-full px-3 py-2" />
+                <label for="cfg-waktu-tutup" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jadwal Tutup Otomatis (Opsional)</label>
+                <input type="datetime-local" id="cfg-waktu-tutup" class="notion-input w-full px-3 py-2" />
                 <p class="text-[12px] text-[#615d59] mt-1">Akses login terkunci otomatis lewat jam ini.</p>
               </div>
             </div>
 
-            <!-- Pengaturan Pengacakan Soal, Opsi & Question Pooling -->
-            <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[10px] p-4 space-y-3.5">
+            <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[16px] p-4 space-y-3.5">
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-[#2a9d99]"></span>
                 <h3 class="notion-eyebrow uppercase text-[#31302e]">Pengacakan Soal &amp; Question Pooling</h3>
               </div>
-
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label for="cfg-acak-soal" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-                    Acak Urutan Soal
-                  </label>
+                  <label for="cfg-acak-soal" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Acak Urutan Soal</label>
                   <select id="cfg-acak-soal" class="notion-input w-full px-3 py-2">
                     <option value="TIDAK">TIDAK (Urut Nomor Soal)</option>
                     <option value="YA">YA (Acak per Peserta)</option>
                   </select>
                 </div>
-
                 <div>
-                  <label for="cfg-acak-opsi" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-                    Acak Opsi Jawaban A–E
-                  </label>
+                  <label for="cfg-acak-opsi" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Acak Opsi Jawaban A–E</label>
                   <select id="cfg-acak-opsi" class="notion-input w-full px-3 py-2">
                     <option value="TIDAK">TIDAK (Urut A, B, C, D, E)</option>
                     <option value="YA">YA (Acak Posisi Opsi)</option>
                   </select>
                 </div>
-
                 <div>
-                  <label for="cfg-jumlah-tampil" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-                    Jumlah Soal Tampil (Pooling)
-                  </label>
-                  <input type="number" id="cfg-jumlah-tampil" min="0" value="0"
-                    class="notion-input w-full px-3 py-2" />
+                  <label for="cfg-jumlah-tampil" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jumlah Soal Tampil (Pooling)</label>
+                  <input type="number" id="cfg-jumlah-tampil" min="0" value="0" class="notion-input w-full px-3 py-2" />
                 </div>
               </div>
-
               <p class="text-[12px] text-[#615d59] leading-relaxed">
-                <strong>Catatan Pooling:</strong> Isi <code>0</code> untuk menampilkan seluruh soal di bank soal. Isi angka tertentu (misal <code>40</code> dari 100 soal) agar sistem menarik soal acak berbeda per peserta. Pastikan pengaturan ini dikunci sebelum ujian dimulai.
+                <strong>Catatan Pooling:</strong> Isi <code>0</code> untuk menampilkan seluruh soal di bank soal. Isi angka tertentu (misal <code>40</code> dari 100 soal) agar sistem menarik soal acak berbeda per peserta.
               </p>
             </div>
             <div class="pt-2 flex justify-end">
-              <button type="submit"
-                class="notion-btn-primary">
-                Simpan Konfigurasi Mata Kuliah
-              </button>
+              <button type="submit" class="notion-btn-primary">Simpan Konfigurasi Mata Kuliah</button>
             </div>
           </form>
 
-          <!-- Ubah Password Super Admin -->
           <div id="admin-superadmin-password-section" class="border-t border-[#e6e6e6] pt-5 space-y-3">
             <h3 class="notion-eyebrow uppercase text-[#31302e]">Ganti Password Super Administrator</h3>
             <form onsubmit="handleChangeAdminPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <input type="password" id="cfg-old-admin-pass" required placeholder="Password Lama"
-                class="notion-input px-3 py-2" />
-              <input type="password" id="cfg-new-admin-pass" required minlength="6" placeholder="Password Baru (min 6)"
-                class="notion-input px-3 py-2" />
-              <button type="submit"
-                class="notion-btn-utility font-medium text-[#000000]">
-                Perbarui Password
-              </button>
+              <input type="password" id="cfg-old-admin-pass" required placeholder="Password Lama" class="notion-input px-3 py-2" />
+              <input type="password" id="cfg-new-admin-pass" required minlength="6" placeholder="Password Baru (min 6)" class="notion-input px-3 py-2" />
+              <button type="submit" class="notion-btn-utility font-semibold text-[#000000]">Perbarui Password</button>
             </form>
           </div>
         </div>
 
-        <!-- Editor Petunjuk Penggunaan CBT Global (Halaman Login) -->
         <div id="admin-cbt-guide-section" class="notion-card p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e6e6] pb-3.5">
             <div>
@@ -2015,16 +1808,12 @@
               <p class="text-[13px] text-[#615d59] mt-0.5">Atur panduan umum yang tampil di halaman login peserta secara global.</p>
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" id="btn-reset-cbt-guide" class="notion-btn-utility">
-                Reset Default
-              </button>
-              <button type="button" id="btn-save-cbt-guide" class="notion-btn-primary py-2 px-4 text-[14px]">
-                Simpan Petunjuk
-              </button>
+              <button type="button" id="btn-reset-cbt-guide" class="notion-btn-utility">Reset Default</button>
+              <button type="button" id="btn-save-cbt-guide" class="notion-btn-primary py-2 px-4 text-[14px]">Simpan Petunjuk</button>
             </div>
           </div>
 
-          <div id="cbt-guide-toolbar" class="flex flex-wrap items-center gap-1.5 p-2 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6]">
+          <div id="cbt-guide-toolbar" class="flex flex-wrap items-center gap-1.5 p-2 rounded-[12px] bg-[#f6f5f4] border border-[#e6e6e6]">
             <button type="button" data-cmd="bold" class="notion-btn-utility min-h-[36px] px-2.5 py-1 font-bold" title="Tebal (Bold)">B</button>
             <button type="button" data-cmd="italic" class="notion-btn-utility min-h-[36px] px-2.5 py-1 italic" title="Miring (Italic)">I</button>
             <button type="button" data-block="H2" class="notion-btn-utility min-h-[36px] px-2.5 py-1 font-semibold">H2</button>
@@ -2045,18 +1834,11 @@
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Editor Konten</label>
-              <div
-                id="cbt-guide-editor"
-                contenteditable="true"
-                class="notion-input min-h-[220px] max-h-[360px] overflow-y-auto custom-scroll p-3.5 text-[14px] text-[#31302e]"
-              ></div>
+              <div id="cbt-guide-editor" contenteditable="true" class="notion-input min-h-[220px] max-h-[360px] overflow-y-auto custom-scroll p-3.5 text-[14px] text-[#31302e]"></div>
             </div>
             <div>
               <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Pratinjau Tampilan Login</label>
-              <div
-                id="cbt-guide-preview"
-                class="cbt-guide-viewer min-h-[220px] max-h-[360px] overflow-y-auto custom-scroll p-3.5 rounded-[8px] border border-[#e6e6e6] bg-[#f6f5f4] text-[14px] text-[#31302e] space-y-2.5"
-              ></div>
+              <div id="cbt-guide-preview" class="cbt-guide-viewer min-h-[220px] max-h-[360px] overflow-y-auto custom-scroll p-3.5 rounded-[14px] border border-[#e6e6e6] bg-[#f6f5f4] text-[14px] text-[#31302e] space-y-2.5"></div>
             </div>
           </div>
         </div>
@@ -2066,7 +1848,7 @@
   </section>
 
   <!-- ===================================================================== -->
-  <!-- MODAL TAMBAH MATA KULIAH / PAKET UJIAN BARU (ex-modal-card)           -->
+  <!-- MODAL TAMBAH MATA KULIAH BARU                                         -->
   <!-- ===================================================================== -->
   <div id="modal-new-exam" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="notion-modal max-w-lg w-full p-6 space-y-5">
@@ -2075,115 +1857,82 @@
           <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
           <span>Tambah Mata Kuliah / Paket Ujian Baru</span>
         </h3>
-        <button type="button" onclick="closeNewExamModal()" aria-label="Tutup modal mata kuliah baru"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+        <button type="button" onclick="closeNewExamModal()" aria-label="Tutup modal mata kuliah baru" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-full">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
         </button>
       </div>
-
       <form id="form-new-exam" onsubmit="handleCreateNewExam(event)" class="space-y-3.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kode Ujian Unik *</label>
-            <input type="text" id="new-exam-code" required placeholder="Contoh: MK-03"
-              class="notion-input w-full px-3 py-2 uppercase" />
+            <input type="text" id="new-exam-code" required placeholder="Contoh: MK-03" class="notion-input w-full px-3 py-2 uppercase" />
           </div>
           <div>
             <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Durasi Ujian (Menit) *</label>
-            <input type="number" id="new-exam-duration" min="1" max="600" value="60" required
-              class="notion-input w-full px-3 py-2" />
+            <input type="number" id="new-exam-duration" min="1" max="600" value="60" required class="notion-input w-full px-3 py-2" />
           </div>
           <div class="sm:col-span-2">
             <label for="new-exam-kkm" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">KKM / Nilai Minimum Lulus</label>
-            <input type="number" id="new-exam-kkm" min="0" max="100" step="0.5" value="70"
-              class="notion-input w-full px-3 py-2" />
+            <input type="number" id="new-exam-kkm" min="0" max="100" step="0.5" value="70" class="notion-input w-full px-3 py-2" />
           </div>
         </div>
-
         <div>
           <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Mata Kuliah / Mata Pelajaran *</label>
-          <input type="text" id="new-exam-mapel" required placeholder="Contoh: Mata Kuliah"
-            class="notion-input w-full px-3 py-2" />
+          <input type="text" id="new-exam-mapel" required placeholder="Contoh: Mata Kuliah" class="notion-input w-full px-3 py-2" />
         </div>
-
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jenis Ujian</label>
-            <input type="text" id="new-exam-jenis" value="Ujian Tengah Semester" required
-              class="notion-input w-full px-3 py-2" />
+            <input type="text" id="new-exam-jenis" value="Ujian Tengah Semester" required class="notion-input w-full px-3 py-2" />
           </div>
           <div>
             <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kelas Target</label>
-            <input type="text" id="new-exam-kelas" value="Semua Kelas" required
-              class="notion-input w-full px-3 py-2" />
+            <input type="text" id="new-exam-kelas" value="Semua Kelas" required class="notion-input w-full px-3 py-2" />
           </div>
         </div>
-
         <div>
           <label class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Universitas / Institusi</label>
-          <input type="text" id="new-exam-univ" value="Poltekkes Kemenkes" required
-            class="notion-input w-full px-3 py-2" />
+          <input type="text" id="new-exam-univ" value="Poltekkes Kemenkes" required class="notion-input w-full px-3 py-2" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label for="new-exam-waktu-buka" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Jadwal Buka (Opsional)
-            </label>
-            <input type="datetime-local" id="new-exam-waktu-buka"
-              class="notion-input w-full px-3 py-2" />
+            <label for="new-exam-waktu-buka" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jadwal Buka (Opsional)</label>
+            <input type="datetime-local" id="new-exam-waktu-buka" class="notion-input w-full px-3 py-2" />
           </div>
           <div>
-            <label for="new-exam-waktu-tutup" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Jadwal Tutup (Opsional)
-            </label>
-            <input type="datetime-local" id="new-exam-waktu-tutup"
-              class="notion-input w-full px-3 py-2" />
+            <label for="new-exam-waktu-tutup" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Jadwal Tutup (Opsional)</label>
+            <input type="datetime-local" id="new-exam-waktu-tutup" class="notion-input w-full px-3 py-2" />
           </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label for="new-exam-acak-soal" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Acak Soal
-            </label>
+            <label for="new-exam-acak-soal" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Acak Soal</label>
             <select id="new-exam-acak-soal" class="notion-input w-full px-3 py-2">
               <option value="TIDAK">TIDAK</option>
               <option value="YA">YA</option>
             </select>
           </div>
           <div>
-            <label for="new-exam-acak-opsi" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Acak Opsi A–E
-            </label>
+            <label for="new-exam-acak-opsi" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Acak Opsi A–E</label>
             <select id="new-exam-acak-opsi" class="notion-input w-full px-3 py-2">
               <option value="TIDAK">TIDAK</option>
               <option value="YA">YA</option>
             </select>
           </div>
           <div>
-            <label for="new-exam-jumlah-tampil" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Soal Tampil (0=Semua)
-            </label>
-            <input type="number" id="new-exam-jumlah-tampil" min="0" value="0"
-              class="notion-input w-full px-3 py-2" />
+            <label for="new-exam-jumlah-tampil" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Soal Tampil (0=Semua)</label>
+            <input type="number" id="new-exam-jumlah-tampil" min="0" value="0" class="notion-input w-full px-3 py-2" />
           </div>
         </div>
         <div class="flex items-center justify-end gap-2.5 pt-2">
-          <button type="button" onclick="closeNewExamModal()"
-            class="notion-btn-secondary">
-            Batal
-          </button>
-          <button type="submit"
-            class="notion-btn-primary">
-            Buat Mata Kuliah
-          </button>
+          <button type="button" onclick="closeNewExamModal()" class="notion-btn-secondary">Batal</button>
+          <button type="submit" class="notion-btn-primary">Buat Mata Kuliah</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODAL TAMBAH WAKTU EKSTRA PER PESERTA (LIVE PROCTORING - FASE 3)      -->
-  <!-- ===================================================================== -->
+  <!-- MODAL TAMBAH WAKTU EKSTRA PER PESERTA -->
   <div id="modal-add-extra-time" role="dialog" aria-modal="true" onclick="if(event.target === this) closeAddExtraTimeModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[55] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 space-y-5 bg-white">
@@ -2195,14 +1944,11 @@
           </h3>
           <p class="text-[13px] text-[#615d59] mt-0.5">Perpanjangan waktu akan langsung ditambahkan ke timer aktif peserta.</p>
         </div>
-        <button type="button" onclick="closeAddExtraTimeModal()" aria-label="Tutup modal tambah waktu ekstra"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px] shrink-0">
+        <button type="button" onclick="closeAddExtraTimeModal()" aria-label="Tutup modal tambah waktu ekstra" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-full shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
         </button>
       </div>
-
-      <!-- Info Peserta Terpilih -->
-      <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[10px] p-3.5 space-y-1 text-[13.5px]">
+      <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[12px] p-3.5 space-y-1 text-[13.5px]">
         <div class="font-semibold text-[#000000]" id="extra-time-student-name">-</div>
         <div class="text-[#615d59]" id="extra-time-student-meta">-</div>
         <div class="pt-1 flex items-center justify-between text-[12.5px] border-t border-[#e6e6e6] mt-1.5">
@@ -2210,70 +1956,37 @@
           <strong id="extra-time-current-remaining" class="font-mono text-[#0075de] font-semibold">00:00:00</strong>
         </div>
       </div>
-
       <form id="form-add-extra-time" onsubmit="handleAddExtraTimeSubmit(event)" class="space-y-4">
         <input type="hidden" id="extra-time-session-id" value="" />
-
         <div>
-          <label class="block notion-eyebrow uppercase text-[#31302e] mb-2">
-            Pilih Cepat Tambahan Menit
-          </label>
+          <label class="block notion-eyebrow uppercase text-[#31302e] mb-2">Pilih Cepat Tambahan Menit</label>
           <div class="grid grid-cols-4 gap-2">
-            <button type="button" onclick="setExtraTimePreset(5)"
-              class="notion-btn-utility min-h-[38px] px-2 py-1.5 text-[13px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#0075de]/10">
-              +5 Mnt
-            </button>
-            <button type="button" onclick="setExtraTimePreset(10)"
-              class="notion-btn-utility min-h-[38px] px-2 py-1.5 text-[13px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#0075de]/10">
-              +10 Mnt
-            </button>
-            <button type="button" onclick="setExtraTimePreset(15)"
-              class="notion-btn-utility min-h-[38px] px-2 py-1.5 text-[13px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#0075de]/10">
-              +15 Mnt
-            </button>
-            <button type="button" onclick="setExtraTimePreset(30)"
-              class="notion-btn-utility min-h-[38px] px-2 py-1.5 text-[13px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#0075de]/10">
-              +30 Mnt
-            </button>
+            <button type="button" onclick="setExtraTimePreset(5)" class="notion-btn-utility min-h-[38px] px-2 py-1.5 text-[13px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#e8f3fc]">+5 Mnt</button>
+            <button type="button" onclick="setExtraTimePreset(10)" class="notion-btn-utility min-h-[38px] px-2 py-1.5 text-[13px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#e8f3fc]">+10 Mnt</button>
+            <button type="button" onclick="setExtraTimePreset(15)" class="notion-btn-utility min-h-[38px] px-2 py-1.5 text-[13px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#e8f3fc]">+15 Mnt</button>
+            <button type="button" onclick="setExtraTimePreset(30)" class="notion-btn-utility min-h-[38px] px-2 py-1.5 text-[13px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#e8f3fc]">+30 Mnt</button>
           </div>
         </div>
-
         <div>
-          <label for="extra-time-minutes" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-            Durasi Tambahan (Menit) *
-          </label>
-          <input type="number" id="extra-time-minutes" min="1" max="180" value="10" required
-            class="notion-input w-full px-3 py-2 font-semibold" />
+          <label for="extra-time-minutes" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Durasi Tambahan (Menit) *</label>
+          <input type="number" id="extra-time-minutes" min="1" max="180" value="10" required class="notion-input w-full px-3 py-2 font-semibold" />
         </div>
-
         <div>
-          <label for="extra-time-reason" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-            Catatan / Alasan Pengawas (Opsional)
-          </label>
-          <input type="text" id="extra-time-reason"
-            placeholder="Contoh: Kendala jaringan / perangkat peserta saat login"
-            class="notion-input w-full px-3 py-2" />
+          <label for="extra-time-reason" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Catatan / Alasan Pengawas (Opsional)</label>
+          <input type="text" id="extra-time-reason" placeholder="Contoh: Kendala jaringan / perangkat peserta saat login" class="notion-input w-full px-3 py-2" />
         </div>
-
         <div class="flex items-center justify-end gap-2.5 pt-2">
-          <button type="button" onclick="closeAddExtraTimeModal()" class="notion-btn-secondary">
-            Batal
-          </button>
-          <button type="submit" class="notion-btn-primary">
-            Tambahkan Waktu Ekstra
-          </button>
+          <button type="button" onclick="closeAddExtraTimeModal()" class="notion-btn-secondary">Batal</button>
+          <button type="submit" class="notion-btn-primary">Tambahkan Waktu Ekstra</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODAL DETAIL JAWABAN PER SOAL PESERTA (REKAP HASIL UJIAN)             -->
-  <!-- ===================================================================== -->
+  <!-- MODAL DETAIL JAWABAN PER SOAL PESERTA -->
   <div id="modal-result-detail" role="dialog" aria-modal="true" onclick="if(event.target === this) closeStudentResultDetailModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="notion-modal max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-      <!-- Header Modal -->
       <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
@@ -2283,67 +1996,32 @@
           </div>
           <p id="detail-modal-subtitle" class="text-[13px] text-[#615d59] mt-1">-</p>
         </div>
-        <button type="button" onclick="closeStudentResultDetailModal()" aria-label="Tutup modal detail jawaban"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px] shrink-0">
+        <button type="button" onclick="closeStudentResultDetailModal()" aria-label="Tutup modal detail jawaban" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-full shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
         </button>
       </div>
-
-      <!-- Ringkasan Skor & Filter Status Butir -->
       <div class="px-6 py-3.5 bg-[#f6f5f4] border-b border-[#e6e6e6] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div class="flex flex-wrap items-center gap-3 text-[13px]">
-          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e]">
-            Nilai: <strong id="detail-modal-score" class="text-[#0075de] font-bold text-[15px]">0</strong>
-          </span>
-          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e] inline-flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span>
-            <span>Benar: <strong id="detail-modal-correct" class="text-[#000000]">0</strong></span>
-          </span>
-          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e] inline-flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span>
-            <span>Salah: <strong id="detail-modal-wrong" class="text-[#000000]">0</strong></span>
-          </span>
-          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e] inline-flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
-            <span>Tab: <strong id="detail-modal-violation" class="text-[#000000]">0</strong></span>
-          </span>
+          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-full text-[#31302e]">Nilai: <strong id="detail-modal-score" class="text-[#0075de] font-bold text-[15px]">0</strong></span>
+          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-full text-[#31302e] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#1aae39]"></span><span>Benar: <strong id="detail-modal-correct" class="text-[#000000]">0</strong></span></span>
+          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-full text-[#31302e] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span><span>Salah: <strong id="detail-modal-wrong" class="text-[#000000]">0</strong></span></span>
+          <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-full text-[#31302e] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span><span>Tab: <strong id="detail-modal-violation" class="text-[#000000]">0</strong></span></span>
         </div>
-
-        <!-- Tombol Filter Butir -->
         <div class="flex items-center gap-1.5" id="detail-modal-filter-group">
-          <button type="button" data-filter="all" onclick="filterStudentResultDetailItems('all')"
-            class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-[#0075de] text-white transition-colors">
-            Semua
-          </button>
-          <button type="button" data-filter="correct" onclick="filterStudentResultDetailItems('correct')"
-            class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">
-            Benar
-          </button>
-          <button type="button" data-filter="wrong" onclick="filterStudentResultDetailItems('wrong')"
-            class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">
-            Salah
-          </button>
+          <button type="button" data-filter="all" onclick="filterStudentResultDetailItems('all')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-[#0075de] text-white transition-colors">Semua</button>
+          <button type="button" data-filter="correct" onclick="filterStudentResultDetailItems('correct')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">Benar</button>
+          <button type="button" data-filter="wrong" onclick="filterStudentResultDetailItems('wrong')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">Salah</button>
         </div>
       </div>
-
-      <!-- Daftar Rincian Soal & Jawaban -->
-      <div id="detail-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-4 flex-1 bg-white">
-        <!-- Diisi dinamis oleh JS -->
-      </div>
-
-      <!-- Footer Modal -->
+      <div id="detail-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-4 flex-1 bg-white"></div>
       <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex items-center justify-between gap-3 shrink-0">
         <span id="detail-modal-footer-note" class="text-[12px] text-[#615d59]">Klik di luar jendela atau tekan ESC untuk menutup.</span>
-        <button type="button" onclick="closeStudentResultDetailModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">
-          Tutup
-        </button>
+        <button type="button" onclick="closeStudentResultDetailModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">Tutup</button>
       </div>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODAL POP-UP TAMBAH / EDIT AKUN MAHASISWA                             -->
-  <!-- ===================================================================== -->
+  <!-- MODAL TAMBAH / EDIT AKUN MAHASISWA -->
   <div id="modal-student-account" onclick="if(event.target === this) closeStudentAccountModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 space-y-5">
@@ -2352,69 +2030,42 @@
           <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
           <span>Tambah Akun Mahasiswa</span>
         </h3>
-        <button type="button" onclick="closeStudentAccountModal()" aria-label="Tutup modal akun mahasiswa"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+        <button type="button" onclick="closeStudentAccountModal()" aria-label="Tutup modal akun mahasiswa" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-full">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
         </button>
       </div>
-
       <form id="form-student-account-modal" onsubmit="handleSaveStudentAccount(event)" class="space-y-3.5">
         <input type="hidden" id="mhs-original-nama" value="" />
-
         <div>
-          <label for="mhs-nama" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-            Nama Lengkap Mahasiswa *
-          </label>
-          <input type="text" id="mhs-nama" required placeholder="Contoh: Nisa Putri"
-            class="notion-input w-full px-3 py-2" />
+          <label for="mhs-nama" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Lengkap Mahasiswa *</label>
+          <input type="text" id="mhs-nama" required placeholder="Contoh: Nisa Putri" class="notion-input w-full px-3 py-2" />
         </div>
-
         <div>
-          <label for="mhs-kelas" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-            Kelas *
-          </label>
-          <input type="text" id="mhs-kelas" required placeholder="Contoh: Kelas A"
-            class="notion-input w-full px-3 py-2" />
+          <label for="mhs-kelas" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Kelas *</label>
+          <input type="text" id="mhs-kelas" required placeholder="Contoh: Kelas A" class="notion-input w-full px-3 py-2" />
         </div>
-
         <div id="mhs-modal-nim-group" class="hidden">
-          <label for="mhs-nim" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-            NIM (Opsional)
-          </label>
-          <input type="text" id="mhs-nim" placeholder="Nomor Induk Mahasiswa"
-            class="notion-input w-full px-3 py-2" />
+          <label for="mhs-nim" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">NIM (Opsional)</label>
+          <input type="text" id="mhs-nim" placeholder="Nomor Induk Mahasiswa" class="notion-input w-full px-3 py-2" />
         </div>
-
         <div>
-          <label for="mhs-password" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-            Password <span id="mhs-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span>
-          </label>
+          <label for="mhs-password" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Password <span id="mhs-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span></label>
           <div class="relative">
-            <input type="password" id="mhs-password" placeholder="Masukkan password akun"
-              class="notion-input w-full pl-3 pr-11 py-2" />
-            <button type="button" onclick="togglePasswordVisibility('mhs-password', this)"
-              aria-label="Tampilkan atau sembunyikan password"
-              class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
+            <input type="password" id="mhs-password" placeholder="Masukkan password akun" class="notion-input w-full pl-3 pr-11 py-2" />
+            <button type="button" onclick="togglePasswordVisibility('mhs-password', this)" aria-label="Tampilkan atau sembunyikan password" class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
             </button>
           </div>
         </div>
-
         <div class="flex items-center justify-end gap-2.5 pt-2">
-          <button type="button" onclick="closeStudentAccountModal()" class="notion-btn-secondary">
-            Batal
-          </button>
-          <button type="submit" id="btn-submit-student-modal" class="notion-btn-primary">
-            Simpan Akun
-          </button>
+          <button type="button" onclick="closeStudentAccountModal()" class="notion-btn-secondary">Batal</button>
+          <button type="submit" id="btn-submit-student-modal" class="notion-btn-primary">Simpan Akun</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODAL TAMBAH / EDIT AKUN DOSEN & PENUGASAN MATA KULIAH (SUPER ADMIN)  -->
-  <!-- ===================================================================== -->
+  <!-- MODAL TAMBAH / EDIT AKUN DOSEN -->
   <div id="modal-dosen-account" onclick="if(event.target === this) closeDosenAccountModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="notion-modal max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
@@ -2423,90 +2074,57 @@
           <span class="w-2.5 h-2.5 rounded-full bg-[#0075de]"></span>
           <span>Tambah Akun Dosen</span>
         </h3>
-        <button type="button" onclick="closeDosenAccountModal()" aria-label="Tutup modal akun dosen"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px]">
+        <button type="button" onclick="closeDosenAccountModal()" aria-label="Tutup modal akun dosen" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-full">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
         </button>
       </div>
-
       <form id="form-dosen-account-modal" onsubmit="handleSaveDosenAccount(event)" class="p-6 overflow-y-auto custom-scroll space-y-4 bg-white">
         <input type="hidden" id="dosen-edit-id" value="" />
-
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label for="dosen-nidn" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              NIDN / Username *
-            </label>
-            <input type="text" id="dosen-nidn" required placeholder="Contoh: 0612038801"
-              class="notion-input w-full px-3 py-2 font-mono" />
+            <label for="dosen-nidn" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">NIDN / Username *</label>
+            <input type="text" id="dosen-nidn" required placeholder="Contoh: 0612038801" class="notion-input w-full px-3 py-2 font-mono" />
           </div>
-
           <div>
-            <label for="dosen-status" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-              Status Akun *
-            </label>
+            <label for="dosen-status" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Status Akun *</label>
             <select id="dosen-status" class="notion-input w-full px-3 py-2">
               <option value="AKTIF">AKTIF</option>
               <option value="NONAKTIF">NONAKTIF</option>
             </select>
           </div>
         </div>
-
         <div>
-          <label for="dosen-nama" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-            Nama Lengkap &amp; Gelar Dosen *
-          </label>
-          <input type="text" id="dosen-nama" required placeholder="Contoh: Dr. Budi Santoso, M.Kes."
-            class="notion-input w-full px-3 py-2" />
+          <label for="dosen-nama" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Nama Lengkap &amp; Gelar Dosen *</label>
+          <input type="text" id="dosen-nama" required placeholder="Contoh: Dr. Budi Santoso, M.Kes." class="notion-input w-full px-3 py-2" />
         </div>
-
         <div>
-          <label for="dosen-password" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">
-            Password Login <span id="dosen-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span>
-          </label>
+          <label for="dosen-password" class="block notion-eyebrow uppercase text-[#31302e] mb-1.5">Password Login <span id="dosen-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span></label>
           <div class="relative">
-            <input type="password" id="dosen-password" placeholder="Masukkan password login dosen"
-              class="notion-input w-full pl-3 pr-11 py-2" />
-            <button type="button" onclick="togglePasswordVisibility('dosen-password', this)"
-              aria-label="Tampilkan atau sembunyikan password dosen"
-              class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
+            <input type="password" id="dosen-password" placeholder="Masukkan password login dosen" class="notion-input w-full pl-3 pr-11 py-2" />
+            <button type="button" onclick="togglePasswordVisibility('dosen-password', this)" aria-label="Tampilkan atau sembunyikan password dosen" class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000]">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>
             </button>
           </div>
         </div>
-
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label class="block notion-eyebrow uppercase text-[#31302e]">
-              Mata Kuliah Diampu (Hak Akses Ujian)
-            </label>
+            <label class="block notion-eyebrow uppercase text-[#31302e]">Mata Kuliah Diampu (Hak Akses Ujian)</label>
             <span class="text-[12px] text-[#615d59]">Pilih 1 atau lebih</span>
           </div>
-          <div id="dosen-assigned-exams-list"
-            class="max-h-44 overflow-y-auto custom-scroll border border-[#e6e6e6] rounded-[8px] p-3 bg-[#f6f5f4] space-y-2 text-[13px]">
-            <!-- Daftar checkbox mata kuliah diisi dinamis oleh JS -->
-          </div>
+          <div id="dosen-assigned-exams-list" class="max-h-44 overflow-y-auto custom-scroll border border-[#e6e6e6] rounded-[12px] p-3 bg-[#f6f5f4] space-y-2 text-[13px]"></div>
         </div>
-
         <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-[#e6e6e6]">
-          <button type="button" onclick="closeDosenAccountModal()" class="notion-btn-secondary">
-            Batal
-          </button>
-          <button type="submit" id="btn-submit-dosen-modal" class="notion-btn-primary">
-            Simpan Akun Dosen
-          </button>
+          <button type="button" onclick="closeDosenAccountModal()" class="notion-btn-secondary">Batal</button>
+          <button type="submit" id="btn-submit-dosen-modal" class="notion-btn-primary">Simpan Akun Dosen</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODAL RINCIAN WAKTU PENGERJAAN PER SOAL (LIVE PROCTORING)             -->
-  <!-- ===================================================================== -->
+  <!-- MODAL RINCIAN WAKTU PENGERJAAN PER SOAL -->
   <div id="modal-proctor-item-timing" role="dialog" aria-modal="true" onclick="if(event.target === this) closeProctorItemTimingModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
-      <!-- Header Modal -->
       <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
@@ -2516,104 +2134,60 @@
           </div>
           <p id="item-timing-student-info" class="text-[13px] text-[#615d59] mt-1">-</p>
         </div>
-        <button type="button" onclick="closeProctorItemTimingModal()" aria-label="Tutup modal rincian waktu per soal"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px] shrink-0">
+        <button type="button" onclick="closeProctorItemTimingModal()" aria-label="Tutup modal rincian waktu per soal" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-full shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
         </button>
       </div>
-
-      <!-- Ringkasan Kecepatan Pengerjaan -->
-      <div id="item-timing-summary-bar"
-        class="px-6 py-3 bg-[#f6f5f4] border-b border-[#e6e6e6] flex flex-wrap items-center gap-2.5 text-[13px] shrink-0">
-      </div>
-
-      <!-- Daftar Durasi per Butir Soal -->
-      <div id="item-timing-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-2.5 flex-1 bg-white">
-      </div>
-
-      <!-- Footer Modal -->
+      <div id="item-timing-summary-bar" class="px-6 py-3 bg-[#f6f5f4] border-b border-[#e6e6e6] flex flex-wrap items-center gap-2.5 text-[13px] shrink-0"></div>
+      <div id="item-timing-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-2.5 flex-1 bg-white"></div>
       <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex items-center justify-between gap-3 shrink-0">
         <span class="text-[12px] text-[#615d59]">Ambang peringatan: rata-rata &lt; 15 dtk/soal atau &le; 5 dtk pada beberapa butir.</span>
-        <button type="button" onclick="closeProctorItemTimingModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">
-          Tutup
-        </button>
+        <button type="button" onclick="closeProctorItemTimingModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">Tutup</button>
       </div>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODAL AUDIT LOG KRONOLOGI PELANGGARAN TAB / JENDELA (PENGAWAS)        -->
-  <!-- ===================================================================== -->
+  <!-- MODAL AUDIT LOG KRONOLOGI PELANGGARAN TAB -->
   <div id="modal-violation-log" role="dialog" aria-modal="true" onclick="if(event.target === this) closeViolationLogModal()"
     class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
-      <!-- Header Modal -->
       <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <span class="w-2.5 h-2.5 rounded-full bg-[#dd5b00]"></span>
             <h3 class="notion-title text-[#000000]">Audit Log Pelanggaran Ujian</h3>
-            <span id="vlog-modal-total-badge" class="notion-pill px-2.5 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30">0x</span>
+            <span id="vlog-modal-total-badge" class="notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] border border-[#f5d5c2]">0x</span>
           </div>
           <p id="vlog-modal-student-info" class="text-[13px] text-[#615d59] mt-1">-</p>
         </div>
-        <button type="button" onclick="closeViolationLogModal()" aria-label="Tutup modal audit log pelanggaran"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-[8px] shrink-0">
+        <button type="button" onclick="closeViolationLogModal()" aria-label="Tutup modal audit log pelanggaran" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615d59] hover:text-[#000000] rounded-full shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>
         </button>
       </div>
-
-      <!-- Linimasa Kronologi Kejadian -->
-      <div id="vlog-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-3 flex-1 bg-white">
-        <!-- Diisi dinamis oleh JS -->
-      </div>
-
-      <!-- Footer Modal -->
+      <div id="vlog-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-3 flex-1 bg-white"></div>
       <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex items-center justify-between gap-3 shrink-0">
         <span class="text-[12px] text-[#615d59]">Catatan waktu memakai zona waktu server (WIB).</span>
-        <button type="button" onclick="closeViolationLogModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">
-          Tutup
-        </button>
+        <button type="button" onclick="closeViolationLogModal()" class="notion-btn-secondary py-2 px-5 text-[14px]">Tutup</button>
       </div>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- OVERLAY TUTORIAL INTERAKTIF SIMULASI UJIAN (GUIDED SPOTLIGHT TOUR)    -->
-  <!-- ===================================================================== -->
+  <!-- OVERLAY TUTORIAL INTERAKTIF SIMULASI UJIAN -->
   <div id="sim-tour-overlay" class="hidden" aria-live="polite">
-    <!-- Kotak Sorotan Dinamis -->
     <div id="sim-tour-spotlight"></div>
-
-    <!-- Kartu Balon Penjelasan -->
     <div id="sim-tour-popover" class="notion-modal p-5 space-y-3.5">
       <div class="flex items-center justify-between gap-2">
-        <span id="sim-tour-step-badge" class="notion-pill bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 px-2.5 py-0.5">
-          Langkah 1 dari 8
-        </span>
-        <button type="button" onclick="closeSimulationTour()"
-          class="min-h-[32px] px-2 text-[12.5px] font-medium text-[#615d59] hover:text-[#000000] underline">
-          Lewati Tur
-        </button>
+        <span id="sim-tour-step-badge" class="notion-pill bg-[#e8f3fc] text-[#0075de] border border-[#0075de]/25 px-2.5 py-0.5">Langkah 1 dari 8</span>
+        <button type="button" onclick="closeSimulationTour()" class="min-h-[32px] px-2 text-[12.5px] font-semibold text-[#615d59] hover:text-[#000000] underline">Lewati Tur</button>
       </div>
-
       <div class="space-y-1.5">
         <h3 id="sim-tour-title" class="notion-title text-[#000000] text-[16px]">-</h3>
         <p id="sim-tour-desc" class="text-[13.5px] leading-relaxed text-[#31302e]">-</p>
       </div>
-
-      <!-- Tombol Aksi Latihan Khusus Langkah Tertentu (Mis. Tes Peringatan Tab) -->
       <div id="sim-tour-extra-action" class="hidden pt-0.5"></div>
-
       <div class="pt-2 border-t border-[#e6e6e6] flex items-center justify-between gap-2">
-        <button type="button" id="sim-tour-btn-prev" onclick="prevSimulationTourStep()"
-          class="notion-btn-utility min-h-[38px] px-3.5 py-1.5 text-[13px] disabled:opacity-40 disabled:cursor-not-allowed">
-          Sebelumnya
-        </button>
-        <button type="button" id="sim-tour-btn-next" onclick="nextSimulationTourStep()"
-          class="notion-btn-primary min-h-[38px] px-4 py-1.5 text-[13px]">
-          Lanjut
-        </button>
+        <button type="button" id="sim-tour-btn-prev" onclick="prevSimulationTourStep()" class="notion-btn-utility min-h-[38px] px-3.5 py-1.5 text-[13px] disabled:opacity-40 disabled:cursor-not-allowed">Sebelumnya</button>
+        <button type="button" id="sim-tour-btn-next" onclick="nextSimulationTourStep()" class="notion-btn-primary min-h-[38px] px-4 py-1.5 text-[13px]">Lanjut</button>
       </div>
     </div>
   </div>
@@ -2626,7 +2200,7 @@
     (function initLoginLayoutAndGuideScroll() {
       const guideCard = document.getElementById('login-cbt-guide-card');
       const adminForm = document.getElementById('form-login-admin');
-      const container = guideCard ? guideCard.parentElement : null;
+      const container = document.getElementById('login-cards-container');
       const mainCard = adminForm ? adminForm.closest('.notion-card') : null;
       const viewer = document.getElementById('login-cbt-guide-content');
       const fade = document.getElementById('login-cbt-guide-fade');
@@ -2664,31 +2238,15 @@
         }
       };
 
-      if (viewer) {
-        viewer.addEventListener('scroll', updateFade, { passive: true });
-      }
+      if (viewer) viewer.addEventListener('scroll', updateFade, { passive: true });
       window.addEventListener('resize', updateFade);
-
-      if (typeof ResizeObserver !== 'undefined' && viewer) {
-        new ResizeObserver(updateFade).observe(viewer);
-      }
-
+      if (typeof ResizeObserver !== 'undefined' && viewer) new ResizeObserver(updateFade).observe(viewer);
       if (typeof MutationObserver !== 'undefined') {
-        if (viewer) {
-          new MutationObserver(updateFade).observe(viewer, {
-            childList: true,
-            subtree: true,
-            characterData: true
-          });
-        }
+        if (viewer) new MutationObserver(updateFade).observe(viewer, { childList: true, subtree: true, characterData: true });
         [guideCard, adminForm].filter(Boolean).forEach(el => {
-          new MutationObserver(syncLoginCardCentering).observe(el, {
-            attributes: true,
-            attributeFilter: ['class', 'style']
-          });
+          new MutationObserver(syncLoginCardCentering).observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
         });
       }
-
       syncLoginCardCentering();
       requestAnimationFrame(updateFade);
     })();
@@ -2698,25 +2256,18 @@
       const sidebar = document.getElementById('admin-sidebar');
       const backdrop = document.getElementById('admin-sidebar-backdrop');
       if (!sidebar || !backdrop) return;
-      const shouldOpen = typeof forceOpen === 'boolean'
-        ? forceOpen
-        : sidebar.classList.contains('-translate-x-full');
-  
+      const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : sidebar.classList.contains('-translate-x-full');
       sidebar.classList.toggle('-translate-x-full', !shouldOpen);
       backdrop.classList.toggle('hidden', !shouldOpen);
       document.body.classList.toggle('overflow-hidden', shouldOpen && window.innerWidth < 1024);
     };
-  
+
     window.jumpToGlobalCbtGuide = function() {
-      if (typeof window.switchAdminTab === 'function') {
-        window.switchAdminTab('settings');
-      }
+      if (typeof window.switchAdminTab === 'function') window.switchAdminTab('settings');
       window.toggleAdminMobileSidebar(false);
       setTimeout(() => {
         const guideEl = document.getElementById('admin-cbt-guide-section');
-        if (guideEl) {
-          guideEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
+        if (guideEl) guideEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 80);
     };
   </script>
