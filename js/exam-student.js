@@ -479,6 +479,7 @@ export function startStudentExamSession() {
   document.getElementById('exam-violation-count').textContent = APP_STATE.violationCount;
 
   initExamFontControls();
+  syncFullscreenRequirementUi();
   renderCurrentQuestion();
   renderNavigationGrid();
   startExamCountdownTimer();
