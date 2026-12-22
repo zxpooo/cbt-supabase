@@ -9,7 +9,6 @@ import {
   runServer
 } from './api.js';
 import {
-  updateQuestionsTabBadge,
   refreshAdminData,
   toggleSelectAll,
   getCheckedValues,
@@ -371,7 +370,12 @@ export function renderAdminQuestionsTable() {
   bindQuestionsTableActions(tbody);
 
   const questions = APP_STATE.adminData?.questions || [];
-  updateQuestionsTabBadge();
+  if (typeof window.updateQuestionsTabBadge === 'function') {
+    window.updateQuestionsTabBadge();
+  } else {
+    const qBadge = document.getElementById('questions-tab-badge');
+    if (qBadge) qBadge.textContent = String(questions.length);
+  }
 
   if (!questions.length) {
     tbody.innerHTML =
