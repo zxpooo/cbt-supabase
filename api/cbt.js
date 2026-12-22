@@ -1268,6 +1268,10 @@ async function handleExistingActiveSession(supabase, sess, student, examInfo) {
     .eq('id_sesi', sess.id_sesi);
 
   examInfo.pelanggaranTab = Number(sess.pelanggaran_tab) || 0;
+  examInfo.maxPelanggaranTab = Number(examInfo.maxPelanggaranTab) || 0;
+  examInfo.aksiPelanggaranTab = examInfo.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN';
+  examInfo.wajibFullscreen = Boolean(examInfo.wajibFullscreen);
+  examInfo.modePenilaianPgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
   return {
     success: true,
     alreadySubmitted: false,
@@ -1514,6 +1518,10 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   }
 
   examInfo.pelanggaranTab = 0;
+  examInfo.maxPelanggaranTab = Number(examInfo.maxPelanggaranTab) || 0;
+  examInfo.aksiPelanggaranTab = examInfo.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN';
+  examInfo.wajibFullscreen = Boolean(examInfo.wajibFullscreen);
+  examInfo.modePenilaianPgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
   return {
     success: true,
     alreadySubmitted: false,
@@ -1739,7 +1747,16 @@ async function getQuestionsForStudent(supabase, token) {
       waktuPerSoal: parseJsonSafe(session.waktu_per_soal, {})
     },
     sisaDetik,
-    pelanggaranTab: Number(session.pelanggaran_tab) || 0
+    pelanggaranTab: Number(session.pelanggaran_tab) || 0,
+    examInfo: examInfo
+      ? Object.assign({}, examInfo, {
+          pelanggaranTab: Number(session.pelanggaran_tab) || 0,
+          maxPelanggaranTab: Number(examInfo.maxPelanggaranTab) || 0,
+          aksiPelanggaranTab: examInfo.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN',
+          wajibFullscreen: Boolean(examInfo.wajibFullscreen),
+          modePenilaianPgk: examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING'
+        })
+      : null
   };
 }
 
