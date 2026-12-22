@@ -2146,6 +2146,25 @@ export function populateAdminConfigForm() {
   setVal('cfg-acak-soal', cfg.acakSoal ? 'YA' : 'TIDAK');
   setVal('cfg-acak-opsi', cfg.acakOpsi ? 'YA' : 'TIDAK');
   setVal('cfg-jumlah-tampil', toSafeNonNegativeInt(cfg.jumlahSoalTampil, 0));
+  setVal('cfg-max-pelanggaran', toSafeNonNegativeInt(cfg.maxPelanggaranTab ?? cfg.max_pelanggaran_tab, 0));
+  setVal(
+    'cfg-aksi-pelanggaran',
+    String(cfg.aksiPelanggaranTab ?? cfg.aksi_pelanggaran_tab ?? 'PERINGATAN').toUpperCase() === 'AUTO_SUBMIT'
+      ? 'AUTO_SUBMIT'
+      : 'PERINGATAN'
+  );
+  setVal(
+    'cfg-wajib-fullscreen',
+    String(cfg.wajibFullscreen ?? cfg.wajib_fullscreen ?? 'TIDAK').toUpperCase() === 'YA'
+      ? 'YA'
+      : 'TIDAK'
+  );
+  setVal(
+    'cfg-mode-pgk',
+    String(cfg.modePenilaianPgk ?? cfg.mode_penilaian_pgk ?? 'ALL_OR_NOTHING').toUpperCase() === 'PARTIAL_CORRECT'
+      ? 'PARTIAL_CORRECT'
+      : 'ALL_OR_NOTHING'
+  );
 }
 
 export async function handleSaveConfig(e) {
@@ -2187,6 +2206,13 @@ export async function handleSaveConfig(e) {
     acakSoal: document.getElementById('cfg-acak-soal')?.value === 'YA',
     acakOpsi: document.getElementById('cfg-acak-opsi')?.value === 'YA',
     jumlahSoalTampil: toSafeNonNegativeInt(document.getElementById('cfg-jumlah-tampil')?.value, 0)
+    maxPelanggaranTab: toSafeNonNegativeInt(document.getElementById('cfg-max-pelanggaran')?.value, 0),
+    aksiPelanggaranTab:
+      document.getElementById('cfg-aksi-pelanggaran')?.value === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN',
+    wajibFullscreen:
+      document.getElementById('cfg-wajib-fullscreen')?.value === 'YA' ? 'YA' : 'TIDAK',
+    modePenilaianPgk:
+      document.getElementById('cfg-mode-pgk')?.value === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING'
   };
 
   if (!payload.kodeUjian || !payload.namaMapel) {
