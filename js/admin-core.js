@@ -2205,7 +2205,8 @@ export async function handleSaveConfig(e) {
     waktuTutup,
     acakSoal: document.getElementById('cfg-acak-soal')?.value === 'YA',
     acakOpsi: document.getElementById('cfg-acak-opsi')?.value === 'YA',
-    jumlahSoalTampil: toSafeNonNegativeInt(document.getElementById('cfg-jumlah-tampil')?.value, 0)
+    jumlahSoalTampil: toSafeNonNegativeInt(document.getElementById('cfg-jumlah-tampil')?.value, 0),
+    maxPelanggaranTab: toSafeNonNegativeInt(document.getElementById('cfg-max-pelanggaran')?.value, 0),
     maxPelanggaranTab: toSafeNonNegativeInt(document.getElementById('cfg-max-pelanggaran')?.value, 0),
     aksiPelanggaranTab:
       document.getElementById('cfg-aksi-pelanggaran')?.value === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN',
