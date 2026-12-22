@@ -4,6 +4,32 @@ import { executeExamSubmission } from './exam-student.js';
 import { forceLogoutKickedSession } from './auth.js';
 
 // =========================================================================
+// PELACAK WAKTU PER BUTIR SOAL (UNTUK LIVE PROCTORING & ANALITIK)
+// =========================================================================
+export function flushCurrentQuestionTime() {
+  if (!APP_STATE.waktuPerSoal || typeof APP_STATE.waktuPerSoal !== 'object') {
+    APP_STATE.waktuPerSoal = {};
+  }
+  const qId = APP_STATE.activeQuestionId;
+  const enteredAt = Number(APP_STATE.activeQuestionEnteredAt) || 0;
+  if (!qId || !enteredAt) return;
+
+  const nowMs = Date.now();
+  const elapsedSec = Math.max(0, Math.round((nowMs - enteredAt) / 1000));
+  if (elapsedSec > 0) {
+    const prev = Number(APP_STATE.waktuPerSoal[qId]) || 0;
+    APP_STATE.waktuPerSoal[qId] = Math.min(86400, prev + elapsedSec);
+    APP_STATE.activeQuestionEnteredAt = nowMs;
+  }
+}
+
+export function markActiveQuestion(idSoal) {
+  flushCurrentQuestionTime();
+  APP_STATE.activeQuestionId = idSoal ? String(idSoal).trim() : null;
+  APP_STATE.activeQuestionEnteredAt = idSoal ? Date.now() : 0;
+}
+
+// =========================================================================
 // CADANGAN JAWABAN LOKAL (OFFLINE RESILIENCE VIA LOCALSTORAGE)
 // =========================================================================
 export function getExamBackupKey(idSesi) {
@@ -19,6 +45,7 @@ export function saveLocalExamBackup() {
       idSesi: APP_STATE.idSesi,
       answers: APP_STATE.answers || {},
       doubtful: Array.isArray(APP_STATE.doubtful) ? APP_STATE.doubtful : [],
+      waktuPerSoal: APP_STATE.waktuPerSoal || {},
       updatedAt: Date.now()
     }));
   } catch (e) {}
@@ -79,10 +106,12 @@ export function getLocalStorageKey(idSesi) {
 
 export function saveProgressToLocal() {
   if (!APP_STATE.idSesi) return;
+  flushCurrentQuestionTime();
   try {
     const payload = {
       answers: APP_STATE.answers,
       doubtful: APP_STATE.doubtful,
+      waktuPerSoal: APP_STATE.waktuPerSoal || {},
       currentIndex: APP_STATE.currentIndex,
       updatedAt: Date.now()
     };
@@ -98,6 +127,7 @@ export function saveProgressToLocal() {
 export function restoreExamProgress(serverSaved) {
   const mergedAnswers = Object.assign({}, (serverSaved && serverSaved.answers) || {});
   let mergedDoubtful = Array.isArray(serverSaved && serverSaved.doubtful) ? [...serverSaved.doubtful] : [];
+  const mergedWaktu = Object.assign({}, (serverSaved && serverSaved.waktuPerSoal) || {});
   let savedIndex = 0;
 
   try {
@@ -110,6 +140,11 @@ export function restoreExamProgress(serverSaved) {
         }
         if (Array.isArray(parsed.doubtful)) {
           mergedDoubtful = Array.from(new Set([...mergedDoubtful, ...parsed.doubtful]));
+        }
+        if (parsed.waktuPerSoal && typeof parsed.waktuPerSoal === 'object') {
+          Object.entries(parsed.waktuPerSoal).forEach(([k, v]) => {
+            mergedWaktu[k] = Math.max(Number(mergedWaktu[k]) || 0, Number(v) || 0);
+          });
         }
         if (typeof parsed.currentIndex === 'number' && parsed.currentIndex >= 0 && parsed.currentIndex < APP_STATE.questions.length) {
           savedIndex = parsed.currentIndex;
@@ -125,12 +160,25 @@ export function restoreExamProgress(serverSaved) {
       if (Array.isArray(localBackup.doubtful)) {
         mergedDoubtful = Array.from(new Set([...mergedDoubtful, ...localBackup.doubtful]));
       }
+      if (localBackup.waktuPerSoal && typeof localBackup.waktuPerSoal === 'object') {
+        Object.entries(localBackup.waktuPerSoal).forEach(([k, v]) => {
+          mergedWaktu[k] = Math.max(Number(mergedWaktu[k]) || 0, Number(v) || 0);
+        });
+      }
     }
   } catch (e) {}
 
   APP_STATE.answers = mergedAnswers;
   APP_STATE.doubtful = mergedDoubtful;
+  APP_STATE.waktuPerSoal = mergedWaktu;
   APP_STATE.currentIndex = savedIndex;
+
+  const activeQ = Array.isArray(APP_STATE.questions) ? APP_STATE.questions[savedIndex] : null;
+  if (activeQ && activeQ.idSoal) {
+    APP_STATE.activeQuestionId = String(activeQ.idSoal);
+    APP_STATE.activeQuestionEnteredAt = Date.now();
+  }
+
   saveProgressToLocal();
   updateExamSyncStatus(navigator.onLine ? 'synced' : 'offline');
 }
@@ -140,6 +188,7 @@ export function clearLocalExamStorage(idSesi) {
     if (idSesi) {
       localStorage.removeItem(getLocalStorageKey(idSesi));
     }
+    clearLocalExamBackup(idSesi);
   } catch (e) {}
 }
 
@@ -148,6 +197,7 @@ export async function syncProgressToServer(forceSync = false) {
     return;
   }
 
+  flushCurrentQuestionTime();
   saveLocalExamBackup();
   if (!navigator.onLine) {
     updateExamSyncStatus('offline');
@@ -156,11 +206,20 @@ export async function syncProgressToServer(forceSync = false) {
 
   updateExamSyncStatus('syncing');
   try {
-    const res = await runServer('syncStudentProgress', APP_STATE.token, APP_STATE.answers, APP_STATE.doubtful);
-    if (res && res.sessionKicked) {
+    const res = await runServer(
+      'syncStudentProgress',
+      APP_STATE.token,
+      APP_STATE.answers,
+      APP_STATE.doubtful,
+      APP_STATE.waktuPerSoal
+    );
+
+    if (res && (res.sessionKicked || res.sessionReset)) {
+      clearLocalExamStorage(APP_STATE.idSesi);
       forceLogoutKickedSession(res.message);
       return;
     }
+
     if (res && res.success) {
       APP_STATE.isDirty = false;
       updateExamSyncStatus('synced');
