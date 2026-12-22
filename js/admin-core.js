@@ -231,11 +231,6 @@ function isDosenRecordShape(obj) {
   );
 }
 
-/**
- * Perbarui APP_STATE.adminData.dosenList tanpa memicu reload seluruh dashboard bila memungkinkan.
- * Kontrak ideal backend (api/cbt.js): kembalikan res.dosenList pada saveDosenAccount & deleteDosenAccount.
- * Return true jika state lokal sudah ter-sinkron, false jika perlu fallback loadAdminDashboard.
- */
 function applyDosenListMutationResponse(res, { mode, deletedId = '' }) {
   ensureAdminStateDefaults();
 
@@ -299,7 +294,7 @@ function applyRoleBasedAdminUI() {
   const superAdminPassSection = document.getElementById('admin-superadmin-password-section');
   const cbtGuideSection = document.getElementById('admin-cbt-guide-section');
   const globalGuideBtn = document.getElementById('admin-tab-btn-global-guide');
-  
+
   if (isDosen) {
     const namaDosen = userObj.nama || userObj.namaDosen || userObj.nidn || 'Dosen Pengampu';
     if (titleEl) {
@@ -316,7 +311,6 @@ function applyRoleBasedAdminUI() {
     cbtGuideSection?.classList.add('hidden');
     globalGuideBtn?.classList.add('hidden');
 
-    // Pastikan Dosen tidak tertinggal di tab manajemen dosen dari sesi Super Admin sebelumnya
     if (APP_STATE.activeAdminTab === 'dosen') {
       switchAdminTab('questions');
     }
@@ -559,17 +553,7 @@ export async function handleCreateNewExam(e) {
       }
       closeNewExamModal();
       APP_STATE.selectedExamId = hasValidId(res.exam?.idUjian) ? String(res.exam.idUjian) : null;
-      try {
-        await loadAdminDashboard(true);
-        hideLoader();
-        showToast(res.message || 'Paket mata kuliah baru berhasil dibuat.', 'success');
-      } catch (refreshErr) {
-        hideLoader();
-        showToast(
-          `${res.message || 'Paket mata kuliah baru berhasil dibuat.'} Namun gagal memuat ulang dashboard: ${refreshErr.message}`,
-          'warning'
-        );
-      }
+      await refreshDashboardAfterMutation(res.message || 'Paket mata kuliah baru berhasil dibuat.');
     } catch (err) {
       hideLoader();
       showToast('Gagal menambah mata kuliah: ' + err.message, 'error');
@@ -611,17 +595,7 @@ export async function handleDeleteCurrentExam() {
         return;
       }
       APP_STATE.selectedExamId = null;
-      try {
-        await loadAdminDashboard(true);
-        hideLoader();
-        showToast(res.message || 'Mata kuliah berhasil dihapus.', 'success');
-      } catch (refreshErr) {
-        hideLoader();
-        showToast(
-          `${res.message || 'Mata kuliah berhasil dihapus.'} Namun gagal memuat ulang dashboard: ${refreshErr.message}`,
-          'warning'
-        );
-      }
+      await refreshDashboardAfterMutation(res.message || 'Mata kuliah berhasil dihapus.');
     } catch (err) {
       hideLoader();
       showToast('Gagal menghapus mata kuliah: ' + err.message, 'error');
@@ -634,13 +608,12 @@ export async function loadAdminDashboard(resetFormAfter) {
   const currentSeq = ++dashboardLoadSeq;
   const res = await runServer('getAdminDashboardData', APP_STATE.token, APP_STATE.selectedExamId);
   if (currentSeq !== dashboardLoadSeq) {
-    return; // Abaikan respons lama jika sudah ada permintaan dashboard lebih baru
+    return;
   }
   if (!res || !res.success) {
     throw new Error((res && res.message) || 'Gagal memuat dashboard pengelola.');
   }
 
-  // Sinkronisasi peran (Super Admin vs Dosen) tanpa kebocoran peran antar sesi
   const staffProfile = res.staffProfile || APP_STATE.staffProfile || res.user || res.dosen || null;
   if (staffProfile) {
     APP_STATE.staffProfile = staffProfile;
@@ -662,7 +635,6 @@ export async function loadAdminDashboard(resetFormAfter) {
   const allExamsFromServer = Array.isArray(res.allExams) ? res.allExams : res.exams || [];
   let visibleExams = Array.isArray(res.exams) ? res.exams : [];
 
-  // Filter defensif tambahan untuk Dosen berdasarkan daftar penugasan
   if (isDosenRoleActive()) {
     const profileSource = APP_STATE.staffProfile || APP_STATE.adminUser;
     const rawAssignedIds =
@@ -677,7 +649,6 @@ export async function loadAdminDashboard(resetFormAfter) {
       const allowedSet = new Set(parseAssignedExamIds(rawAssignedIds));
       visibleExams = visibleExams.filter(ex => allowedSet.has(String(ex.idUjian).trim()));
     }
-    // Bersihkan daftar dosen & seluruh paket agar tidak tersisa dari sesi Super Admin sebelumnya
     APP_STATE.adminData.dosenList = [];
     APP_STATE.adminData.allExams = visibleExams;
   } else {
@@ -712,7 +683,7 @@ export async function loadAdminDashboard(resetFormAfter) {
   if (hasProctoringInPayload) {
     const fetchedAt = new Date();
     const fetchedAtMs = fetchedAt.getTime();
-    proctorFetchSeq++; // Batalkan polling lama yang sedang berjalan agar tidak menimpa payload terbaru
+    proctorFetchSeq++;
     APP_STATE.proctoringSessions = res.proctoringSessions.map(s => normalizeProctorSession(s, fetchedAtMs));
     APP_STATE.proctoringLastFetchedAt = fetchedAt;
     const updatedLabel = document.getElementById('proctor-last-updated-label');
@@ -723,7 +694,6 @@ export async function loadAdminDashboard(resetFormAfter) {
 
   applyRoleBasedAdminUI();
 
-  // Render dropdown pemilih mata kuliah (terfilter otomatis untuk Dosen)
   const selector = document.getElementById('admin-exam-selector');
   if (selector) {
     if (visibleExams.length === 0) {
@@ -873,7 +843,6 @@ export function renderAdminDosenTable() {
     examLookup[String(ex.idUjian)] = ex;
   });
 
-  // Perbarui KPI Ringkasan Dosen
   const totalCount = dosenList.length;
   const activeCount = dosenList.filter(d => d.status === 'AKTIF').length;
 
@@ -885,7 +854,6 @@ export function renderAdminDosenTable() {
   if (elKpiActive) elKpiActive.textContent = String(activeCount);
   if (elKpiExams) elKpiExams.textContent = String(allExams.length);
 
-  // Filter pencarian & status
   const searchVal = (document.getElementById('filter-dosen-search')?.value || '').trim().toLowerCase();
   const statusVal = (document.getElementById('filter-dosen-status')?.value || '').trim().toUpperCase();
 
@@ -1326,7 +1294,7 @@ export async function refreshProctoringDataNow(silent = false) {
   try {
     const res = await runServer('getLiveProctoringSessions', APP_STATE.token, APP_STATE.selectedExamId);
     if (currentFetchSeq !== proctorFetchSeq) {
-      return; // Abaikan hasil polling usang jika ada mutasi / polling yang lebih baru
+      return;
     }
     if (!res || res.success === false) {
       throw new Error((res && res.message) || 'Gagal mengambil data sesi aktif peserta.');
@@ -1415,7 +1383,6 @@ function formatCompactSeconds(totalSec) {
 }
 
 function getSessionItemTimings(session) {
-  // Gunakan metadata soal lokal hanya bila sesi berasal dari mata kuliah yang sedang terpilih
   const questionLookup = {};
   const isSameExam =
     session.examId && APP_STATE.selectedExamId && session.examId === String(APP_STATE.selectedExamId);
@@ -1467,8 +1434,6 @@ function evaluateSessionSpeeding(session) {
   const answeredItems = items.filter(it => it.dijawab);
   const answeredCount = Math.max(toSafeNonNegativeInt(session.answeredCount, 0), answeredItems.length);
 
-  // Gunakan HANYA butir yang benar-benar memiliki catatan durasi (> 0 dtk) sebagai penyebut
-  // agar sinkronisasi parsial (butir terjawab dengan detik=0) tidak memicu false positive speeding.
   const timedAnsweredItems = answeredItems.filter(it => it.detik > 0);
   const timedBaseItems =
     timedAnsweredItems.length > 0 ? timedAnsweredItems : items.filter(it => it.detik > 0);
@@ -1556,7 +1521,6 @@ export function renderLiveProctoringTable() {
   const activeExamCode = String(APP_STATE.adminData?.config?.kodeUjian || '').trim().toUpperCase();
   const roleScoped = getRoleScopedProctoringSessions();
 
-  // Filter cakupan mata kuliah secara ketat (tanpa meloloskan sesi tak dikenal saat cakupan 'current')
   const scopedSessions = roleScoped.filter(s => {
     if (scopeVal === 'current') {
       if (!activeExamId && (!activeExamCode || activeExamCode === '-')) return false;
@@ -1569,7 +1533,6 @@ export function renderLiveProctoringTable() {
     return true;
   });
 
-  // Hitung KPI dari sesi dalam cakupan terpilih
   let onlineCount = 0;
   let disconnectedCount = 0;
   let flaggedCount = 0;
@@ -1594,7 +1557,6 @@ export function renderLiveProctoringTable() {
   if (elFlag) elFlag.textContent = String(flaggedCount);
   if (elSpeed) elSpeed.textContent = String(speedingCount);
 
-  // Terapkan filter pencarian & status koneksi
   const filteredSessions = scopedSessions.filter(s => {
     const online = isSessionOnline(s);
     const violations = Number(s.violationCount || 0);
@@ -1865,7 +1827,7 @@ export async function handleAddExtraTimeSubmit(e) {
         return;
       }
 
-      proctorFetchSeq++; // Batalkan polling in-flight agar tidak menimpa tambahan waktu
+      proctorFetchSeq++;
       const nowMs = Date.now();
       const idx = APP_STATE.proctoringSessions.findIndex(s => s.sessionId === String(sessionId));
       if (idx !== -1) {
@@ -1888,7 +1850,6 @@ export async function handleAddExtraTimeSubmit(e) {
             merged.itemTimings = cur.itemTimings;
           }
 
-          // Hindari expiresAt lama menimpa remainingSeconds baru dari server
           if (!hasServerExpires && hasServerRem) {
             const newRem = Math.max(0, Number(res.session.remainingSeconds ?? res.session.remaining_seconds));
             if (Number.isFinite(newRem)) {
@@ -2174,7 +2135,7 @@ export function populateAdminConfigForm() {
 
   setVal('cfg-jenis-ujian', cfg.jenisUjian || '');
   setVal('cfg-nama-mapel', cfg.namaMapel || '');
-  setVal('cfg-nama-univ', cfg.namaUniversitas || '');
+  setVal('cfg-nama-univ', cfg.namaUniversitas || cfg.namaUniv || '');
   setVal('cfg-nama-kelas', cfg.namaKelas || '');
   setVal('cfg-durasi', cfg.durasiMenit || 60);
   setVal('cfg-kode-sesi', cfg.kodeUjian || cfg.kodeSesi || 'MK-01');
