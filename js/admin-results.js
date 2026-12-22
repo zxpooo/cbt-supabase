@@ -171,7 +171,8 @@ export function renderResultsTable() {
   const kpiViol = document.getElementById('kpi-total-violations');
 
   if (kpiTotal) kpiTotal.textContent = allResults.length;
-  const kkmValue = Number(APP_STATE.adminData?.config?.kkm ?? 70);
+  const rawKkm = Number(APP_STATE.adminData?.config?.kkm);
+  const kkmValue = Number.isFinite(rawKkm) ? rawKkm : 70;
   if (allResults.length > 0) {
     const sumScore = allResults.reduce((acc, r) => acc + (Number(r.nilaiAkhir) || 0), 0);
     const { max: maxScore } = getNumericMinMax(allResults.map(r => r.nilaiAkhir));
