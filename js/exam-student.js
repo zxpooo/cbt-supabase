@@ -90,6 +90,8 @@ export function activateItemTimerForQuestion(idSoal) {
   flushActiveItemTimer();
   ITEM_TIMER_RUNTIME.activeIdSoal = cleanId;
   ITEM_TIMER_RUNTIME.activeStartedAtMs = Date.now();
+  APP_STATE.activeQuestionId = null;
+  APP_STATE.activeQuestionEnteredAt = 0;
 }
 
 window.flushActiveItemTimer = flushActiveItemTimer;
@@ -152,6 +154,8 @@ export function clearPersistedSyncQueue(idSesi) {
   ITEM_TIMER_RUNTIME.activeStartedAtMs = 0;
   ITEM_TIMER_RUNTIME.residualMsByQuestion = {};
   APP_STATE.waktuPerSoal = {};
+  APP_STATE.activeQuestionId = null;
+  APP_STATE.activeQuestionEnteredAt = 0;
   
   const key = getSyncQueueStorageKey(idSesi);
   if (key) {
