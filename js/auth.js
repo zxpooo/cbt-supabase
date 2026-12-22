@@ -289,6 +289,17 @@ export async function handleAdminLogout() {
 }
 
 export function resetToLogin() {
+  if (APP_STATE.timerIntervalId) {
+    clearInterval(APP_STATE.timerIntervalId);
+    APP_STATE.timerIntervalId = null;
+  }
+  if (APP_STATE.syncIntervalId) {
+    clearInterval(APP_STATE.syncIntervalId);
+    APP_STATE.syncIntervalId = null;
+  }
+  APP_STATE.isSimulation = false;
+  APP_STATE.waktuPerSoal = {};
+  APP_STATE.violationCount = 0;
   APP_STATE.role = null;
   APP_STATE.staffProfile = null;
   APP_STATE.dosenList = [];
