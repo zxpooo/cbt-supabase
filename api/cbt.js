@@ -641,6 +641,46 @@ function normalizeKkmValue(val, fallback = 70) {
   return Math.min(100, Math.max(0, num));
 }
 
+function scoreQuestionAnswer(question, studentAnsRaw, modePenilaianPgk = 'ALL_OR_NOTHING') {
+  const bobot = Number(question.bobot) || 0;
+  const jenis = String(question.jenis_soal || '').trim();
+  const studentSet = new Set(
+    String(studentAnsRaw || '')
+      .toUpperCase()
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+  );
+  const keySet = new Set(
+    String(question.kunci_jawaban || '')
+      .toUpperCase()
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+  );
+
+  const isExactMatch =
+    keySet.size > 0 &&
+    studentSet.size === keySet.size &&
+    Array.from(keySet).every(k => studentSet.has(k));
+
+  if (jenis !== 'Pilihan Ganda Kompleks' || modePenilaianPgk !== 'PARTIAL_CORRECT' || keySet.size === 0) {
+    return { isCorrect: isExactMatch, earnedScore: isExactMatch ? bobot : 0 };
+  }
+
+  let rightPicked = 0;
+  let wrongPicked = 0;
+  studentSet.forEach(opt => {
+    if (keySet.has(opt)) rightPicked += 1;
+    else wrongPicked += 1;
+  });
+
+  const rawRatio = (rightPicked - wrongPicked) / keySet.size;
+  const clampedRatio = Math.max(0, Math.min(1, rawRatio));
+  const earnedScore = Math.round(bobot * clampedRatio * 100) / 100;
+  return { isCorrect: isExactMatch, earnedScore };
+}
+
 function normalizeAnswerKey(str) {
   if (!str) return '';
   return Array.from(
@@ -1953,6 +1993,12 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
       return {
         success: true,
         pelanggaranTab: Number(updatedRows[0].pelanggaran_tab) || nextCount,
+        maxPelanggaranTab: Number(examInfo?.maxPelanggaranTab) || 0,
+        aksiPelanggaranTab: examInfo?.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN',
+        shouldAutoSubmit:
+          examInfo?.aksiPelanggaranTab === 'AUTO_SUBMIT' &&
+          (Number(examInfo?.maxPelanggaranTab) || 0) > 0 &&
+          (Number(updatedRows[0].pelanggaran_tab) || nextCount) >= (Number(examInfo?.maxPelanggaranTab) || 0),
         logPelanggaran: parseJsonSafe(updatedRows[0].log_pelanggaran, logsArray)
       };
     }
@@ -2057,16 +2103,14 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     const bobot = Number(q.bobot) || 0;
     skorMaksimal += bobot;
 
-    const studentAnsNorm = normalizeAnswerKey(mergedAnswers[q.id_soal] || '');
-    const keyAnsNorm = normalizeAnswerKey(q.kunci_jawaban || '');
-    const isCorrect = Boolean(keyAnsNorm) && studentAnsNorm === keyAnsNorm;
-
-    if (isCorrect) {
-      totalBenar += 1;
-      skorDiperoleh += bobot;
-    } else {
-      totalSalah += 1;
-    }
+    const modePgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
+    const scored = scoreQuestionAnswer(q, mergedAnswers[q.id_soal] || '', modePgk);
+    const isCorrect = scored.isCorrect;
+    const earnedScore = scored.earnedScore;
+    
+    if (isCorrect) totalBenar += 1;
+    else totalSalah += 1;
+    skorDiperoleh += earnedScore;
 
     detailJawaban[q.id_soal] = {
       jawaban: studentAnsNorm || '-',
