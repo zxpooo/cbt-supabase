@@ -2,16 +2,21 @@
 // UTILITAS UI, SANITASI & KOMUNIKASI SERVER (VERCEL API -> SUPABASE)
 // =========================================================================
 export function showLoader(text) {
-  document.getElementById('global-loader-text').textContent = text || 'Memproses...';
-  document.getElementById('global-loader').classList.remove('hidden');
+  const textEl = document.getElementById('global-loader-text');
+  const loaderEl = document.getElementById('global-loader');
+  if (textEl) textEl.textContent = text || 'Memproses...';
+  if (loaderEl) loaderEl.classList.remove('hidden');
 }
 
 export function hideLoader() {
-  document.getElementById('global-loader').classList.add('hidden');
+  const loaderEl = document.getElementById('global-loader');
+  if (loaderEl) loaderEl.classList.add('hidden');
 }
 
 export function showToast(message, type) {
   const container = document.getElementById('toast-container');
+  if (!container) return;
+
   const dotColors = {
     success: 'bg-[#1aae39]',
     error: 'bg-[#ff64c8]',
@@ -41,23 +46,52 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+export function isSafeMediaUrl(rawUrl) {
+  const val = String(rawUrl || '').trim();
+  if (!val) return false;
+  if (/^https?:\/\//i.test(val)) return true;
+  if (/^\//.test(val) && !/^\/\//.test(val)) return true;
+  return false;
+}
+
 export function sanitizeStimulusHtml(rawHtml) {
   if (!rawHtml) return '';
   const parser = new DOMParser();
   const doc = parser.parseFromString(String(rawHtml), 'text/html');
-  const forbiddenTags = ['script', 'iframe', 'object', 'embed', 'style', 'form', 'input', 'link', 'meta'];
+  const forbiddenTags = [
+    'script', 'iframe', 'object', 'embed', 'style',
+    'form', 'input', 'textarea', 'select', 'button',
+    'link', 'meta', 'base', 'applet'
+  ];
+
   forbiddenTags.forEach(tag => {
     doc.querySelectorAll(tag).forEach(el => el.remove());
   });
+
   doc.querySelectorAll('*').forEach(el => {
     Array.from(el.attributes).forEach(attr => {
       const name = attr.name.toLowerCase();
-      const val = attr.value.toLowerCase().trim();
-      if (name.startsWith('on') || val.startsWith('javascript:')) {
+      const val = String(attr.value || '').replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
+
+      if (name.startsWith('on') || name === 'srcdoc') {
+        el.removeAttribute(attr.name);
+        return;
+      }
+
+      if (
+        (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'poster') &&
+        (val.startsWith('javascript:') || val.startsWith('data:') || val.startsWith('vbscript:'))
+      ) {
+        el.removeAttribute(attr.name);
+        return;
+      }
+
+      if (name === 'src' && el.tagName === 'IMG' && !isSafeMediaUrl(attr.value)) {
         el.removeAttribute(attr.name);
       }
     });
   });
+
   return doc.body.innerHTML;
 }
 
@@ -84,13 +118,16 @@ export async function runServer(funcName, ...args) {
 
 export function switchView(viewId) {
   ['view-login', 'view-exam', 'view-result', 'view-admin'].forEach(id => {
-    document.getElementById(id).classList.add('hidden');
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
   });
-  document.getElementById(viewId).classList.remove('hidden');
+  const target = document.getElementById(viewId);
+  if (target) target.classList.remove('hidden');
 }
 
 export function togglePasswordVisibility(inputId, btn) {
   const inp = document.getElementById(inputId);
+  if (!inp || !btn) return;
   if (inp.type === 'password') {
     inp.type = 'text';
     btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></svg>';
@@ -101,7 +138,7 @@ export function togglePasswordVisibility(inputId, btn) {
 }
 
 export function handleImageLoadError(imgEl, fallbackMsg) {
-  const wrapper = imgEl.parentElement;
+  const wrapper = imgEl && imgEl.parentElement;
   if (wrapper) {
     wrapper.innerHTML = `
       <div class="p-4 text-center text-[13px] text-[#793400] bg-[#f6f5f4] border border-[#e6e6e6] rounded-[8px]">
