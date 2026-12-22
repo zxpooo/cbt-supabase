@@ -229,7 +229,7 @@ const SIMULATION_TOUR_STEPS = [
     targetId: 'btn-submit-exam',
     mobilePanel: 'nav',
     title: '9. Tombol Selesai & Kirim Ujian',
-    desc: 'Setelah seluruh soal selesai dikerjakan dan diperiksa, tekan tombol biru ini untuk mengonfirmasi dan mengakhiri ujian. Sekarang silakan coba kerjakan 4 soal latihan ini!'
+    desc: 'Setelah seluruh soal selesai dikerjakan dan diperiksa, tekan tombol hitam ini untuk mengonfirmasi dan mengakhiri ujian. Sekarang silakan coba kerjakan 4 soal latihan ini!'
   }
 ];
 
