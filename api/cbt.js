@@ -68,6 +68,7 @@ async function checkLoginRateLimit(supabase, rateKey) {
       .limit(1);
 
     if (error || !data || data.length === 0) {
+      if (error) console.error('[RATE LIMIT CHECK ERROR]:', error.message);
       return { allowed: true };
     }
 
@@ -89,23 +90,54 @@ async function checkLoginRateLimit(supabase, rateKey) {
 
     return { allowed: true };
   } catch (e) {
+    console.error('[RATE LIMIT CHECK ERROR]:', e.message);
     return { allowed: true };
   }
 }
 
+function getClientIp(req) {
+  const fwd = String((req && req.headers && req.headers['x-forwarded-for']) || '').trim();
+  if (fwd) return fwd.split(',')[0].trim().slice(0, 64);
+  const realIp = String((req && req.headers && req.headers['x-real-ip']) || '').trim();
+  if (realIp) return realIp.slice(0, 64);
+  return 'unknown';
+}
+
 async function recordFailedLoginAttempt(supabase, rateKey) {
-  if (!rateKey) return { remaining: MAX_LOGIN_ATTEMPTS };
+  if (!rateKey) return { locked: false, remaining: MAX_LOGIN_ATTEMPTS };
   try {
+    const lockoutSeconds = Math.max(30, Math.round(LOCKOUT_DURATION_MS / 1000));
+    const { data, error } = await supabase.rpc('increment_login_rate_limit', {
+      p_identifier: rateKey,
+      p_max_attempts: MAX_LOGIN_ATTEMPTS,
+      p_lockout_seconds: lockoutSeconds
+    });
+
+    if (!error && data) {
+      const row = Array.isArray(data) ? data[0] : data;
+      const nextCount = Number(row && row.failed_count) || 0;
+      const isNowLocked = Boolean(row && row.is_locked);
+      return {
+        locked: isNowLocked,
+        remaining: Math.max(0, MAX_LOGIN_ATTEMPTS - nextCount)
+      };
+    }
+
+    if (error) {
+      console.error('[RATE LIMIT RPC FALLBACK]:', error.message);
+    }
+
+    // Fallback bila fungsi RPC belum dijalankan di SQL Editor
     const nowMs = Date.now();
-    const { data } = await supabase
+    const { data: rows } = await supabase
       .from('login_rate_limits')
       .select('failed_count, locked_until')
       .eq('identifier', rateKey)
       .limit(1);
 
     let prevCount = 0;
-    if (data && data.length > 0) {
-      const row = data[0];
+    if (rows && rows.length > 0) {
+      const row = rows[0];
       const lockMs = row.locked_until ? new Date(row.locked_until).getTime() : 0;
       prevCount = lockMs && lockMs <= nowMs ? 0 : (Number(row.failed_count) || 0);
     }
@@ -128,9 +160,11 @@ async function recordFailedLoginAttempt(supabase, rateKey) {
       remaining: Math.max(0, MAX_LOGIN_ATTEMPTS - nextCount)
     };
   } catch (e) {
+    console.error('[RATE LIMIT ERROR]:', e.message);
     return { locked: false, remaining: MAX_LOGIN_ATTEMPTS };
   }
 }
+
 
 async function clearLoginRateLimit(supabase, rateKey) {
   if (!rateKey) return;
@@ -181,14 +215,15 @@ function decodeAndVerifyStaffToken(token) {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
     if (!payload || typeof payload.exp !== 'number' || Date.now() >= payload.exp) return null;
     if (payload.role === 'admin' || payload.role === 'superadmin') {
-      return { role: 'superadmin', dosenId: null, nidn: 'ADMIN', nama: 'Super Administrator' };
+      return { role: 'superadmin', dosenId: null, nidn: 'ADMIN', nama: 'Super Administrator', exp: payload.exp };
     }
     if (payload.role === 'dosen' && payload.dosenId) {
       return {
         role: 'dosen',
         dosenId: String(payload.dosenId),
         nidn: String(payload.nidn || ''),
-        nama: String(payload.nama || 'Dosen Pengampu')
+        nama: String(payload.nama || 'Dosen Pengampu'),
+        exp: payload.exp
       };
     }
     return null;
@@ -197,53 +232,53 @@ function decodeAndVerifyStaffToken(token) {
   }
 }
 
+function hashTokenForRevocation(token) {
+  return crypto.createHash('sha256').update(String(token || ''), 'utf8').digest('hex');
+}
+
+async function isStaffTokenRevoked(supabase, token) {
+  try {
+    const tokenHash = hashTokenForRevocation(token);
+    const { data, error } = await supabase
+      .from('staff_token_revocations')
+      .select('token_hash')
+      .eq('token_hash', tokenHash)
+      .limit(1);
+    if (error) {
+      console.error('[REVOCATION CHECK ERROR]:', error.message);
+      return false;
+    }
+    return Array.isArray(data) && data.length > 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function logoutSession(supabase, token) {
+  const decoded = decodeAndVerifyStaffToken(token);
+  if (!decoded) return { success: true };
+  try {
+    const tokenHash = hashTokenForRevocation(token);
+    const expiresIso = new Date(decoded.exp || Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    await supabase.from('staff_token_revocations').upsert([{
+      token_hash: tokenHash,
+      expires_at: expiresIso,
+      revoked_at: new Date().toISOString()
+    }], { onConflict: 'token_hash' });
+  } catch (e) {
+    console.error('[LOGOUT REVOCATION ERROR]:', e.message);
+  }
+  return { success: true };
+}
+
 async function requireStaffContext(supabase, token) {
   const decoded = decodeAndVerifyStaffToken(token);
   if (!decoded) {
     throw new Error('Sesi pengelola telah berakhir atau tidak valid. Silakan login ulang.');
   }
-
-  if (decoded.role === 'superadmin') {
-    return {
-      role: 'superadmin',
-      isSuperAdmin: true,
-      dosenId: null,
-      nidn: 'ADMIN',
-      nama: 'Super Administrator',
-      assignedExamIds: null // null = akses semua mata kuliah
-    };
+  if (await isStaffTokenRevoked(supabase, token)) {
+    throw new Error('Sesi pengelola telah dikeluarkan. Silakan login kembali.');
   }
-
-  // Validasi status aktif & daftar mata kuliah terbaru dosen dari database
-  const { data: rows, error } = await supabase
-    .from('master_dosen')
-    .select('id, nidn, nama_dosen, assigned_exam_ids, is_active')
-    .eq('id', decoded.dosenId)
-    .limit(1);
-
-  if (error || !rows || rows.length === 0) {
-    throw new Error('Akun dosen tidak ditemukan. Hubungi Super Administrator.');
-  }
-
-  const dosen = rows[0];
-  if (dosen.is_active === false) {
-    throw new Error('Akun dosen Anda sedang dinonaktifkan oleh Administrator.');
-  }
-
-  const rawAssigned = parseJsonSafe(dosen.assigned_exam_ids, []);
-  const assignedExamIds = Array.isArray(rawAssigned)
-    ? rawAssigned.map(id => String(id).trim()).filter(Boolean)
-    : [];
-
-  return {
-    role: 'dosen',
-    isSuperAdmin: false,
-    dosenId: String(dosen.id),
-    nidn: String(dosen.nidn || ''),
-    nama: String(dosen.nama_dosen || decoded.nama),
-    assignedExamIds
-  };
-}
 
 function requireSuperAdmin(staffCtx) {
   if (!staffCtx || !staffCtx.isSuperAdmin) {
@@ -396,6 +431,7 @@ function verifyPassword(plainPassword, storedPassword) {
   const stored = String(storedPassword || '');
   if (!input || !stored) return false;
 
+  // 1. Format modern: scrypt$<salt>$<keyHex>
   if (stored.startsWith('scrypt$')) {
     const parts = stored.split('$');
     if (parts.length !== 3) return false;
@@ -407,9 +443,18 @@ function verifyPassword(plainPassword, storedPassword) {
     return crypto.timingSafeEqual(inputKeyBuf, storedKeyBuf);
   }
 
-  const inputDigest = crypto.createHash('sha256').update(input, 'utf8').digest();
-  const storedDigest = crypto.createHash('sha256').update(stored, 'utf8').digest();
-  return crypto.timingSafeEqual(inputDigest, storedDigest);
+  // 2. Format seed warisan schema.sql: SHA-256 hex 64 karakter
+  if (/^[0-9a-f]{64}$/i.test(stored)) {
+    const inputHexBuf = Buffer.from(
+      crypto.createHash('sha256').update(input, 'utf8').digest('hex'),
+      'utf8'
+    );
+    const storedHexBuf = Buffer.from(stored.toLowerCase(), 'utf8');
+    return inputHexBuf.length === storedHexBuf.length && crypto.timingSafeEqual(inputHexBuf, storedHexBuf);
+  }
+
+  // 3. Tolak plaintext / format tidak dikenal
+  return false;
 }
 
 function generateRandomId(prefix) {
@@ -593,7 +638,7 @@ function parseAllowedClasses(examNamaKelas) {
   ]);
 
   const parts = raw
-    .split(/[,;|/]+/)
+    .split(/[,;|]+/)
     .map(s => s.trim().replace(/\s+/g, ' '))
     .filter(Boolean);
 
@@ -681,9 +726,13 @@ function mapExamRow(row) {
     acakSoal: Boolean(row.acak_soal),
     acakOpsi: Boolean(row.acak_opsi),
     jumlahSoalTampil: Math.max(0, Number(row.jumlah_soal_tampil) || 0),
-      kkm: Number.isFinite(Number(row.kkm)) && Number(row.kkm) >= 0 && Number(row.kkm) <= 100 ? Number(row.kkm) : 70
+    gunakanKelompokSoal: Boolean(row.gunakan_kelompok_soal),
+    maxPelanggaranTab: Math.max(0, Number(row.max_pelanggaran_tab) || 0),
+    aksiPelanggaranTab: row.aksi_pelanggaran_tab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN',
+    wajibFullscreen: Boolean(row.wajib_fullscreen),
+    modePenilaianPgk: row.mode_penilaian_pgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING',
+    kkm: Number.isFinite(Number(row.kkm)) && Number(row.kkm) >= 0 && Number(row.kkm) <= 100 ? Number(row.kkm) : 70
   };
-}
 
 // =========================================================================
 // MESIN PENGACAKAN SEED DETERMINISTIK & QUESTION POOLING
@@ -726,20 +775,97 @@ function getAssignedQuestionsForSession(soalRows, session, examInfo) {
   if (rows.length === 0) return [];
 
   const sessionId = session && session.id_sesi ? String(session.id_sesi) : 'DEFAULT-SESI';
+  const rowById = new Map(rows.map(r => [String(r.id_soal), r]));
+
+  // 1. Jika snapshot sudah tersimpan di log_sesi_ujian, SELALU gunakan snapshot tersebut
+  //    agar edit/tambah soal di tengah ujian tidak pernah mengubah soal & penilaian peserta.
+  const rawSnapshot = parseJsonSafe(session && session.assigned_question_ids, null);
+  if (Array.isArray(rawSnapshot) && rawSnapshot.length > 0) {
+    const pinned = rawSnapshot
+      .map(id => rowById.get(String(id)))
+      .filter(Boolean);
+    if (pinned.length > 0) return pinned;
+  }
+
+  // 2. Bangun daftar kandidat dari soal aktif saja (undefined diperlakukan aktif)
+  const activeRows = rows
+    .filter(r => r.aktif !== false)
+    .sort((a, b) => {
+      const numDiff = (Number(a.nomor_soal) || 0) - (Number(b.nomor_soal) || 0);
+      if (numDiff !== 0) return numDiff;
+      return String(a.id_soal || '').localeCompare(String(b.id_soal || ''));
+    });
+
   const poolLimit = Math.max(0, Number(examInfo && examInfo.jumlahSoalTampil) || 0);
   const shuffleQuestions = Boolean(examInfo && examInfo.acakSoal);
+  const useGroups = Boolean(examInfo && examInfo.gunakanKelompokSoal);
 
-  let selected = rows;
-  if (poolLimit > 0 && poolLimit < rows.length) {
-    selected = seededShuffle(rows, `${sessionId}:POOL`).slice(0, poolLimit);
+  // 3. Mode 1 soal per kelompok_soal (varian setara)
+  let candidates = activeRows;
+  if (useGroups) {
+    const groupMap = new Map();
+    const standalone = [];
+
+    activeRows.forEach(r => {
+      const grpKey = String(r.kelompok_soal || '').trim().toLowerCase();
+      if (!grpKey) {
+        standalone.push(r);
+        return;
+      }
+      if (!groupMap.has(grpKey)) groupMap.set(grpKey, []);
+      groupMap.get(grpKey).push(r);
+    });
+
+    const pickedFromGroups = [];
+    Array.from(groupMap.keys()).sort().forEach(grpKey => {
+      const members = groupMap.get(grpKey)
+        .slice()
+        .sort((a, b) => String(a.id_soal || '').localeCompare(String(b.id_soal || '')));
+      const chosen = seededShuffle(members, `${sessionId}:GRP:${grpKey}`)[0];
+      if (chosen) pickedFromGroups.push(chosen);
+    });
+
+    candidates = [...pickedFromGroups, ...standalone].sort((a, b) => {
+      const numDiff = (Number(a.nomor_soal) || 0) - (Number(b.nomor_soal) || 0);
+      if (numDiff !== 0) return numDiff;
+      return String(a.id_soal || '').localeCompare(String(b.id_soal || ''));
+    });
+  }
+
+  let selected = candidates;
+  if (poolLimit > 0 && poolLimit < candidates.length) {
+    selected = seededShuffle(candidates, `${sessionId}:POOL`).slice(0, poolLimit);
     if (!shuffleQuestions) {
-      selected.sort((a, b) => Number(a.nomor_soal) - Number(b.nomor_soal));
+      selected.sort((a, b) => {
+        const numDiff = (Number(a.nomor_soal) || 0) - (Number(b.nomor_soal) || 0);
+        if (numDiff !== 0) return numDiff;
+        return String(a.id_soal || '').localeCompare(String(b.id_soal || ''));
+      });
     }
   } else if (shuffleQuestions) {
-    selected = seededShuffle(rows, `${sessionId}:ORDER`);
+    selected = seededShuffle(candidates, `${sessionId}:ORDER`);
   }
 
   return selected;
+}
+
+function buildSessionOptionOrders(selectedRows, session, shouldShuffleOptions) {
+  const existing = parseJsonSafe(session && session.option_orders, null);
+  const existingObj = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+  const sessionId = session && session.id_sesi ? String(session.id_sesi) : 'DEFAULT-SESI';
+  const result = {};
+
+  (Array.isArray(selectedRows) ? selectedRows : []).forEach(row => {
+    const id = String(row.id_soal || '');
+    if (!id) return;
+    const savedOrder = existingObj[id];
+    if (Array.isArray(savedOrder) && savedOrder.length > 0) {
+      result[id] = savedOrder;
+    } else {
+      result[id] = buildQuestionOptionOrder(row, sessionId, shouldShuffleOptions);
+    }
+  });
+  return result;
 }
 
 function buildQuestionOptionOrder(row, sessionId, shouldShuffleOptions) {
@@ -757,9 +883,12 @@ function buildQuestionOptionOrder(row, sessionId, shouldShuffleOptions) {
   return [...shuffledFilled, ...emptyCodes];
 }
 
-function mergeItemTimeMaps(existingRaw, incomingRaw) {
+function mergeItemTimeMaps(existingRaw, incomingRaw, allowedQuestionIds = null) {
   const existing = parseJsonSafe(existingRaw, {});
   const incoming = parseJsonSafe(incomingRaw, {});
+  const allowedSet = allowedQuestionIds
+    ? new Set(Array.from(allowedQuestionIds).map(id => String(id || '').trim()))
+    : null;
   const merged = {};
 
   const applyMap = (src) => {
@@ -767,6 +896,7 @@ function mergeItemTimeMaps(existingRaw, incomingRaw) {
     Object.keys(src).forEach(idSoal => {
       const cleanKey = String(idSoal || '').trim();
       if (!cleanKey) return;
+      if (allowedSet && !allowedSet.has(cleanKey)) return;
       const valSec = Math.min(86400, Math.max(0, Math.round(Number(src[idSoal]) || 0)));
       const prevSec = Number(merged[cleanKey]) || 0;
       merged[cleanKey] = Math.max(prevSec, valSec);
@@ -777,7 +907,6 @@ function mergeItemTimeMaps(existingRaw, incomingRaw) {
   applyMap(incoming);
   return merged;
 }
-
 
 // =========================================================================
 // HANDLER UTAMA SERVERLESS VERCEL (/api/cbt)
@@ -823,7 +952,7 @@ module.exports = async function handler(req, res) {
 
       // --- SESI & UJIAN MAHASISWA ---
       case 'verifyStudentLogin':
-        result = await verifyStudentLogin(supabase, args[0], args[1], args[2]);
+        result = await verifyStudentLogin(supabase, args[0], args[1], args[2], getClientIp(req));
         break;
       case 'getQuestionsForStudent':
         result = await getQuestionsForStudent(supabase, args[0]);
@@ -846,7 +975,7 @@ module.exports = async function handler(req, res) {
           : await verifyStaffLogin(supabase, 'ADMIN', args[0]);
         break;
       case 'logoutSession':
-        result = { success: true };
+        result = await logoutSession(supabase, args[0]);
         break;
       case 'changeAdminPassword':
       case 'changeStaffPassword':
@@ -1023,7 +1152,7 @@ async function getActiveExamsPublic(supabase) {
 // =========================================================================
 // 2. LOGIN & ALUR UJIAN MAHASISWA (WHITELIST KELAS + SINGLE-DEVICE + STATUS LOCK)
 // =========================================================================
-async function verifyStudentLogin(supabase, identifierInput, passwordInput, kodeUjianInput) {
+async function verifyStudentLogin(supabase, identifierInput, passwordInput, kodeUjianInput, clientIp = 'unknown') {
   const identifierClean = String(identifierInput || '').trim();
   const passClean = String(passwordInput || '');
   const kodeClean = String(kodeUjianInput || '').trim().toUpperCase();
@@ -1033,18 +1162,22 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   }
 
   const rateKey = `student:${identifierClean.toLowerCase()}`;
-  const rateCheck = await checkLoginRateLimit(supabase, rateKey);
-  if (!rateCheck.allowed) {
-    return { success: false, message: rateCheck.message };
-  }
+  const ipRateKey = clientIp && clientIp !== 'unknown' ? `ip:${clientIp}` : '';
+  const [rateCheck, ipCheck] = await Promise.all([
+    checkLoginRateLimit(supabase, rateKey),
+    ipRateKey ? checkLoginRateLimit(supabase, ipRateKey) : Promise.resolve({ allowed: true })
+  ]);
+  if (!rateCheck.allowed) return { success: false, message: rateCheck.message };
+  if (!ipCheck.allowed) return { success: false, message: ipCheck.message };
 
   // 1. Cari paket mata kuliah berdasarkan kode_ujian
   let examRow = null;
   if (kodeClean) {
+    const escapedKode = escapeIlike(kodeClean);
     const { data: foundByCode } = await supabase
       .from('daftar_ujian')
       .select('*')
-      .ilike('kode_ujian', kodeClean)
+      .ilike('kode_ujian', escapedKode)
       .limit(1);
     if (foundByCode && foundByCode.length > 0) {
       examRow = foundByCode[0];
@@ -1052,7 +1185,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
       const { data: foundById } = await supabase
         .from('daftar_ujian')
         .select('*')
-        .ilike('id_ujian', kodeClean)
+        .ilike('id_ujian', escapedKode)
         .limit(1);
       if (foundById && foundById.length > 0) {
         examRow = foundById[0];
