@@ -165,7 +165,6 @@ async function recordFailedLoginAttempt(supabase, rateKey) {
   }
 }
 
-
 async function clearLoginRateLimit(supabase, rateKey) {
   if (!rateKey) return;
   try {
@@ -280,6 +279,54 @@ async function requireStaffContext(supabase, token) {
     throw new Error('Sesi pengelola telah dikeluarkan. Silakan login kembali.');
   }
 
+  if (decoded.role === 'superadmin') {
+    return {
+      role: 'superadmin',
+      isSuperAdmin: true,
+      dosenId: null,
+      nidn: 'ADMIN',
+      nama: 'Super Administrator',
+      assignedExamIds: null
+    };
+  }
+
+  if (decoded.role === 'dosen' && decoded.dosenId) {
+    const { data, error } = await supabase
+      .from('master_dosen')
+      .select('id, nidn, nama_dosen, assigned_exam_ids, is_active')
+      .eq('id', decoded.dosenId)
+      .limit(1);
+
+    if (error) {
+      throw new Error('Gagal memverifikasi otorisasi dosen: ' + error.message);
+    }
+    if (!data || data.length === 0) {
+      throw new Error('Akun dosen tidak ditemukan atau telah dihapus. Silakan login kembali.');
+    }
+
+    const dosenRow = data[0];
+    if (dosenRow.is_active === false) {
+      throw new Error('Akun dosen Anda telah dinonaktifkan oleh Super Administrator.');
+    }
+
+    const rawAssigned = parseJsonSafe(dosenRow.assigned_exam_ids, []);
+    const assignedExamIds = Array.isArray(rawAssigned)
+      ? rawAssigned.map(id => String(id).trim()).filter(Boolean)
+      : [];
+
+    return {
+      role: 'dosen',
+      isSuperAdmin: false,
+      dosenId: String(dosenRow.id),
+      nidn: String(dosenRow.nidn || decoded.nidn || ''),
+      nama: String(dosenRow.nama_dosen || decoded.nama || 'Dosen Pengampu'),
+      assignedExamIds
+    };
+  }
+
+  throw new Error('Peran sesi pengelola tidak valid.');
+}
+
 function requireSuperAdmin(staffCtx) {
   if (!staffCtx || !staffCtx.isSuperAdmin) {
     throw new Error('Akses ditolak: Fitur ini hanya tersedia untuk Super Administrator.');
@@ -358,6 +405,34 @@ async function fetchAllRows(queryFactory, pageSize = 1000) {
   }
 
   return { data: allRows, error: null };
+}
+
+async function fetchMasterSoalRows(supabase, idUjian, baseColumns) {
+  const colsWithMeta = `${baseColumns}, aktif, kelompok_soal`;
+  const primary = await fetchAllRows(() =>
+    supabase
+      .from('master_soal')
+      .select(colsWithMeta)
+      .eq('id_ujian', idUjian)
+      .order('nomor_soal', { ascending: true })
+      .order('id_soal', { ascending: true })
+  );
+
+  if (!primary.error) return primary;
+
+  const msg = String(primary.error.message || '').toLowerCase();
+  if (msg.includes('aktif') || msg.includes('kelompok_soal') || msg.includes('column')) {
+    return await fetchAllRows(() =>
+      supabase
+        .from('master_soal')
+        .select(baseColumns)
+        .eq('id_ujian', idUjian)
+        .order('nomor_soal', { ascending: true })
+        .order('id_soal', { ascending: true })
+    );
+  }
+
+  return primary;
 }
 
 async function fetchRowsByStudentIdentity(supabase, tableName, selectCols, idUjian, studentObj, options = {}) {
@@ -557,6 +632,15 @@ function normalizeTimestampOrNull(val) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+function normalizeKkmValue(val, fallback = 70) {
+  if (val === null || val === undefined || String(val).trim() === '') {
+    return fallback;
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(100, Math.max(0, num));
+}
+
 function normalizeAnswerKey(str) {
   if (!str) return '';
   return Array.from(
@@ -731,8 +815,9 @@ function mapExamRow(row) {
     aksiPelanggaranTab: row.aksi_pelanggaran_tab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN',
     wajibFullscreen: Boolean(row.wajib_fullscreen),
     modePenilaianPgk: row.mode_penilaian_pgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING',
-    kkm: Number.isFinite(Number(row.kkm)) && Number(row.kkm) >= 0 && Number(row.kkm) <= 100 ? Number(row.kkm) : 70
+    kkm: normalizeKkmValue(row.kkm, 70)
   };
+}
 
 // =========================================================================
 // MESIN PENGACAKAN SEED DETERMINISTIK & QUESTION POOLING
@@ -939,6 +1024,7 @@ module.exports = async function handler(req, res) {
     }
 
     const supabase = getSupabaseClient();
+    const clientIp = getClientIp(req);
     let result;
 
     switch (action) {
@@ -952,7 +1038,7 @@ module.exports = async function handler(req, res) {
 
       // --- SESI & UJIAN MAHASISWA ---
       case 'verifyStudentLogin':
-        result = await verifyStudentLogin(supabase, args[0], args[1], args[2], getClientIp(req));
+        result = await verifyStudentLogin(supabase, args[0], args[1], args[2], clientIp);
         break;
       case 'getQuestionsForStudent':
         result = await getQuestionsForStudent(supabase, args[0]);
@@ -971,8 +1057,8 @@ module.exports = async function handler(req, res) {
       case 'verifyAdminLogin':
       case 'verifyStaffLogin':
         result = args.length >= 2
-          ? await verifyStaffLogin(supabase, args[0], args[1])
-          : await verifyStaffLogin(supabase, 'ADMIN', args[0]);
+          ? await verifyStaffLogin(supabase, args[0], args[1], clientIp)
+          : await verifyStaffLogin(supabase, 'ADMIN', args[0], clientIp);
         break;
       case 'logoutSession':
         result = await logoutSession(supabase, args[0]);
@@ -1152,6 +1238,47 @@ async function getActiveExamsPublic(supabase) {
 // =========================================================================
 // 2. LOGIN & ALUR UJIAN MAHASISWA (WHITELIST KELAS + SINGLE-DEVICE + STATUS LOCK)
 // =========================================================================
+async function handleExistingActiveSession(supabase, sess, student, examInfo) {
+  const startMs = new Date(sess.waktu_mulai).getTime();
+  const durationMs = (Number(sess.durasi_menit) || examInfo.durasiMenit) * 60 * 1000;
+  const sisaDetik = Math.floor((startMs + durationMs - Date.now()) / 1000);
+
+  if (sisaDetik <= 0) {
+    const autoRes = await finalizeSessionSubmission(supabase, sess, examInfo, {}, true);
+    return {
+      success: true,
+      alreadySubmitted: true,
+      idSesi: sess.id_sesi,
+      student,
+      examInfo,
+      resultSummary: autoRes
+    };
+  }
+
+  const rotatedToken = createSessionToken(sess.id_sesi);
+  const nowIso = new Date().toISOString();
+
+  await supabase
+    .from('log_sesi_ujian')
+    .update({
+      token: rotatedToken,
+      active_token: rotatedToken,
+      last_ping_at: nowIso
+    })
+    .eq('id_sesi', sess.id_sesi);
+
+  examInfo.pelanggaranTab = Number(sess.pelanggaran_tab) || 0;
+  return {
+    success: true,
+    alreadySubmitted: false,
+    message: `Melanjutkan sesi ujian ${examInfo.namaMapel} (${examInfo.kodeUjian})...`,
+    token: rotatedToken,
+    idSesi: sess.id_sesi,
+    student,
+    examInfo
+  };
+}
+
 async function verifyStudentLogin(supabase, identifierInput, passwordInput, kodeUjianInput, clientIp = 'unknown') {
   const identifierClean = String(identifierInput || '').trim();
   const passClean = String(passwordInput || '');
@@ -1252,7 +1379,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
 
   await clearLoginRateLimit(supabase, rateKey);
 
-  // Migrasi otomatis password teks biasa ke scrypt
+  // Migrasi otomatis password warisan non-scrypt ke scrypt
   if (!String(studentRow.password || '').startsWith('scrypt$')) {
     const hashed = hashPassword(passClean);
     const updateQuery = supabase.from('master_mahasiswa').update({ password: hashed });
@@ -1327,7 +1454,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   const { data: activeSessions } = await fetchRowsByStudentIdentity(
     supabase,
     'log_sesi_ujian',
-    'id_sesi, id_ujian, mahasiswa_id, nim, nama_mahasiswa, kelas, waktu_mulai, durasi_menit, status, jawaban_sementara, pelanggaran_tab, log_pelanggaran',
+    '*',
     examInfo.idUjian,
     student,
     { status: 'BERLANGSUNG', orderDescCol: 'waktu_mulai', limit: 5 }
@@ -1335,44 +1462,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   const sess = (activeSessions || []).find(s => isSameStudentRecord(s, student));
 
   if (sess) {
-    const startMs = new Date(sess.waktu_mulai).getTime();
-    const durationMs = (Number(sess.durasi_menit) || examInfo.durasiMenit) * 60 * 1000;
-    const sisaDetik = Math.floor((startMs + durationMs - Date.now()) / 1000);
-
-    if (sisaDetik <= 0) {
-      const autoRes = await finalizeSessionSubmission(supabase, sess, examInfo, {}, true);
-      return {
-        success: true,
-        alreadySubmitted: true,
-        idSesi: sess.id_sesi,
-        student,
-        examInfo,
-        resultSummary: autoRes
-      };
-    }
-
-    const rotatedToken = createSessionToken(sess.id_sesi);
-    const nowIso = new Date().toISOString();
-
-    await supabase
-      .from('log_sesi_ujian')
-      .update({
-        token: rotatedToken,
-        active_token: rotatedToken,
-        last_ping_at: nowIso
-      })
-      .eq('id_sesi', sess.id_sesi);
-
-    examInfo.pelanggaranTab = Number(sess.pelanggaran_tab) || 0;
-    return {
-      success: true,
-      alreadySubmitted: false,
-      message: `Melanjutkan sesi ujian ${examInfo.namaMapel} (${examInfo.kodeUjian})...`,
-      token: rotatedToken,
-      idSesi: sess.id_sesi,
-      student,
-      examInfo
-    };
+    return await handleExistingActiveSession(supabase, sess, student, examInfo);
   }
 
   // 7. Buat sesi ujian baru pada log_sesi_ujian dengan active_token tunggal
@@ -1401,6 +1491,25 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   }]);
 
   if (insErr) {
+    // Tangani race condition login paralel (unique index violation 23505)
+    if (String(insErr.code || '') === '23505') {
+      const { data: retrySessions } = await fetchRowsByStudentIdentity(
+        supabase,
+        'log_sesi_ujian',
+        '*',
+        examInfo.idUjian,
+        student,
+        { status: 'BERLANGSUNG', orderDescCol: 'waktu_mulai', limit: 5 }
+      );
+      const winningSess = (retrySessions || []).find(s => isSameStudentRecord(s, student));
+      if (winningSess) {
+        return await handleExistingActiveSession(supabase, winningSess, student, examInfo);
+      }
+      return {
+        success: false,
+        message: 'Terdeteksi permintaan login paralel. Silakan coba masuk kembali.'
+      };
+    }
     return { success: false, message: 'Gagal membuat sesi ujian: ' + insErr.message };
   }
 
@@ -1507,7 +1616,8 @@ async function getSessionAndExamByToken(supabase, token) {
         tampilkanPembahasan: 'TIDAK',
         acakSoal: false,
         acakOpsi: false,
-        jumlahSoalTampil: 0
+        jumlahSoalTampil: 0,
+        kkm: 70
       };
 
   return { session, examInfo, sessionKicked, sessionReset: false };
@@ -1559,18 +1669,10 @@ async function getQuestionsForStudent(supabase, token) {
     };
   }
 
-  await supabase
-    .from('log_sesi_ujian')
-    .update({ last_ping_at: new Date().toISOString() })
-    .eq('id_sesi', session.id_sesi);
-
-  const { data: soalRows, error: soalErr } = await fetchAllRows(() =>
-    supabase
-      .from('master_soal')
-      .select('id_soal, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, bobot, ambang_waktu_detik')
-      .eq('id_ujian', examInfo.idUjian)
-      .order('nomor_soal', { ascending: true })
-      .order('id_soal', { ascending: true })
+  const { data: soalRows, error: soalErr } = await fetchMasterSoalRows(
+    supabase,
+    examInfo.idUjian,
+    'id_soal, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, bobot, ambang_waktu_detik'
   );
 
   if (soalErr) {
@@ -1579,6 +1681,33 @@ async function getQuestionsForStudent(supabase, token) {
 
   const assignedRows = getAssignedQuestionsForSession(soalRows || [], session, examInfo);
   const shouldShuffleOpts = Boolean(examInfo.acakOpsi);
+  const optionOrdersMap = buildSessionOptionOrders(assignedRows, session, shouldShuffleOpts);
+  const assignedIds = assignedRows.map(r => String(r.id_soal));
+
+  // Simpan snapshot assigned_question_ids & option_orders sekaligus heartbeat dalam 1 kueri
+  const existingSnapshot = parseJsonSafe(session.assigned_question_ids, null);
+  const existingOptOrders = parseJsonSafe(session.option_orders, null);
+  const needSaveSnapshot = !Array.isArray(existingSnapshot) || existingSnapshot.length === 0;
+  const needSaveOptOrders = !existingOptOrders || typeof existingOptOrders !== 'object' || Array.isArray(existingOptOrders) || Object.keys(existingOptOrders).length === 0;
+
+  const pingUpdate = { last_ping_at: new Date().toISOString() };
+  if (needSaveSnapshot && assignedIds.length > 0) pingUpdate.assigned_question_ids = assignedIds;
+  if (needSaveOptOrders && Object.keys(optionOrdersMap).length > 0) pingUpdate.option_orders = optionOrdersMap;
+
+  const { error: pingErr } = await supabase
+    .from('log_sesi_ujian')
+    .update(pingUpdate)
+    .eq('id_sesi', session.id_sesi);
+
+  if (pingErr && (needSaveSnapshot || needSaveOptOrders)) {
+    const errMsg = String(pingErr.message || '').toLowerCase();
+    if (errMsg.includes('assigned_question_ids') || errMsg.includes('option_orders') || errMsg.includes('column')) {
+      await supabase
+        .from('log_sesi_ujian')
+        .update({ last_ping_at: pingUpdate.last_ping_at })
+        .eq('id_sesi', session.id_sesi);
+    }
+  }
 
   const questions = assignedRows.map(row => ({
     idSoal: row.id_soal,
@@ -1588,7 +1717,7 @@ async function getQuestionsForStudent(supabase, token) {
     gambarStimulusUrl: row.gambar_stimulus_url || '',
     teksSoal: row.teks_soal || '',
     gambarSoalUrl: row.gambar_soal_url || '',
-    optionOrder: buildQuestionOptionOrder(row, session.id_sesi, shouldShuffleOpts),
+    optionOrder: optionOrdersMap[row.id_soal] || buildQuestionOptionOrder(row, session.id_sesi, shouldShuffleOpts),
     pilihan: {
       A: row.pilihan_a || '',
       B: row.pilihan_b || '',
@@ -1597,7 +1726,7 @@ async function getQuestionsForStudent(supabase, token) {
       E: row.pilihan_e || ''
     },
     bobot: Number(row.bobot) || 0,
-      ambangWaktuDetik: Math.max(0, Number(row.ambang_waktu_detik) || 0)
+    ambangWaktuDetik: Math.max(0, Number(row.ambang_waktu_detik) || 0)
   }));
 
   return {
@@ -1609,7 +1738,6 @@ async function getQuestionsForStudent(supabase, token) {
       doubtful: parseJsonSafe(session.ragu_ragu, []),
       waktuPerSoal: parseJsonSafe(session.waktu_per_soal, {})
     },
-
     sisaDetik,
     pelanggaranTab: Number(session.pelanggaran_tab) || 0
   };
@@ -1631,7 +1759,9 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
   }
 
   const cleanAnswers = answersObj && typeof answersObj === 'object' ? answersObj : {};
-  const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, waktuPerSoalObj);
+  const existingSnapshot = parseJsonSafe(session.assigned_question_ids, null);
+  const allowedIds = Array.isArray(existingSnapshot) && existingSnapshot.length > 0 ? existingSnapshot : null;
+  const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, waktuPerSoalObj, allowedIds);
 
   if (examInfo.statusManual === 'DITUTUP') {
     const summary = await finalizeSessionSubmission(
@@ -1683,7 +1813,7 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
   const cleanDoubtful = Array.isArray(doubtfulArr) ? doubtfulArr : [];
   const nowIso = new Date().toISOString();
 
-  await supabase
+  const { error: syncErr } = await supabase
     .from('log_sesi_ujian')
     .update({
       jawaban_sementara: cleanAnswers,
@@ -1692,6 +1822,13 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
       last_ping_at: nowIso
     })
     .eq('id_sesi', session.id_sesi);
+
+  if (syncErr) {
+    return {
+      success: false,
+      message: 'Gagal menyinkronkan progres ke server: ' + syncErr.message
+    };
+  }
 
   return {
     success: true,
@@ -1725,11 +1862,6 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
     };
   }
 
-  const nextCount = (Number(session.pelanggaran_tab) || 0) + 1;
-  const nowIso = new Date().toISOString();
-  const existingLogs = parseJsonSafe(session.log_pelanggaran, []);
-  const logsArray = Array.isArray(existingLogs) ? existingLogs.slice() : [];
-
   let jenisKejadian = 'Pindah Tab / Jendela';
   let keteranganKejadian = 'Peserta terdeteksi meninggalkan layar ujian';
 
@@ -1740,27 +1872,78 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
     jenisKejadian = reasonOrPayload.trim();
   }
 
-  logsArray.push({
-    no: nextCount,
-    waktu: formatDateTimeId(nowIso),
-    timestampIso: nowIso,
-    jenis: jenisKejadian,
-    keterangan: keteranganKejadian
-  });
+  // Compare-and-swap retry loop (maks 5x) agar event paralel tidak menghilangkan log pelanggaran
+  const MAX_RETRIES = 5;
+  let currRow = session;
 
-  await supabase
-    .from('log_sesi_ujian')
-    .update({
-      pelanggaran_tab: nextCount,
-      log_pelanggaran: logsArray,
-      last_ping_at: nowIso
-    })
-    .eq('id_sesi', session.id_sesi);
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    if (attempt > 0) {
+      const { data: freshRows, error: freshErr } = await supabase
+        .from('log_sesi_ujian')
+        .select('status, pelanggaran_tab, log_pelanggaran')
+        .eq('id_sesi', session.id_sesi)
+        .limit(1);
+
+      if (freshErr || !freshRows || freshRows.length === 0) {
+        return {
+          success: false,
+          message: freshErr ? ('Gagal membaca ulang log pelanggaran: ' + freshErr.message) : 'Sesi ujian tidak ditemukan.'
+        };
+      }
+      currRow = freshRows[0];
+      if (currRow.status === 'SELESAI') {
+        return {
+          success: true,
+          pelanggaranTab: Number(currRow.pelanggaran_tab) || 0,
+          logPelanggaran: parseJsonSafe(currRow.log_pelanggaran, [])
+        };
+      }
+    }
+
+    const rawCurrCount = currRow.pelanggaran_tab;
+    const currentCount = Number(rawCurrCount) || 0;
+    const nextCount = currentCount + 1;
+    const nowIso = new Date().toISOString();
+    const existingLogs = parseJsonSafe(currRow.log_pelanggaran, []);
+    const logsArray = Array.isArray(existingLogs) ? existingLogs.slice() : [];
+
+    logsArray.push({
+      no: nextCount,
+      waktu: formatDateTimeId(nowIso),
+      timestampIso: nowIso,
+      jenis: jenisKejadian,
+      keterangan: keteranganKejadian
+    });
+
+    let updQuery = supabase
+      .from('log_sesi_ujian')
+      .update({
+        pelanggaran_tab: nextCount,
+        log_pelanggaran: logsArray,
+        last_ping_at: nowIso
+      })
+      .eq('id_sesi', session.id_sesi);
+
+    updQuery = rawCurrCount === null || rawCurrCount === undefined
+      ? updQuery.is('pelanggaran_tab', null)
+      : updQuery.eq('pelanggaran_tab', currentCount);
+
+    const { data: updatedRows, error: updErr } = await updQuery.select('pelanggaran_tab, log_pelanggaran');
+    if (updErr) {
+      return { success: false, message: 'Gagal mencatat pelanggaran tab: ' + updErr.message };
+    }
+    if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+      return {
+        success: true,
+        pelanggaranTab: Number(updatedRows[0].pelanggaran_tab) || nextCount,
+        logPelanggaran: parseJsonSafe(updatedRows[0].log_pelanggaran, logsArray)
+      };
+    }
+  }
 
   return {
-    success: true,
-    pelanggaranTab: nextCount,
-    logPelanggaran: logsArray
+    success: false,
+    message: 'Gagal memperbarui log pelanggaran karena benturan event paralel. Silakan ulangi.'
   };
 }
 
@@ -1799,7 +1982,6 @@ async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit,
   };
 }
 
-
 async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswersObj, isAutoSubmit, customStatus, finalWaktuPerSoalObj) {
   const studentIdentity = {
     id: session.mahasiswa_id || '',
@@ -1833,21 +2015,20 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const savedAnswers = parseJsonSafe(session.jawaban_sementara, {});
   const mergedAnswers = Object.assign({}, savedAnswers, finalAnswersObj && typeof finalAnswersObj === 'object' ? finalAnswersObj : {});
   const sessionViolationsLog = parseJsonSafe(session.log_pelanggaran, []);
-  const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, finalWaktuPerSoalObj);
 
-  const { data: soalRows, error: soalFetchErr } = await fetchAllRows(() =>
-    supabase
-      .from('master_soal')
-      .select('id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot')
-      .eq('id_ujian', examInfo.idUjian)
-      .order('nomor_soal', { ascending: true })
-      .order('id_soal', { ascending: true })
+  const { data: soalRows, error: soalFetchErr } = await fetchMasterSoalRows(
+    supabase,
+    examInfo.idUjian,
+    'id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot'
   );
   if (soalFetchErr) {
     throw new Error('Gagal memuat master soal untuk penilaian: ' + soalFetchErr.message);
   }
 
   const questions = getAssignedQuestionsForSession(soalRows || [], session, examInfo);
+  const assignedIds = questions.map(q => String(q.id_soal));
+  const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, finalWaktuPerSoalObj, assignedIds);
+
   let totalBenar = 0;
   let totalSalah = 0;
   let skorDiperoleh = 0;
@@ -1901,6 +2082,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const pelanggaranTab = Number(session.pelanggaran_tab) || 0;
   const statusPengumpulan = customStatus || (isAutoSubmit ? 'Otomatis (Waktu Habis)' : 'Dikumpulkan Peserta');
   const nowIso = new Date().toISOString();
+  const kkmValue = normalizeKkmValue(examInfo.kkm, 70);
 
   const { data: insertedRows, error: insertResErr } = await supabase
     .from('hasil_ujian')
@@ -1971,8 +2153,8 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   return {
     timestamp: formatDateTimeId(savedTs),
     nilaiAkhir,
-    kkm: Number.isFinite(Number(examInfo.kkm)) ? Number(examInfo.kkm) : 70,
-    statusKelulusan: nilaiAkhir >= (Number.isFinite(Number(examInfo.kkm)) ? Number(examInfo.kkm) : 70) ? 'LULUS' : 'TIDAK_LULUS',
+    kkm: kkmValue,
+    statusKelulusan: nilaiAkhir >= kkmValue ? 'LULUS' : 'TIDAK_LULUS',
     totalBenar,
     totalSalah,
     pelanggaranTab,
@@ -1984,21 +2166,48 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
 
 async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
   const detailJawaban = parseJsonSafe(resRow.detail_jawaban, {});
+  const kkmValue = normalizeKkmValue(examInfo.kkm, 70);
   let reviewSoal = [];
 
   if (examInfo.tampilkanPembahasan === 'YA') {
-    const { data: soalRows } = await fetchAllRows(() =>
-      supabase
-        .from('master_soal')
-        .select('id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan')
-        .eq('id_ujian', examInfo.idUjian)
-        .order('nomor_soal', { ascending: true })
-        .order('id_soal', { ascending: true })
+    const { data: soalRows } = await fetchMasterSoalRows(
+      supabase,
+      examInfo.idUjian,
+      'id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan'
     );
 
-    const assignedSoal = resRow.id_sesi
-      ? getAssignedQuestionsForSession(soalRows || [], { id_sesi: resRow.id_sesi }, examInfo)
-      : (soalRows || []).filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
+    const allSoal = soalRows || [];
+    let assignedSoal = [];
+
+    if (resRow.id_sesi) {
+      let snapshotIds = null;
+      const { data: sessRows, error: sessErr } = await supabase
+        .from('log_sesi_ujian')
+        .select('assigned_question_ids')
+        .eq('id_sesi', resRow.id_sesi)
+        .limit(1);
+
+      if (!sessErr && sessRows && sessRows.length > 0) {
+        const parsedSnap = parseJsonSafe(sessRows[0].assigned_question_ids, null);
+        if (Array.isArray(parsedSnap) && parsedSnap.length > 0) {
+          snapshotIds = parsedSnap;
+        }
+      }
+
+      if (snapshotIds) {
+        assignedSoal = getAssignedQuestionsForSession(
+          allSoal,
+          { id_sesi: resRow.id_sesi, assigned_question_ids: snapshotIds },
+          examInfo
+        );
+      } else if (Object.keys(detailJawaban).length > 0) {
+        assignedSoal = allSoal.filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
+      } else {
+        assignedSoal = getAssignedQuestionsForSession(allSoal, { id_sesi: resRow.id_sesi }, examInfo);
+      }
+    } else {
+      assignedSoal = allSoal.filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
+    }
 
     reviewSoal = assignedSoal.map((q, idx) => {
       const det = detailJawaban[q.id_soal] || {};
@@ -2021,11 +2230,12 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
     });
   }
 
+  const nilaiAkhir = Number(resRow.nilai_akhir) || 0;
   return {
     timestamp: formatDateTimeId(resRow.timestamp),
-    nilaiAkhir: Number(resRow.nilai_akhir) || 0,
-    kkm: Number.isFinite(Number(examInfo.kkm)) ? Number(examInfo.kkm) : 70,
-    statusKelulusan: (Number(resRow.nilai_akhir) || 0) >= (Number.isFinite(Number(examInfo.kkm)) ? Number(examInfo.kkm) : 70) ? 'LULUS' : 'TIDAK_LULUS',
+    nilaiAkhir,
+    kkm: kkmValue,
+    statusKelulusan: nilaiAkhir >= kkmValue ? 'LULUS' : 'TIDAK_LULUS',
     totalBenar: Number(resRow.total_benar) || 0,
     totalSalah: Number(resRow.total_salah) || 0,
     pelanggaranTab: Number(resRow.pelanggaran_tab) || 0,
@@ -2064,9 +2274,11 @@ async function getStoredAdminPassword(supabase) {
   return { value: '', isHashed: false, source: 'none' };
 }
 
-async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
+async function verifyStaffLogin(supabase, identifierInput, passwordInput, clientIp = 'unknown') {
   const idClean = String(identifierInput || '').trim();
   const passClean = String(passwordInput || '');
+  const rawIp = String(clientIp || '').trim();
+  const ipClean = rawIp && rawIp !== 'unknown' ? rawIp : '';
 
   if (!passClean) {
     return { success: false, message: 'Password wajib diisi.' };
@@ -2075,9 +2287,9 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
   const normalizedId = idClean.toLowerCase();
   const isSuperAdminAttempt = !idClean || normalizedId === 'admin' || normalizedId === 'superadmin';
 
-  // 1. Jalur Login Super Administrator
+  // 1. Jalur Login Super Administrator (rate limit per-IP agar tidak bisa di-DoS global)
   if (isSuperAdminAttempt) {
-    const adminRateKey = 'admin:account';
+    const adminRateKey = ipClean ? `admin:${ipClean}` : 'admin:account';
     const rateCheck = await checkLoginRateLimit(supabase, adminRateKey);
     if (!rateCheck.allowed) {
       return { success: false, message: rateCheck.message };
@@ -2138,7 +2350,7 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
     };
   }
 
-  // 2. Jalur Login Akun Dosen (berdasarkan NIDN / Username)
+  // 2. Jalur Login Akun Dosen (berdasarkan NIDN / Username / Email)
   const dosenRateKey = `dosen:${normalizedId}`;
   const rateCheck = await checkLoginRateLimit(supabase, dosenRateKey);
   if (!rateCheck.allowed) {
@@ -2191,7 +2403,7 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput) {
 
   await clearLoginRateLimit(supabase, dosenRateKey);
 
-  // Migrasi otomatis password teks biasa ke scrypt jika ada
+  // Migrasi otomatis password non-scrypt ke scrypt
   if (!String(dosenRow.password || '').startsWith('scrypt$')) {
     await supabase
       .from('master_dosen')
@@ -2358,6 +2570,22 @@ async function saveDosenAccount(supabase, token, payload) {
     return { success: false, message: `NIDN/Username "${nidn}" sudah digunakan oleh ${dupRows[0].nama_dosen}.` };
   }
 
+  // Cek duplikasi email (jika diisi)
+  if (email) {
+    let dupEmailQuery = supabase
+      .from('master_dosen')
+      .select('id, nama_dosen')
+      .ilike('email', escapeIlike(email))
+      .limit(1);
+    if (targetId) {
+      dupEmailQuery = dupEmailQuery.neq('id', targetId);
+    }
+    const { data: dupEmailRows } = await dupEmailQuery;
+    if (dupEmailRows && dupEmailRows.length > 0) {
+      return { success: false, message: `Email "${email}" sudah digunakan oleh ${dupEmailRows[0].nama_dosen}.` };
+    }
+  }
+
   const nowIso = new Date().toISOString();
 
   if (targetId) {
@@ -2470,8 +2698,25 @@ async function saveCbtGuide(supabase, token, htmlInput) {
 }
 
 // =========================================================================
-// HELPER FASE 3: SERIALISASI SESI LIVE PROCTORING
+// HELPER FASE 3: METADATA SOAL (FALLBACK KOLOM OPSIONAL) & DTO PROCTORING
 // =========================================================================
+async function fetchAllMasterSoalMeta(supabase, filterExamId = null) {
+  const buildQuery = (cols) => {
+    let q = supabase.from('master_soal').select(cols);
+    if (filterExamId) q = q.eq('id_ujian', filterExamId);
+    return q.order('id_soal', { ascending: true });
+  };
+
+  const primary = await fetchAllRows(() => buildQuery('id_soal, id_ujian, nomor_soal, jenis_soal, aktif'));
+  if (!primary.error) return primary;
+
+  const msg = String(primary.error.message || '').toLowerCase();
+  if (msg.includes('aktif') || msg.includes('column')) {
+    return await fetchAllRows(() => buildQuery('id_soal, id_ujian, nomor_soal, jenis_soal'));
+  }
+  return primary;
+}
+
 function buildProctoringSessionDto(sess, examMap, questionCountMap, questionMetaMap = {}) {
   const examObj = examMap[sess.id_ujian] || {};
   const startMs = new Date(sess.waktu_mulai).getTime();
@@ -2514,12 +2759,16 @@ function buildProctoringSessionDto(sess, examMap, questionCountMap, questionMeta
     })
     .sort((a, b) => a.nomorSoal - b.nomorSoal);
 
+  const rawSnap = parseJsonSafe(sess.assigned_question_ids, null);
+  const snapCount = Array.isArray(rawSnap) && rawSnap.length > 0 ? rawSnap.length : 0;
   const bankCount = Number(questionCountMap[sess.id_ujian] || 0);
   const poolLimit = Number(examObj.jumlahSoalTampil || 0);
-  const totalQuestions = Math.max(
-    1,
-    poolLimit > 0 && bankCount > 0 ? Math.min(poolLimit, bankCount) : (bankCount || 1)
-  );
+  const totalQuestions = snapCount > 0
+    ? snapCount
+    : Math.max(
+        1,
+        poolLimit > 0 && bankCount > 0 ? Math.min(poolLimit, bankCount) : (bankCount || 1)
+      );
 
   const explicitExtra = sess.extra_minutes !== undefined && sess.extra_minutes !== null
     ? Number(sess.extra_minutes)
@@ -2569,21 +2818,13 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   const targetExam = exams.find(e => e.idUjian === selectedIdUjian) || exams[0] || null;
   const activeExamId = targetExam ? targetExam.idUjian : '__NO_ASSIGNED_EXAM__';
 
-  const [soalRes, allSoalMetaRes, mhsRes, runningRes, hasilRes, cbtGuideHtml] = await Promise.all([
-    fetchAllRows(() =>
-      supabase
-        .from('master_soal')
-        .select('id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot, ambang_waktu_detik')
-        .eq('id_ujian', activeExamId)
-        .order('nomor_soal', { ascending: true })
-        .order('id_soal', { ascending: true })
+  const [soalRes, allSoalMetaRes, mhsRes, runningRes, hasilRes, cbtGuideHtml, dosenList] = await Promise.all([
+    fetchMasterSoalRows(
+      supabase,
+      activeExamId,
+      'id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot, ambang_waktu_detik'
     ),
-    fetchAllRows(() =>
-      supabase
-        .from('master_soal')
-        .select('id_soal, id_ujian, nomor_soal, jenis_soal')
-        .order('id_soal', { ascending: true })
-    ),
+    fetchAllMasterSoalMeta(supabase),
     fetchAllRows(() =>
       supabase
         .from('master_mahasiswa')
@@ -2606,9 +2847,16 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
         .eq('id_ujian', activeExamId)
         .order('id', { ascending: true })
     ),
-    getGlobalCbtGuideHtml(supabase)
+    getGlobalCbtGuideHtml(supabase),
+    staffCtx.isSuperAdmin ? fetchDosenListArray(supabase).catch(() => []) : Promise.resolve([])
   ]);
 
+  if (soalRes.error) {
+    return { success: false, message: 'Gagal memuat bank soal: ' + soalRes.error.message };
+  }
+  if (mhsRes.error) {
+    return { success: false, message: 'Gagal memuat data mahasiswa: ' + mhsRes.error.message };
+  }
   if (hasilRes.error) {
     return { success: false, message: 'Gagal memuat rekap hasil ujian: ' + hasilRes.error.message };
   }
@@ -2627,7 +2875,9 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   const questionMetaMap = {};
   (allSoalMetaRes.data || []).forEach(row => {
     const k = row.id_ujian || 'UJIAN-01';
-    questionCountMap[k] = (questionCountMap[k] || 0) + 1;
+    if (row.aktif !== false) {
+      questionCountMap[k] = (questionCountMap[k] || 0) + 1;
+    }
     if (row.id_soal) {
       questionMetaMap[row.id_soal] = {
         nomorSoal: Number(row.nomor_soal) || 0,
@@ -2635,7 +2885,6 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       };
     }
   });
-
 
   const questions = soalRows.map(q => ({
     idSoal: q.id_soal,
@@ -2654,8 +2903,9 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     kunciJawaban: normalizeAnswerKey(q.kunci_jawaban || ''),
     pembahasan: q.pembahasan || '',
     bobot: Number(q.bobot) || 0,
-    ambangWaktuDetik: Math.max(0, Number(q.ambang_waktu_detik) || 0)
-
+    ambangWaktuDetik: Math.max(0, Number(q.ambang_waktu_detik) || 0),
+    aktif: q.aktif !== false,
+    kelompokSoal: q.kelompok_soal || ''
   }));
 
   const examMap = {};
@@ -2768,8 +3018,6 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
 
   const analysis = computeItemAnalysis(questions, sortedResRows);
 
-  const dosenData = staffCtx.isSuperAdmin ? await getDosenList(supabase, token) : { dosenList: [] };
-
   return {
     success: true,
     staffProfile: {
@@ -2780,7 +3028,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       nama: staffCtx.nama,
       assignedExamIds: staffCtx.assignedExamIds
     },
-    dosenList: dosenData.dosenList || [],
+    dosenList: Array.isArray(dosenList) ? dosenList : [],
     exams,
     activeExamId,
     config: targetExam || {},
@@ -2797,28 +3045,29 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
 // =========================================================================
 // 3B. FASE 3: ENDPOINT LIVE PROCTORING & TAMBAH WAKTU EKSTRA PER PESERTA
 // =========================================================================
-async function getLiveProctoringSessions(supabase, token) {
+async function getLiveProctoringSessions(supabase, token, idUjianFilter) {
   const staffCtx = await requireStaffContext(supabase, token);
+  const cleanExamFilter = String(idUjianFilter || '').trim();
+  if (cleanExamFilter) {
+    assertExamAccess(staffCtx, cleanExamFilter);
+  }
 
   const [examsRes, soalMetaRes, sessionsRes] = await Promise.all([
     supabase
       .from('daftar_ujian')
       .select('id_ujian, kode_ujian, nama_mapel, durasi_menit, jumlah_soal_tampil')
       .order('id_ujian', { ascending: true }),
-    fetchAllRows(() =>
-      supabase
-        .from('master_soal')
-        .select('id_soal, id_ujian, nomor_soal, jenis_soal')
-        .order('id_soal', { ascending: true })
-    ),
-    fetchAllRows(() =>
-      supabase
+    fetchAllMasterSoalMeta(supabase, cleanExamFilter || null),
+    fetchAllRows(() => {
+      let q = supabase
         .from('log_sesi_ujian')
         .select('*')
-        .eq('status', 'BERLANGSUNG')
-        .order('waktu_mulai', { ascending: false })
-        .order('id_sesi', { ascending: true })
-    )
+        .eq('status', 'BERLANGSUNG');
+      if (cleanExamFilter) {
+        q = q.eq('id_ujian', cleanExamFilter);
+      }
+      return q.order('waktu_mulai', { ascending: false }).order('id_sesi', { ascending: true });
+    })
   ]);
 
   if (sessionsRes.error) {
@@ -2840,11 +3089,13 @@ async function getLiveProctoringSessions(supabase, token) {
     };
   });
 
-    const questionCountMap = {};
+  const questionCountMap = {};
   const questionMetaMap = {};
   (soalMetaRes.data || []).forEach(row => {
     const k = row.id_ujian || 'UJIAN-01';
-    questionCountMap[k] = (questionCountMap[k] || 0) + 1;
+    if (row.aktif !== false) {
+      questionCountMap[k] = (questionCountMap[k] || 0) + 1;
+    }
     if (row.id_soal) {
       questionMetaMap[row.id_soal] = {
         nomorSoal: Number(row.nomor_soal) || 0,
@@ -2860,7 +3111,6 @@ async function getLiveProctoringSessions(supabase, token) {
   const sessions = scopedSessions.map(sess =>
     buildProctoringSessionDto(sess, examMap, questionCountMap, questionMetaMap)
   );
-
 
   return {
     success: true,
@@ -2925,7 +3175,7 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
   const totalExtraMinutes = prevExtra + extraMinutes;
   const finalReason = reason || sess.extra_time_reason || '';
 
-  // Coba simpan ke kolom durasi_menit + metadata ekstra; fallback otomatis jika kolom opsional belum ditambahkan
+  // Update dengan guard status='BERLANGSUNG' dan fallback kolom opsional
   let updateResult = await supabase
     .from('log_sesi_ujian')
     .update({
@@ -2934,6 +3184,7 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
       extra_time_reason: finalReason
     })
     .eq('id_sesi', cleanId)
+    .eq('status', 'BERLANGSUNG')
     .select('*')
     .limit(1);
 
@@ -2944,6 +3195,7 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
         .from('log_sesi_ujian')
         .update({ durasi_menit: newDurasiMenit })
         .eq('id_sesi', cleanId)
+        .eq('status', 'BERLANGSUNG')
         .select('*')
         .limit(1);
     }
@@ -2956,23 +3208,20 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
     };
   }
 
-  const updatedRow = (updateResult.data && updateResult.data[0]) || {
-    ...sess,
-    durasi_menit: newDurasiMenit,
-    extra_minutes: totalExtraMinutes,
-    extra_time_reason: finalReason
-  };
+  if (!Array.isArray(updateResult.data) || updateResult.data.length === 0) {
+    return {
+      success: false,
+      message: 'Sesi ujian peserta baru saja berakhir atau telah dikumpulkan.'
+    };
+  }
 
-  const { data: soalMetaRows } = await fetchAllRows(() =>
-    supabase
-      .from('master_soal')
-      .select('id_soal, nomor_soal, jenis_soal')
-      .eq('id_ujian', sess.id_ujian)
-      .order('id_soal', { ascending: true })
-  );
+  const updatedRow = updateResult.data[0];
+  const { data: soalMetaRows } = await fetchAllMasterSoalMeta(supabase, sess.id_ujian);
 
   const questionMetaMap = {};
+  let activeSoalCount = 0;
   (soalMetaRows || []).forEach(r => {
+    if (r.aktif !== false) activeSoalCount++;
     if (r.id_soal) {
       questionMetaMap[r.id_soal] = {
         nomorSoal: Number(r.nomor_soal) || 0,
@@ -2980,7 +3229,6 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
       };
     }
   });
-  const soalCount = Array.isArray(soalMetaRows) ? soalMetaRows.length : 0;
 
   const examMap = {
     [sess.id_ujian]: {
@@ -2999,10 +3247,9 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
       extra_time_reason: finalReason
     },
     examMap,
-    { [sess.id_ujian]: soalCount || 1 },
+    { [sess.id_ujian]: activeSoalCount || 1 },
     questionMetaMap
   );
-
 
   return {
     success: true,
@@ -3014,6 +3261,33 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
 // =========================================================================
 // 4. MANAJEMEN DAFTAR UJIAN / MATA KULIAH
 // =========================================================================
+function extractOptionalExamFields(p) {
+  const opt = {};
+  if (Object.prototype.hasOwnProperty.call(p, 'gunakanKelompokSoal')) {
+    opt.gunakan_kelompok_soal = Boolean(p.gunakanKelompokSoal);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'maxPelanggaranTab')) {
+    opt.max_pelanggaran_tab = Math.max(0, Number(p.maxPelanggaranTab) || 0);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'aksiPelanggaranTab')) {
+    opt.aksi_pelanggaran_tab = p.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN';
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'wajibFullscreen')) {
+    opt.wajib_fullscreen = Boolean(p.wajibFullscreen);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'modePenilaianPgk')) {
+    opt.mode_penilaian_pgk = p.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
+  }
+  return opt;
+}
+
+function isMissingOptionalColumnError(error, colNames) {
+  if (!error) return false;
+  const msg = String(error.message || '').toLowerCase();
+  if (!msg.includes('column') && !msg.includes('does not exist')) return false;
+  return colNames.some(col => msg.includes(col.toLowerCase()));
+}
+
 async function createNewExam(supabase, token, payload) {
   const staffCtx = await requireStaffContext(supabase, token);
   requireSuperAdmin(staffCtx);
@@ -3042,14 +3316,14 @@ async function createNewExam(supabase, token, payload) {
   }
 
   const newIdUjian = generateRandomId('UJIAN');
-  const rowToInsert = {
+  const baseRow = {
     id_ujian: newIdUjian,
     kode_ujian: kodeUjian,
     jenis_ujian: String(p.jenisUjian || 'Ujian Tengah Semester').trim(),
     nama_mapel: namaMapel,
     nama_universitas: String(p.namaUniversitas || 'Universitas').trim(),
     nama_kelas: String(p.namaKelas || 'Semua Kelas').trim(),
-    durasi_menit: Number(p.durasiMenit) || 60,
+    durasi_menit: Math.max(1, Number(p.durasiMenit) || 60),
     status_ujian: p.statusUjian === 'DITUTUP' ? 'DITUTUP' : 'AKTIF',
     waktu_buka: waktuBuka,
     waktu_tutup: waktuTutup,
@@ -3057,19 +3331,33 @@ async function createNewExam(supabase, token, payload) {
     acak_soal: Boolean(p.acakSoal),
     acak_opsi: Boolean(p.acakOpsi),
     jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0),
-    kkm: Number.isFinite(Number(p.kkm)) ? Math.min(100, Math.max(0, Number(p.kkm))) : 70
-
+    kkm: normalizeKkmValue(p.kkm, 70)
   };
 
-  const { error } = await supabase.from('daftar_ujian').insert([rowToInsert]);
+  const optionalFields = extractOptionalExamFields(p);
+  const hasOptional = Object.keys(optionalFields).length > 0;
+  let usedRow = hasOptional ? Object.assign({}, baseRow, optionalFields) : baseRow;
+  let { error } = await supabase.from('daftar_ujian').insert([usedRow]);
+  let optionalSkipped = false;
+
+  if (error && hasOptional && isMissingOptionalColumnError(error, Object.keys(optionalFields))) {
+    usedRow = baseRow;
+    const retry = await supabase.from('daftar_ujian').insert([baseRow]);
+    error = retry.error;
+    optionalSkipped = true;
+  }
+
   if (error) {
     return { success: false, message: 'Gagal membuat mata kuliah baru: ' + error.message };
   }
 
+  const note = optionalSkipped
+    ? ' (Catatan: sebagian kolom pengaturan lanjutan belum tersedia di schema database.)'
+    : '';
   return {
     success: true,
-    message: `Mata kuliah "${namaMapel}" (${kodeUjian}) berhasil ditambahkan.`,
-    exam: mapExamRow(rowToInsert)
+    message: `Mata kuliah "${namaMapel}" (${kodeUjian}) berhasil ditambahkan.${note}`,
+    exam: mapExamRow(usedRow)
   };
 }
 
@@ -3083,17 +3371,39 @@ async function deleteExam(supabase, token, idUjian) {
     return { success: false, message: 'Minimal harus tersisa 1 paket mata kuliah di dalam sistem.' };
   }
 
-  await Promise.all([
+  const childDeletes = await Promise.all([
     supabase.from('master_soal').delete().eq('id_ujian', idUjian),
     supabase.from('hasil_ujian').delete().eq('id_ujian', idUjian),
     supabase.from('log_sesi_ujian').delete().eq('id_ujian', idUjian)
   ]);
+  const childErr = childDeletes.find(r => r && r.error);
+  if (childErr) {
+    return { success: false, message: 'Gagal menghapus data terkait mata kuliah: ' + childErr.error.message };
+  }
 
   const { error } = await supabase.from('daftar_ujian').delete().eq('id_ujian', idUjian);
-
   if (error) {
     return { success: false, message: 'Gagal menghapus mata kuliah: ' + error.message };
   }
+
+  // Bersihkan ID mata kuliah yang dihapus dari daftar penugasan dosen (non-fatal)
+  try {
+    const { data: dosenRows } = await supabase
+      .from('master_dosen')
+      .select('id, assigned_exam_ids');
+    const cleanTarget = String(idUjian).trim();
+    const updates = (dosenRows || [])
+      .map(d => {
+        const assigned = parseJsonSafe(d.assigned_exam_ids, []);
+        if (!Array.isArray(assigned) || !assigned.map(String).includes(cleanTarget)) return null;
+        return supabase
+          .from('master_dosen')
+          .update({ assigned_exam_ids: assigned.map(String).filter(id => id !== cleanTarget) })
+          .eq('id', d.id);
+      })
+      .filter(Boolean);
+    if (updates.length > 0) await Promise.all(updates);
+  } catch (e) {}
 
   return { success: true, message: 'Paket mata kuliah beserta soal dan rekap terkait berhasil dihapus.' };
 }
@@ -3126,43 +3436,73 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
     return { success: false, message: `Kode Ujian "${kodeUjian}" sudah digunakan mata kuliah lain.` };
   }
 
-  const updateFields = {
+  const baseFields = {
     kode_ujian: kodeUjian,
     jenis_ujian: String(p.jenisUjian || '').trim(),
     nama_mapel: String(p.namaMapel || '').trim(),
     nama_universitas: String(p.namaUniversitas || '').trim(),
     nama_kelas: String(p.namaKelas || '').trim(),
-    durasi_menit: Number(p.durasiMenit) || 60,
+    durasi_menit: Math.max(1, Number(p.durasiMenit) || 60),
     status_ujian: p.statusUjian === 'DITUTUP' ? 'DITUTUP' : 'AKTIF',
     tampilkan_pembahasan: p.tampilkanPembahasan === 'YA' ? 'YA' : 'TIDAK',
     acak_soal: Boolean(p.acakSoal),
     acak_opsi: Boolean(p.acakOpsi),
-    jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0),
-      kkm: Number.isFinite(Number(p.kkm)) ? Math.min(100, Math.max(0, Number(p.kkm))) : 70
+    jumlah_soal_tampil: Math.max(0, Number(p.jumlahSoalTampil) || 0)
   };
 
+  if (Object.prototype.hasOwnProperty.call(p, 'kkm')) {
+    baseFields.kkm = normalizeKkmValue(p.kkm, 70);
+  }
   if (Object.prototype.hasOwnProperty.call(p, 'waktuBuka')) {
-    updateFields.waktu_buka = waktuBuka;
+    baseFields.waktu_buka = waktuBuka;
   }
   if (Object.prototype.hasOwnProperty.call(p, 'waktuTutup')) {
-    updateFields.waktu_tutup = waktuTutup;
+    baseFields.waktu_tutup = waktuTutup;
   }
 
-  const { error } = await supabase
+  const optionalFields = extractOptionalExamFields(p);
+  const hasOptional = Object.keys(optionalFields).length > 0;
+  let { error } = await supabase
     .from('daftar_ujian')
-    .update(updateFields)
+    .update(hasOptional ? Object.assign({}, baseFields, optionalFields) : baseFields)
     .eq('id_ujian', targetId);
+  let optionalSkipped = false;
+
+  if (error && hasOptional && isMissingOptionalColumnError(error, Object.keys(optionalFields))) {
+    const retry = await supabase
+      .from('daftar_ujian')
+      .update(baseFields)
+      .eq('id_ujian', targetId);
+    error = retry.error;
+    optionalSkipped = true;
+  }
 
   if (error) {
     return { success: false, message: 'Gagal memperbarui konfigurasi: ' + error.message };
   }
 
-  return { success: true, message: 'Konfigurasi mata kuliah berhasil disimpan.' };
+  const note = optionalSkipped
+    ? ' (Catatan: sebagian kolom pengaturan lanjutan belum tersedia di schema database.)'
+    : '';
+  return { success: true, message: `Konfigurasi mata kuliah berhasil disimpan.${note}` };
 }
 
 // =========================================================================
 // 5. MANAJEMEN BANK SOAL (TERISOLASI PER id_ujian)
 // =========================================================================
+function parseBobotOrDefault(rawVal, fallback = 10) {
+  if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') return fallback;
+  const num = Number(rawVal);
+  return Number.isFinite(num) && num > 0 ? num : fallback;
+}
+
+function parseAktifFlag(rawVal) {
+  if (rawVal === undefined || rawVal === null || rawVal === '') return true;
+  if (typeof rawVal === 'boolean') return rawVal;
+  const token = String(rawVal).trim().toLowerCase();
+  return !['false', '0', 'tidak', 'nonaktif', 'no', 'n'].includes(token);
+}
+
 async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
   const staffCtx = await requireStaffContext(supabase, token);
   const p = payload || {};
@@ -3189,7 +3529,7 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
     }
   }
 
-  const row = {
+  const baseRow = {
     id_soal: idSoal,
     id_ujian: targetIdUjian,
     nomor_soal: Number(p.nomorSoal) || 1,
@@ -3205,14 +3545,29 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
     pilihan_e: String(p.pilihanE || '').trim(),
     kunci_jawaban: normalizeAnswerKey(p.kunciJawaban || ''),
     pembahasan: String(p.pembahasan || '').trim(),
-    bobot: Number(p.bobot) || 10,
-      ambang_waktu_detik: Math.max(0, parseInt(p.ambangWaktuDetik, 10) || 0)
-
+    bobot: parseBobotOrDefault(p.bobot, 10),
+    ambang_waktu_detik: Math.max(0, parseInt(p.ambangWaktuDetik, 10) || 0)
   };
 
-  const { error } = await supabase
+  const optionalMeta = {};
+  if (Object.prototype.hasOwnProperty.call(p, 'aktif')) {
+    optionalMeta.aktif = parseAktifFlag(p.aktif);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'kelompokSoal')) {
+    optionalMeta.kelompok_soal = String(p.kelompokSoal || '').trim() || null;
+  }
+
+  const hasOptional = Object.keys(optionalMeta).length > 0;
+  let { error } = await supabase
     .from('master_soal')
-    .upsert([row], { onConflict: 'id_soal' });
+    .upsert([hasOptional ? Object.assign({}, baseRow, optionalMeta) : baseRow], { onConflict: 'id_soal' });
+
+  if (error && hasOptional && isMissingOptionalColumnError(error, Object.keys(optionalMeta))) {
+    const retry = await supabase
+      .from('master_soal')
+      .upsert([baseRow], { onConflict: 'id_soal' });
+    error = retry.error;
+  }
 
   if (error) {
     return { success: false, message: 'Gagal menyimpan soal: ' + error.message };
@@ -3220,7 +3575,7 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
 
   return {
     success: true,
-    message: isEdit ? `Soal Nomor ${row.nomor_soal} berhasil diperbarui.` : `Soal Nomor ${row.nomor_soal} berhasil ditambahkan.`
+    message: isEdit ? `Soal Nomor ${baseRow.nomor_soal} berhasil diperbarui.` : `Soal Nomor ${baseRow.nomor_soal} berhasil ditambahkan.`
   };
 }
 
@@ -3253,12 +3608,13 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
     return { success: false, message: 'Data soal kosong.' };
   }
 
-  const formattedRows = rows
+  let hasOptionalCols = false;
+  const formattedPairs = rows
     .filter(r => String(r.Teks_Soal || r.teks_soal || '').trim() !== '')
     .map((r, idx) => {
       const rawId = String(r.ID_Soal || r.id_soal || '').trim();
       const rawJenis = String(r.Jenis_Soal || r.jenis_soal || 'Pilihan Ganda').trim();
-      return {
+      const base = {
         id_soal: rawId || generateRandomId('SOAL'),
         id_ujian: targetIdUjian,
         nomor_soal: Number(r.Nomor_Soal || r.nomor_soal) || (idx + 1),
@@ -3274,13 +3630,24 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
         pilihan_e: String(r.Pilihan_E || r.pilihan_e || '').trim(),
         kunci_jawaban: normalizeAnswerKey(r.Kunci_Jawaban || r.kunci_jawaban || 'A'),
         pembahasan: String(r.Pembahasan || r.pembahasan || '').trim(),
-        bobot: Number(r.Bobot || r.bobot) || 10,
-          ambang_waktu_detik: Math.max(0, parseInt(r.Ambang_Waktu_Detik || r.ambang_waktu_detik, 10) || 0)
-
+        bobot: parseBobotOrDefault(r.Bobot ?? r.bobot, 10),
+        ambang_waktu_detik: Math.max(0, parseInt(r.Ambang_Waktu_Detik || r.ambang_waktu_detik, 10) || 0)
       };
+
+      const hasAktif = r.Aktif !== undefined || r.aktif !== undefined;
+      const hasKelompok = r.Kelompok_Soal !== undefined || r.kelompok_soal !== undefined;
+      if (hasAktif || hasKelompok) {
+        hasOptionalCols = true;
+      }
+
+      const withMeta = Object.assign({}, base);
+      if (hasAktif) withMeta.aktif = parseAktifFlag(r.Aktif !== undefined ? r.Aktif : r.aktif);
+      if (hasKelompok) withMeta.kelompok_soal = String(r.Kelompok_Soal ?? r.kelompok_soal ?? '').trim() || null;
+
+      return { base, withMeta };
     });
 
-  if (formattedRows.length === 0) {
+  if (formattedPairs.length === 0) {
     return { success: false, message: 'Tidak ada baris soal valid (kolom Teks_Soal kosong).' };
   }
 
@@ -3313,12 +3680,22 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
     }
   }
 
+  let useBaseOnly = !hasOptionalCols;
   const UPSERT_CHUNK_SIZE = 200;
-  for (let i = 0; i < formattedRows.length; i += UPSERT_CHUNK_SIZE) {
-    const chunk = formattedRows.slice(i, i + UPSERT_CHUNK_SIZE);
-    const { error } = await supabase
+  for (let i = 0; i < formattedPairs.length; i += UPSERT_CHUNK_SIZE) {
+    const slice = formattedPairs.slice(i, i + UPSERT_CHUNK_SIZE);
+    const chunk = slice.map(item => (useBaseOnly ? item.base : item.withMeta));
+    let { error } = await supabase
       .from('master_soal')
       .upsert(chunk, { onConflict: 'id_soal' });
+
+    if (error && !useBaseOnly && isMissingOptionalColumnError(error, ['aktif', 'kelompok_soal'])) {
+      useBaseOnly = true;
+      const retry = await supabase
+        .from('master_soal')
+        .upsert(slice.map(item => item.base), { onConflict: 'id_soal' });
+      error = retry.error;
+    }
 
     if (error) {
       return { success: false, message: 'Gagal mengimpor soal: ' + error.message };
@@ -3327,7 +3704,7 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
 
   return {
     success: true,
-    message: `Berhasil mengimpor ${formattedRows.length} butir soal ke mata kuliah aktif.`
+    message: `Berhasil mengimpor ${formattedPairs.length} butir soal ke mata kuliah aktif.`
   };
 }
 
@@ -3349,13 +3726,17 @@ async function deleteQuestionsBatch(supabase, token, selectedIds, deleteAll, idU
     return { success: false, message: 'Tidak ada soal yang dipilih.' };
   }
 
-  const { error } = await supabase
-    .from('master_soal')
-    .delete()
-    .eq('id_ujian', targetIdUjian)
-    .in('id_soal', selectedIds);
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < selectedIds.length; i += CHUNK_SIZE) {
+    const chunk = selectedIds.slice(i, i + CHUNK_SIZE);
+    const { error } = await supabase
+      .from('master_soal')
+      .delete()
+      .eq('id_ujian', targetIdUjian)
+      .in('id_soal', chunk);
+    if (error) return { success: false, message: error.message };
+  }
 
-  if (error) return { success: false, message: error.message };
   return { success: true, message: `${selectedIds.length} butir soal terpilih berhasil dihapus.` };
 }
 
@@ -3378,6 +3759,7 @@ async function saveStudentAccount(supabase, token, payload) {
     return { success: false, message: 'Nama lengkap dan kelas mahasiswa wajib diisi.' };
   }
 
+  // Pencarian akun lama hanya untuk mode edit (menghindari penimpaan tak sengaja saat tambah baru)
   let existingRow = null;
   if (targetId) {
     const { data } = await supabase
@@ -3399,15 +3781,14 @@ async function saveStudentAccount(supabase, token, payload) {
     ) || null;
   }
 
-  if (!existingRow) {
-    const lookupName = originalNama || nama;
+  if (!existingRow && originalNama) {
     const { data } = await supabase
       .from('master_mahasiswa')
       .select('id, nama_mahasiswa, kelas, nim')
-      .ilike('nama_mahasiswa', escapeIlike(lookupName))
+      .ilike('nama_mahasiswa', escapeIlike(originalNama))
       .limit(5);
     existingRow = (data || []).find(
-      r => String(r.nama_mahasiswa || '').trim().toLowerCase() === lookupName.toLowerCase()
+      r => String(r.nama_mahasiswa || '').trim().toLowerCase() === originalNama.toLowerCase()
     ) || null;
   }
 
@@ -3446,7 +3827,12 @@ async function saveStudentAccount(supabase, token, payload) {
       ? await query.eq('id', existingRow.id)
       : await query.eq('nama_mahasiswa', existingRow.nama_mahasiswa);
 
-    if (error) return { success: false, message: error.message };
+    if (error) {
+      if (String(error.code || '') === '23505') {
+        return { success: false, message: `NIM "${nim}" sudah terdaftar di sistem.` };
+      }
+      return { success: false, message: error.message };
+    }
     return { success: true, message: `Data akun "${nama}" berhasil diperbarui.` };
   }
 
@@ -3465,7 +3851,12 @@ async function saveStudentAccount(supabase, token, payload) {
     .from('master_mahasiswa')
     .insert([insertObj]);
 
-  if (error) return { success: false, message: error.message };
+  if (error) {
+    if (String(error.code || '') === '23505') {
+      return { success: false, message: `NIM "${nim}" sudah terdaftar di sistem.` };
+    }
+    return { success: false, message: error.message };
+  }
   return { success: true, message: `Akun mahasiswa "${nama}" berhasil ditambahkan.` };
 }
 
@@ -3545,22 +3936,36 @@ async function importStudentsBatch(supabase, token, rows) {
     return { success: false, message: 'Gagal membaca data mahasiswa: ' + fetchErr.message };
   }
 
+  // Pencocokan dikunci ketat ke NIM saja (tanpa fallback ke nama_mahasiswa)
   const existingByNim = new Map();
-  const existingByName = new Map();
   (existingRows || []).forEach(row => {
     const nimKey = String(row.nim || '').trim().toLowerCase();
-    const nameKey = String(row.nama_mahasiswa || '').trim().toLowerCase();
-    if (nimKey && !existingByNim.has(nimKey)) existingByNim.set(nimKey, row);
-    if (nameKey && !existingByName.has(nameKey)) existingByName.set(nameKey, row);
+    if (nimKey && !existingByNim.has(nimKey)) {
+      existingByNim.set(nimKey, row);
+    }
   });
 
   const dedupedMap = new Map();
+  let skippedNoNim = 0;
+  let skippedNoName = 0;
+  let duplicateInFile = 0;
+
   rows.forEach(r => {
     const nama = String(r.Nama_Mahasiswa || r.nama_mahasiswa || '').trim();
     const nim = String(r.NIM || r.nim || '').trim();
-    if (!nama) return;
-    const key = nim ? `NIM:${nim.toLowerCase()}` : `NAMA:${nama.toLowerCase()}`;
-    dedupedMap.set(key, {
+    if (!nama) {
+      skippedNoName++;
+      return;
+    }
+    if (!nim) {
+      skippedNoNim++;
+      return;
+    }
+    const nimKey = nim.toLowerCase();
+    if (dedupedMap.has(nimKey)) {
+      duplicateInFile++;
+    }
+    dedupedMap.set(nimKey, {
       nama_mahasiswa: nama,
       kelas: String(r.Kelas || r.kelas || 'Kelas A').trim(),
       nim,
@@ -3570,21 +3975,26 @@ async function importStudentsBatch(supabase, token, rows) {
 
   const dedupedRows = Array.from(dedupedMap.values());
   if (dedupedRows.length === 0) {
-    return { success: false, message: 'Tidak ada baris mahasiswa valid.' };
+    return {
+      success: false,
+      message: skippedNoNim > 0
+        ? `Tidak ada baris mahasiswa valid. ${skippedNoNim} baris dilewati karena kolom NIM wajib terisi.`
+        : 'Tidak ada baris mahasiswa valid.'
+    };
   }
 
   const toInsert = [];
   const toUpdate = [];
 
   dedupedRows.forEach(item => {
-    const existingRow = (item.nim && existingByNim.get(item.nim.toLowerCase())) ||
-      existingByName.get(item.nama_mahasiswa.toLowerCase());
+    const existingRow = existingByNim.get(item.nim.toLowerCase()) || null;
 
     if (existingRow) {
+      // === [TITIK UBAH OPSI B: jika ingin melewati NIM lama, ganti blok ini dengan `return;`] ===
       const updatePayload = {
         nama_mahasiswa: item.nama_mahasiswa,
         kelas: item.kelas,
-        nim: item.nim || existingRow.nim || null
+        nim: item.nim
       };
       if (item.rawPassword) {
         updatePayload.password = hashPassword(item.rawPassword);
@@ -3594,7 +4004,7 @@ async function importStudentsBatch(supabase, token, rows) {
       toInsert.push({
         nama_mahasiswa: item.nama_mahasiswa,
         kelas: item.kelas,
-        nim: item.nim || null,
+        nim: item.nim,
         password: hashPassword(item.rawPassword || 'mhs123')
       });
     }
@@ -3608,7 +4018,10 @@ async function importStudentsBatch(supabase, token, rows) {
         .from('master_mahasiswa')
         .insert(chunk);
       if (insertErr) {
-        return { success: false, message: 'Gagal menambahkan akun baru: ' + insertErr.message };
+        const msg = String(insertErr.code || '') === '23505'
+          ? 'Gagal menambahkan akun baru karena terdapat NIM duplikat di database. Silakan muat ulang dan coba lagi.'
+          : ('Gagal menambahkan akun baru: ' + insertErr.message);
+        return { success: false, message: msg };
       }
     }
   }
@@ -3622,7 +4035,7 @@ async function importStudentsBatch(supabase, token, rows) {
           const query = supabase.from('master_mahasiswa').update(payload);
           return existingRow.id !== undefined && existingRow.id !== null
             ? query.eq('id', existingRow.id)
-            : query.eq('nama_mahasiswa', existingRow.nama_mahasiswa);
+            : query.eq('nim', existingRow.nim);
         })
       );
       const failedUpdate = updateResults.find(res => res && res.error);
@@ -3632,9 +4045,14 @@ async function importStudentsBatch(supabase, token, rows) {
     }
   }
 
+  const extraNotes = [];
+  if (skippedNoNim > 0) extraNotes.push(`${skippedNoNim} tanpa NIM dilewati`);
+  if (duplicateInFile > 0) extraNotes.push(`${duplicateInFile} duplikat NIM di file digabung`);
+  const suffix = extraNotes.length > 0 ? ` [${extraNotes.join(', ')}]` : '';
+
   return {
     success: true,
-    message: `Berhasil mengimpor ${dedupedRows.length} akun mahasiswa (${toInsert.length} baru, ${toUpdate.length} diperbarui).`
+    message: `Berhasil mengimpor ${dedupedRows.length} akun mahasiswa (${toInsert.length} baru, ${toUpdate.length} diperbarui).${suffix}`
   };
 }
 
@@ -3654,35 +4072,37 @@ async function deleteStudentsBatch(supabase, token, selectedTargets, deleteAll) 
     return { success: false, message: 'Tidak ada akun mahasiswa yang dipilih.' };
   }
 
-  const numericIds = [];
+  const ids = [];
   const nims = [];
   const names = [];
 
   selectedTargets.forEach(item => {
     if (item && typeof item === 'object') {
       if (item.id !== undefined && item.id !== null && String(item.id).trim() !== '') {
-        numericIds.push(Number(item.id) || String(item.id).trim());
+        const sId = String(item.id).trim();
+        ids.push(/^\d+$/.test(sId) ? Number(sId) : sId);
       } else if (item.nim && String(item.nim).trim() !== '') {
         nims.push(String(item.nim).trim());
       } else if (item.namaMahasiswa && String(item.namaMahasiswa).trim() !== '') {
         names.push(String(item.namaMahasiswa).trim());
       }
     } else if (typeof item === 'number') {
-      numericIds.push(item);
+      ids.push(item);
     } else if (typeof item === 'string' && item.trim() !== '') {
       names.push(item.trim());
     }
   });
 
+  const CHUNK_SIZE = 200;
   const tasks = [];
-  if (numericIds.length > 0) {
-    tasks.push(supabase.from('master_mahasiswa').delete().in('id', numericIds));
+  for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+    tasks.push(supabase.from('master_mahasiswa').delete().in('id', ids.slice(i, i + CHUNK_SIZE)));
   }
-  if (nims.length > 0) {
-    tasks.push(supabase.from('master_mahasiswa').delete().in('nim', nims));
+  for (let i = 0; i < nims.length; i += CHUNK_SIZE) {
+    tasks.push(supabase.from('master_mahasiswa').delete().in('nim', nims.slice(i, i + CHUNK_SIZE)));
   }
-  if (names.length > 0) {
-    tasks.push(supabase.from('master_mahasiswa').delete().in('nama_mahasiswa', names));
+  for (let i = 0; i < names.length; i += CHUNK_SIZE) {
+    tasks.push(supabase.from('master_mahasiswa').delete().in('nama_mahasiswa', names.slice(i, i + CHUNK_SIZE)));
   }
 
   const results = await Promise.all(tasks);
@@ -3715,13 +4135,18 @@ async function resetStudentSession(supabase, token, idSesi) {
     return { success: false, message: 'Sesi ini sudah selesai dan dikumpulkan.' };
   }
 
-  const { error: delErr } = await supabase
+  const { data: deletedRows, error: delErr } = await supabase
     .from('log_sesi_ujian')
     .delete()
-    .eq('id_sesi', cleanId);
+    .eq('id_sesi', cleanId)
+    .eq('status', 'BERLANGSUNG')
+    .select('id_sesi');
 
   if (delErr) {
     return { success: false, message: 'Gagal mereset sesi: ' + delErr.message };
+  }
+  if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+    return { success: false, message: 'Sesi ini baru saja selesai atau telah direset sebelumnya.' };
   }
 
   return {
@@ -3765,7 +4190,8 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
         tampilkanPembahasan: 'TIDAK',
         acakSoal: false,
         acakOpsi: false,
-        jumlahSoalTampil: 0
+        jumlahSoalTampil: 0,
+        kkm: 70
       };
 
   const summary = await finalizeSessionSubmission(
@@ -3792,10 +4218,14 @@ async function deleteExamResultsBatch(supabase, token, targets, deleteAll, idUji
   assertExamAccess(staffCtx, targetIdUjian);
 
   if (deleteAll) {
-    await Promise.all([
+    const resDel = await Promise.all([
       supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian),
       supabase.from('log_sesi_ujian').delete().eq('id_ujian', targetIdUjian)
     ]);
+    const failedAll = resDel.find(r => r && r.error);
+    if (failedAll) {
+      return { success: false, message: 'Gagal menghapus seluruh rekap hasil ujian: ' + failedAll.error.message };
+    }
     return { success: true, message: 'Seluruh rekap hasil ujian pada mata kuliah ini berhasil dihapus.' };
   }
 
@@ -3824,32 +4254,34 @@ async function deleteExamResultsBatch(supabase, token, targets, deleteAll, idUji
     }
   });
 
+  const CHUNK_SIZE = 200;
   const deleteTasks = [];
 
-  if (sessionIds.length > 0) {
+  for (let i = 0; i < sessionIds.length; i += CHUNK_SIZE) {
+    const chunk = sessionIds.slice(i, i + CHUNK_SIZE);
     deleteTasks.push(
-      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('id_sesi', sessionIds),
-      supabase.from('log_sesi_ujian').delete().eq('id_ujian', targetIdUjian).in('id_sesi', sessionIds)
+      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('id_sesi', chunk),
+      supabase.from('log_sesi_ujian').delete().eq('id_ujian', targetIdUjian).in('id_sesi', chunk)
     );
   }
-  if (resultRowIds.length > 0) {
+  for (let i = 0; i < resultRowIds.length; i += CHUNK_SIZE) {
     deleteTasks.push(
-      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('id', resultRowIds)
+      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('id', resultRowIds.slice(i, i + CHUNK_SIZE))
     );
   }
-  if (mahasiswaIds.length > 0) {
+  for (let i = 0; i < mahasiswaIds.length; i += CHUNK_SIZE) {
     deleteTasks.push(
-      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('mahasiswa_id', mahasiswaIds)
+      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('mahasiswa_id', mahasiswaIds.slice(i, i + CHUNK_SIZE))
     );
   }
-  if (nims.length > 0) {
+  for (let i = 0; i < nims.length; i += CHUNK_SIZE) {
     deleteTasks.push(
-      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('nim', nims)
+      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('nim', nims.slice(i, i + CHUNK_SIZE))
     );
   }
-  if (names.length > 0) {
+  for (let i = 0; i < names.length; i += CHUNK_SIZE) {
     deleteTasks.push(
-      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('nama_mahasiswa', names)
+      supabase.from('hasil_ujian').delete().eq('id_ujian', targetIdUjian).in('nama_mahasiswa', names.slice(i, i + CHUNK_SIZE))
     );
   }
 
@@ -3987,13 +4419,13 @@ function computeItemAnalysis(questions, resultRows) {
     let r = null;
     let kategoriValiditas = 'Belum Cukup Data';
     if (N >= 3) {
-      const meanX = P;
+      const meanXAll = correctCount / N;
       const meanY = parsedParticipants.reduce((acc, pt) => acc + pt.totalRawCorrect, 0) / N;
       let num = 0;
       let denX = 0;
       let denY = 0;
       parsedParticipants.forEach(pt => {
-        const dx = pt.itemScores[j] - meanX;
+        const dx = pt.itemScores[j] - meanXAll;
         const dy = pt.totalRawCorrect - meanY;
         num += dx * dy;
         denX += dx * dx;
