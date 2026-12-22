@@ -47,6 +47,40 @@ CREATE TABLE IF NOT EXISTS public.daftar_ujian (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_daftar_ujian_kode_unique
   ON public.daftar_ujian (LOWER(TRIM(kode_ujian)));
 
+ALTER TABLE public.daftar_ujian
+  ADD COLUMN IF NOT EXISTS gunakan_kelompok_soal BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS max_pelanggaran_tab INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS aksi_pelanggaran_tab TEXT NOT NULL DEFAULT 'PERINGATAN',
+  ADD COLUMN IF NOT EXISTS wajib_fullscreen BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS mode_penilaian_pgk TEXT NOT NULL DEFAULT 'ALL_OR_NOTHING';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'chk_daftar_ujian_aksi_pelanggaran'
+  ) THEN
+    ALTER TABLE public.daftar_ujian
+      ADD CONSTRAINT chk_daftar_ujian_aksi_pelanggaran
+      CHECK (aksi_pelanggaran_tab IN ('PERINGATAN', 'AUTO_SUBMIT'));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'chk_daftar_ujian_mode_pgk'
+  ) THEN
+    ALTER TABLE public.daftar_ujian
+      ADD CONSTRAINT chk_daftar_ujian_mode_pgk
+      CHECK (mode_penilaian_pgk IN ('ALL_OR_NOTHING', 'PARTIAL_CORRECT'));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'chk_daftar_ujian_max_pelanggaran'
+  ) THEN
+    ALTER TABLE public.daftar_ujian
+      ADD CONSTRAINT chk_daftar_ujian_max_pelanggaran
+      CHECK (max_pelanggaran_tab >= 0);
+  END IF;
+END $$;
+
 -- ----------------------------------------------------------------------------
 -- 3. Tabel Master Dosen (master_dosen) - Akses Multi-Role Fase 4
 -- ----------------------------------------------------------------------------
@@ -97,6 +131,15 @@ ALTER TABLE public.master_soal
 CREATE INDEX IF NOT EXISTS idx_master_soal_ujian_nomor
   ON public.master_soal (id_ujian, nomor_soal ASC);
 
+ALTER TABLE public.master_soal
+  ADD COLUMN IF NOT EXISTS kelompok_soal TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS id_varian TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS aktif BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE INDEX IF NOT EXISTS idx_master_soal_ujian_kelompok
+  ON public.master_soal (id_ujian, LOWER(TRIM(kelompok_soal)))
+  WHERE TRIM(COALESCE(kelompok_soal, '')) <> '';
+
 -- ----------------------------------------------------------------------------
 -- 5. Tabel Master Mahasiswa (master_mahasiswa)
 -- ----------------------------------------------------------------------------
@@ -114,6 +157,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_master_mahasiswa_nama_unique
 
 CREATE INDEX IF NOT EXISTS idx_master_mahasiswa_nim
   ON public.master_mahasiswa (LOWER(TRIM(nim)));
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_master_mahasiswa_nim_unique
+  ON public.master_mahasiswa (LOWER(TRIM(nim)))
+  WHERE TRIM(COALESCE(nim, '')) <> '';
 
 -- ----------------------------------------------------------------------------
 -- 6. Tabel Hasil Ujian (hasil_ujian)
@@ -150,6 +197,13 @@ ALTER TABLE public.hasil_ujian
 CREATE INDEX IF NOT EXISTS idx_hasil_ujian_ujian_id ON public.hasil_ujian (id_ujian);
 CREATE INDEX IF NOT EXISTS idx_hasil_ujian_sesi ON public.hasil_ujian (id_sesi);
 CREATE INDEX IF NOT EXISTS idx_hasil_ujian_mhs ON public.hasil_ujian (id_ujian, mahasiswa_id, nim);
+
+ALTER TABLE public.hasil_ujian
+  ADD COLUMN IF NOT EXISTS assigned_question_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hasil_ujian_sesi_unique
+  ON public.hasil_ujian (id_sesi)
+  WHERE TRIM(COALESCE(id_sesi, '')) <> '';
 
 -- ----------------------------------------------------------------------------
 -- 7. Tabel Log Sesi Ujian & Live Proctoring (log_sesi_ujian)
@@ -200,6 +254,15 @@ CREATE INDEX IF NOT EXISTS idx_log_sesi_active_token ON public.log_sesi_ujian (a
 CREATE INDEX IF NOT EXISTS idx_log_sesi_status_ujian ON public.log_sesi_ujian (id_ujian, status);
 CREATE INDEX IF NOT EXISTS idx_log_sesi_last_ping ON public.log_sesi_ujian (status, last_ping_at DESC);
 
+ALTER TABLE public.log_sesi_ujian
+  ADD COLUMN IF NOT EXISTS assigned_question_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS option_orders JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS auto_submitted_reason TEXT NOT NULL DEFAULT '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_log_sesi_active_unique
+  ON public.log_sesi_ujian (id_ujian, mahasiswa_id)
+  WHERE status = 'BERLANGSUNG' AND TRIM(COALESCE(mahasiswa_id, '')) <> '';
+
 -- ----------------------------------------------------------------------------
 -- 8. Tabel Rate Limit Login (login_rate_limits) - Tahan Cold Start Vercel
 -- ----------------------------------------------------------------------------
@@ -209,6 +272,129 @@ CREATE TABLE IF NOT EXISTS public.login_rate_limits (
   locked_until TIMESTAMPTZ NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ----------------------------------------------------------------------------
+-- 9. Tabel Pencabutan Token Staf (staff_token_revocations)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.staff_token_revocations (
+  token_hash TEXT PRIMARY KEY,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_token_revocations_exp
+  ON public.staff_token_revocations (expires_at);
+
+-- ----------------------------------------------------------------------------
+-- 10. RPC Atomik: Rate Limiter Login (bebas race condition)
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.increment_login_rate_limit(
+  p_identifier TEXT,
+  p_max_attempts INTEGER DEFAULT 5,
+  p_lockout_seconds INTEGER DEFAULT 300
+)
+RETURNS TABLE(failed_count INTEGER, locked_until TIMESTAMPTZ, is_locked BOOLEAN)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_now TIMESTAMPTZ := NOW();
+  v_row public.login_rate_limits%ROWTYPE;
+BEGIN
+  INSERT INTO public.login_rate_limits AS rl (identifier, failed_count, locked_until, updated_at)
+  VALUES (
+    p_identifier,
+    1,
+    CASE WHEN p_max_attempts <= 1 THEN v_now + make_interval(secs => p_lockout_seconds) ELSE NULL END,
+    v_now
+  )
+  ON CONFLICT (identifier) DO UPDATE
+  SET
+    failed_count = CASE
+      WHEN rl.locked_until IS NOT NULL AND rl.locked_until <= v_now THEN 1
+      WHEN rl.locked_until IS NOT NULL AND rl.locked_until > v_now THEN rl.failed_count
+      ELSE rl.failed_count + 1
+    END,
+    locked_until = CASE
+      WHEN rl.locked_until IS NOT NULL AND rl.locked_until > v_now THEN rl.locked_until
+      WHEN (CASE WHEN rl.locked_until IS NOT NULL AND rl.locked_until <= v_now THEN 1 ELSE rl.failed_count + 1 END) >= p_max_attempts
+        THEN v_now + make_interval(secs => p_lockout_seconds)
+      ELSE NULL
+    END,
+    updated_at = v_now
+  RETURNING * INTO v_row;
+
+  RETURN QUERY SELECT
+    v_row.failed_count,
+    v_row.locked_until,
+    (v_row.locked_until IS NOT NULL AND v_row.locked_until > v_now);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.increment_login_rate_limit(TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.increment_login_rate_limit(TEXT, INTEGER, INTEGER) TO service_role;
+
+-- ----------------------------------------------------------------------------
+-- 11. RPC Atomik: Pencatatan Pelanggaran Tab (bebas race condition JSONB)
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.append_tab_violation(
+  p_id_sesi TEXT,
+  p_active_token TEXT,
+  p_entry JSONB,
+  p_max_log_items INTEGER DEFAULT 100
+)
+RETURNS TABLE(pelanggaran_tab INTEGER, log_count INTEGER, updated BOOLEAN)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_row public.log_sesi_ujian%ROWTYPE;
+  v_new_count INTEGER;
+  v_new_log JSONB;
+  v_limit INTEGER := GREATEST(1, COALESCE(p_max_log_items, 100));
+BEGIN
+  SELECT * INTO v_row
+  FROM public.log_sesi_ujian
+  WHERE id_sesi = p_id_sesi
+    AND active_token = p_active_token
+    AND status = 'BERLANGSUNG'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 0, 0, FALSE;
+    RETURN;
+  END IF;
+
+  v_new_count := COALESCE(v_row.pelanggaran_tab, 0) + 1;
+  v_new_log := COALESCE(v_row.log_pelanggaran, '[]'::jsonb) || jsonb_build_array(
+    COALESCE(p_entry, '{}'::jsonb) || jsonb_build_object('no', v_new_count)
+  );
+
+  IF jsonb_array_length(v_new_log) > v_limit THEN
+    SELECT COALESCE(jsonb_agg(elem ORDER BY ord), '[]'::jsonb)
+    INTO v_new_log
+    FROM (
+      SELECT elem, ord
+      FROM jsonb_array_elements(v_new_log) WITH ORDINALITY AS t(elem, ord)
+      ORDER BY ord DESC
+      LIMIT v_limit
+    ) sub;
+  END IF;
+
+  UPDATE public.log_sesi_ujian
+  SET pelanggaran_tab = v_new_count,
+      log_pelanggaran = v_new_log,
+      last_ping_at = NOW()
+  WHERE id_sesi = p_id_sesi;
+
+  RETURN QUERY SELECT v_new_count, jsonb_array_length(v_new_log), TRUE;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.append_tab_violation(TEXT, TEXT, JSONB, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.append_tab_violation(TEXT, TEXT, JSONB, INTEGER) TO service_role;
 
 -- ============================================================================
 -- KEAMANAN ROW LEVEL SECURITY (RLS)
@@ -223,6 +409,7 @@ ALTER TABLE public.master_mahasiswa ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.hasil_ujian ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.log_sesi_ujian ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.login_rate_limits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_token_revocations ENABLE ROW LEVEL SECURITY;
 
 -- ============================================================================
 -- DATA AWAL IDEMPOTEN
