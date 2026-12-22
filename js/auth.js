@@ -208,6 +208,10 @@ export async function handleStudentLogin(e) {
       return;
     }
 
+    if (qRes.examInfo && typeof qRes.examInfo === 'object') {
+      APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, qRes.examInfo);
+    }
+
     APP_STATE.questions = qRes.questions || [];
     if (APP_STATE.questions.length === 0) {
       showLoginAlert('Belum ada soal tersedia pada mata kuliah ini. Hubungi pengawas.', true);
@@ -217,7 +221,11 @@ export async function handleStudentLogin(e) {
     restoreExamProgress(qRes.savedProgress);
 
     APP_STATE.serverDeadlineMs = Date.now() + (qRes.sisaDetik * 1000);
-    APP_STATE.violationCount = qRes.pelanggaranTab || 0;
+    APP_STATE.violationCount = Number(
+      qRes.pelanggaranTab ??
+      (APP_STATE.examInfo && APP_STATE.examInfo.pelanggaranTab) ??
+      0
+    ) || 0;
 
     startStudentExamSession();
     showToast(res.message, 'success');
