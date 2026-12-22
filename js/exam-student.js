@@ -476,7 +476,12 @@ export function startStudentExamSession() {
   document.getElementById('exam-header-mapel').textContent = APP_STATE.examInfo.namaMapel;
   document.getElementById('exam-header-student').textContent = APP_STATE.student.nama;
   document.getElementById('exam-header-class').textContent = APP_STATE.student.kelas;
+  APP_STATE.violationCount = Math.max(
+  Number(APP_STATE.violationCount) || 0,
+  Number(APP_STATE.examInfo?.pelanggaranTab) || 0
+  );
   document.getElementById('exam-violation-count').textContent = APP_STATE.violationCount;
+
 
   initExamFontControls();
   syncFullscreenRequirementUi();
@@ -580,6 +585,84 @@ function initExamFontControls() {
 }
 
 window.adjustExamFontSize = adjustExamFontSize;
+
+export function isFullscreenRequired() {
+  const flag = APP_STATE.examInfo && APP_STATE.examInfo.wajibFullscreen;
+  return flag === true || String(flag || '').toUpperCase() === 'YA' || String(flag || '').toUpperCase() === 'TRUE';
+}
+
+export async function requestExamFullscreen() {
+  if (typeof document === 'undefined' || document.fullscreenElement) {
+    syncFullscreenRequirementUi();
+    return;
+  }
+  try {
+    if (document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+  } catch (e) {
+    showToast('Browser menolak mode layar penuh otomatis. Klik tombol Layar Penuh atau tekan F11.', 'warning');
+  } finally {
+    syncFullscreenRequirementUi();
+  }
+}
+
+window.requestExamFullscreen = requestExamFullscreen;
+
+export function syncFullscreenRequirementUi() {
+  const examView = document.getElementById('view-exam');
+  let bar = document.getElementById('exam-fullscreen-bar');
+
+  if (!examView || examView.classList.contains('hidden') || !isFullscreenRequired() || APP_STATE.isSimulation) {
+    if (bar) bar.classList.add('hidden');
+    return;
+  }
+
+  if (document.fullscreenElement) {
+    if (bar) bar.classList.add('hidden');
+    return;
+  }
+
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'exam-fullscreen-bar';
+    bar.className = 'bg-[#eef5ff] border-b border-[#b9d6ff] text-[#0b3d75] px-4 py-2 text-[13px] flex flex-wrap items-center justify-between gap-2';
+    const headerEl = examView.querySelector('header');
+    if (headerEl && headerEl.parentNode) {
+      headerEl.parentNode.insertBefore(bar, headerEl.nextSibling);
+    } else {
+      examView.prepend(bar);
+    }
+  }
+
+  bar.innerHTML = `
+    <span class="font-medium">Ujian ini mewajibkan mode layar penuh (Fullscreen).</span>
+    <button type="button" onclick="requestExamFullscreen()"
+      class="px-3 py-1 rounded-[6px] bg-[#0075de] text-white font-semibold text-[12px] hover:bg-[#005bb5] transition-colors">
+      Masuk Layar Penuh
+    </button>
+  `;
+  bar.classList.remove('hidden');
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('fullscreenchange', () => {
+    syncFullscreenRequirementUi();
+    if (
+      APP_STATE.role === 'student' &&
+      !APP_STATE.isSimulation &&
+      !APP_STATE.isSubmitting &&
+      !SYNC_QUEUE_RUNTIME.pendingSubmit &&
+      isFullscreenRequired() &&
+      !document.fullscreenElement
+    ) {
+      handleTabOrWindowViolation({
+        jenis: 'Keluar Fullscreen',
+        keterangan: 'Peserta keluar dari mode layar penuh saat ujian berlangsung'
+      });
+    }
+  });
+}
 
 export function startExamCountdownTimer() {
   if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
@@ -961,10 +1044,16 @@ export function handleTabOrWindowViolation(reasonOrPayload) {
         forceLogoutKickedSession(res.message);
         return;
       }
-      if (res && res.success && typeof res.pelanggaranTab === 'number') {
-        APP_STATE.violationCount = res.pelanggaranTab;
-        document.getElementById('exam-violation-count').textContent = res.pelanggaranTab;
-        document.getElementById('modal-violation-total').textContent = res.pelanggaranTab;
+      if (res && res.success) {
+        if (typeof res.pelanggaranTab === 'number') {
+          APP_STATE.violationCount = res.pelanggaranTab;
+          document.getElementById('exam-violation-count').textContent = res.pelanggaranTab;
+          document.getElementById('modal-violation-total').textContent = res.pelanggaranTab;
+        }
+        if (res.shouldAutoSubmit && !APP_STATE.isSubmitting && !SYNC_QUEUE_RUNTIME.pendingSubmit) {
+          showToast('Batas pelanggaran tab tercapai. Ujian dikumpulkan otomatis.', 'warning');
+          executeExamSubmission(true);
+        }
       }
     })
     .catch(() => {});
