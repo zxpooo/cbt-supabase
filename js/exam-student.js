@@ -720,7 +720,7 @@ export function renderCurrentQuestion() {
       : 'bg-[#f6f5f4] text-[#31302e] border-[#e6e6e6]';
 
     return `
-      <label onclick="selectAnswerOption('${q.idSoal}', '${origKey}', ${isKompleks})"
+      <label onclick="event.preventDefault(); selectAnswerOption('${q.idSoal}', '${origKey}', ${isKompleks})"
         class="min-h-[44px] flex items-center gap-3 p-3.5 rounded-[8px] border cursor-pointer transition-colors select-none ${cardStyle}">
         <input type="${inputType}" name="opt_${q.idSoal}" value="${origKey}" ${isChecked ? 'checked' : ''}
           class="w-4 h-4 accent-[#0075de] pointer-events-none" />
