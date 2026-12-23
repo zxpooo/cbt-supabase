@@ -1167,6 +1167,7 @@ module.exports = async function handler(req, res) {
         break;
 
       // --- MANAJEMEN AKUN MAHASISWA ---
+      case 'saveStudent':
       case 'saveStudentAccount':
         result = await saveStudentAccount(supabase, args[0], args[1]);
         break;
@@ -2104,10 +2105,12 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     skorMaksimal += bobot;
 
     const modePgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
-    const scored = scoreQuestionAnswer(q, mergedAnswers[q.id_soal] || '', modePgk);
+    const studentAnsNorm = normalizeAnswerKey(mergedAnswers[q.id_soal] || '');
+    const keyAnsNorm = normalizeAnswerKey(q.kunci_jawaban || '');
+    const scored = scoreQuestionAnswer(q, studentAnsNorm, modePgk);
     const isCorrect = scored.isCorrect;
     const earnedScore = scored.earnedScore;
-    
+
     if (isCorrect) totalBenar += 1;
     else totalSalah += 1;
     skorDiperoleh += earnedScore;
@@ -2115,7 +2118,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     detailJawaban[q.id_soal] = {
       jawaban: studentAnsNorm || '-',
       benar: isCorrect,
-      skor: isCorrect ? bobot : 0,
+      skor: earnedScore,
       durasiDetik: Number(mergedWaktuPerSoal[q.id_soal]) || 0
     };
 
