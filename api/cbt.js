@@ -1153,9 +1153,11 @@ module.exports = async function handler(req, res) {
         break;
 
       // --- MANAJEMEN BANK SOAL (PER MATA KULIAH) ---
+      case 'saveQuestion':
       case 'saveSingleQuestion':
         result = await saveSingleQuestion(supabase, args[0], args[1], args[2]);
         break;
+      case 'deleteQuestion':
       case 'deleteSingleQuestion':
         result = await deleteSingleQuestion(supabase, args[0], args[1], args[2]);
         break;
