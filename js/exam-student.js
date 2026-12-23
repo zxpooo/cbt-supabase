@@ -26,8 +26,31 @@ const SYNC_QUEUE_RUNTIME = {
   debounceTimerId: null,
   retryTimerId: null,
   pendingSubmit: false,
-  isAutoSubmit: false
+  isAutoSubmit: false,
+  answerUpdatedAt: {},
+  clearedAnswers: {}
 };
+
+function ensureAnswerSyncMeta() {
+  if (!SYNC_QUEUE_RUNTIME.answerUpdatedAt || typeof SYNC_QUEUE_RUNTIME.answerUpdatedAt !== 'object' || Array.isArray(SYNC_QUEUE_RUNTIME.answerUpdatedAt)) {
+    SYNC_QUEUE_RUNTIME.answerUpdatedAt = {};
+  }
+  if (!SYNC_QUEUE_RUNTIME.clearedAnswers || typeof SYNC_QUEUE_RUNTIME.clearedAnswers !== 'object' || Array.isArray(SYNC_QUEUE_RUNTIME.clearedAnswers)) {
+    SYNC_QUEUE_RUNTIME.clearedAnswers = {};
+  }
+}
+
+function buildSyncAnswersPayload() {
+  ensureAnswerSyncMeta();
+  const payload = Object.assign({}, APP_STATE.answers || {});
+  Object.keys(SYNC_QUEUE_RUNTIME.clearedAnswers).forEach(idSoal => {
+    const currentVal = payload[idSoal];
+    if (currentVal === undefined || currentVal === null || String(currentVal).trim() === '') {
+      payload[idSoal] = '';
+    }
+  });
+  return payload;
+}
 
 // =========================================================================
 // PELACAKAN DURASI PENGERJAAN PER SOAL (FITUR #21)
@@ -120,12 +143,15 @@ function writePersistedSyncQueue() {
   const key = getSyncQueueStorageKey(APP_STATE.idSesi);
   if (!key) return;
   try {
+    ensureAnswerSyncMeta();
     const payload = {
       idSesi: APP_STATE.idSesi,
       idUjian: APP_STATE.examInfo ? APP_STATE.examInfo.idUjian : '',
       rev: SYNC_QUEUE_RUNTIME.rev,
       syncedRev: SYNC_QUEUE_RUNTIME.syncedRev,
       answers: Object.assign({}, APP_STATE.answers || {}),
+      answerUpdatedAt: Object.assign({}, SYNC_QUEUE_RUNTIME.answerUpdatedAt),
+      clearedAnswers: Object.assign({}, SYNC_QUEUE_RUNTIME.clearedAnswers),
       doubtful: Array.isArray(APP_STATE.doubtful) ? APP_STATE.doubtful.slice() : [],
       waktuPerSoal: Object.assign({}, ensureWaktuPerSoalState()),
       pendingSubmit: Boolean(SYNC_QUEUE_RUNTIME.pendingSubmit),
@@ -134,7 +160,6 @@ function writePersistedSyncQueue() {
     };
     localStorage.setItem(key, JSON.stringify(payload));
   } catch (e) {}
-}
 
 export function clearPersistedSyncQueue(idSesi) {
   if (SYNC_QUEUE_RUNTIME.debounceTimerId) {
@@ -151,6 +176,8 @@ export function clearPersistedSyncQueue(idSesi) {
   SYNC_QUEUE_RUNTIME.isFlushing = false;
   SYNC_QUEUE_RUNTIME.pendingSubmit = false;
   SYNC_QUEUE_RUNTIME.isAutoSubmit = false;
+  SYNC_QUEUE_RUNTIME.answerUpdatedAt = {};
+  SYNC_QUEUE_RUNTIME.clearedAnswers = {};
   ITEM_TIMER_RUNTIME.activeIdSoal = null;
   ITEM_TIMER_RUNTIME.activeStartedAtMs = 0;
   ITEM_TIMER_RUNTIME.residualMsByQuestion = {};
@@ -180,16 +207,36 @@ function hydrateExamStateFromLocalQueue() {
     SYNC_QUEUE_RUNTIME.syncedRev = 0;
     SYNC_QUEUE_RUNTIME.pendingSubmit = false;
     SYNC_QUEUE_RUNTIME.isAutoSubmit = false;
+    SYNC_QUEUE_RUNTIME.answerUpdatedAt = {};
+    SYNC_QUEUE_RUNTIME.clearedAnswers = {};
     return;
   }
 
   const savedRev = Number(saved.rev) || 0;
   const savedSyncedRev = Number(saved.syncedRev) || 0;
+  const savedUpdatedAt =
+    saved.answerUpdatedAt && typeof saved.answerUpdatedAt === 'object' && !Array.isArray(saved.answerUpdatedAt)
+      ? Object.assign({}, saved.answerUpdatedAt)
+      : {};
+  const savedCleared =
+    saved.clearedAnswers && typeof saved.clearedAnswers === 'object' && !Array.isArray(saved.clearedAnswers)
+      ? Object.assign({}, saved.clearedAnswers)
+      : {};
 
   if (savedRev > savedSyncedRev || saved.pendingSubmit) {
-    if (saved.answers && typeof saved.answers === 'object') {
+    if (saved.answers && typeof saved.answers === 'object' && !Array.isArray(saved.answers)) {
       APP_STATE.answers = Object.assign({}, APP_STATE.answers || {}, saved.answers);
     }
+    // Terapkan tombstone agar jawaban yang dikosongkan offline tidak hidup kembali dari server
+    Object.keys(savedCleared).forEach(idSoal => {
+      const clearedAt = Number(savedCleared[idSoal]) || 0;
+      const ansUpdatedAt = Number(savedUpdatedAt[idSoal]) || 0;
+      const localAns = saved.answers && !Array.isArray(saved.answers) ? saved.answers[idSoal] : undefined;
+      const hasLocalNonEmpty = localAns !== undefined && localAns !== null && String(localAns).trim() !== '';
+      if (!hasLocalNonEmpty || clearedAt >= ansUpdatedAt) {
+        delete APP_STATE.answers[idSoal];
+      }
+    });
     if (Array.isArray(saved.doubtful)) {
       APP_STATE.doubtful = saved.doubtful.slice();
     }
@@ -201,6 +248,11 @@ function hydrateExamStateFromLocalQueue() {
         targetMap[k] = Math.max(currentSec, localSec);
       });
     }
+    SYNC_QUEUE_RUNTIME.answerUpdatedAt = savedUpdatedAt;
+    SYNC_QUEUE_RUNTIME.clearedAnswers = savedCleared;
+  } else {
+    SYNC_QUEUE_RUNTIME.answerUpdatedAt = savedUpdatedAt;
+    SYNC_QUEUE_RUNTIME.clearedAnswers = {};
   }
 
   SYNC_QUEUE_RUNTIME.rev = savedRev;
@@ -371,10 +423,13 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
 
   try {
     const currentItemTimes = flushActiveItemTimer();
+    ensureAnswerSyncMeta();
+    const sentClearedSnapshot = Object.assign({}, SYNC_QUEUE_RUNTIME.clearedAnswers);
+    const syncAnswersPayload = buildSyncAnswersPayload();
     const res = await runServer(
       'syncStudentProgress',
       APP_STATE.token,
-      APP_STATE.answers || {},
+      syncAnswersPayload,
       APP_STATE.doubtful || [],
       currentItemTimes
     );
