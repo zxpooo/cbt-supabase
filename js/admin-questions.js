@@ -443,13 +443,12 @@ export function renderAdminQuestionsTable() {
   if (typeof window.updateQuestionsTabBadge === 'function') {
     window.updateQuestionsTabBadge();
   } else {
-    const qBadge = document.getElementById('questions-tab-badge');
-    if (qBadge) qBadge.textContent = String(questions.length);
-  }
+  const totalQEl = document.getElementById('admin-total-questions');
+  if (totalQEl) totalQEl.textContent = String(questions.length);
 
   if (!questions.length) {
     tbody.innerHTML =
-      '<tr><td colspan="6" class="py-8 text-center text-[#615d59]">Belum ada soal pada mata kuliah ini. Gunakan form di atas atau impor Excel.</td></tr>';
+      '<tr><td colspan="8" class="py-8 text-center text-[#615d59]">Belum ada soal pada mata kuliah ini. Gunakan form di atas atau impor Excel.</td></tr>';
     return;
   }
 
@@ -495,6 +494,8 @@ export function renderAdminQuestionsTable() {
             <div class="text-[#000000] line-clamp-2">${escapeHtml(q.teksSoal)}</div>
           </td>
           <td class="py-3 px-3 font-semibold text-[#0075de] whitespace-nowrap">${escapeHtml(q.kunciJawaban)}</td>
+          <td class="py-3 px-3 font-semibold text-[#000000] whitespace-nowrap">${escapeHtml(q.bobot ?? 0)}</td>
+          <td class="py-3 px-3 text-[#615d59] whitespace-nowrap">${Number(q.ambangWaktuDetik) > 0 ? `${escapeHtml(q.ambangWaktuDetik)} dtk` : '-'}</td>
           <td class="py-3 px-3 text-right whitespace-nowrap">
             <button type="button" data-action="edit-question" data-id="${qIdSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] mr-1">Edit</button>
             <button type="button" data-action="delete-question" data-id="${qIdSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] text-[#793400] hover:bg-[#dd5b00]/10">Hapus</button>
