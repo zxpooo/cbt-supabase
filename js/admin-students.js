@@ -16,6 +16,10 @@ function hasValidStudentId(val) {
   return val !== null && val !== undefined && String(val).trim() !== '';
 }
 
+function getStudentFieldEl(primaryId, fallbackId) {
+  return document.getElementById(primaryId) || (fallbackId ? document.getElementById(fallbackId) : null);
+}
+
 async function runStudentMutationGuard(key, submitBtn, taskFn) {
   if (studentInFlightMutations.has(key)) return;
   studentInFlightMutations.add(key);
@@ -125,7 +129,7 @@ function bindStudentsTableActions(tbody) {
 }
 
 export function populateStudentsClassFilter() {
-  const select = document.getElementById('filter-students-class');
+  const select = getStudentFieldEl('filter-student-class', 'filter-students-class');
   if (!select) return;
   const prevVal = select.value;
   const students = APP_STATE.adminData?.students || [];
@@ -139,34 +143,37 @@ export function populateStudentsClassFilter() {
 }
 
 export function resetStudentForm() {
-  const form = document.getElementById('form-student');
+  const form = getStudentFieldEl('form-student-account-modal', 'form-student');
   if (form) form.reset();
-  const idEl = document.getElementById('s-id');
+  const idEl = getStudentFieldEl('mhs-original-nama', 's-id');
   if (idEl) idEl.value = '';
-  const titleEl = document.getElementById('s-form-title');
+  const titleEl = getStudentFieldEl('student-modal-title', 's-form-title');
   if (titleEl) titleEl.textContent = 'Tambah Akun Mahasiswa';
   const cancelBtn = document.getElementById('btn-cancel-edit-s');
   if (cancelBtn) cancelBtn.classList.add('hidden');
 }
 
 export function editStudentInForm(idMahasiswa) {
-  const s = (APP_STATE.adminData?.students || []).find(
-    item => String(item.idMahasiswa) === String(idMahasiswa)
+  const students = APP_STATE.adminData?.students || [];
+  const s = students.find(
+    item =>
+      String(item.idMahasiswa ?? '') === String(idMahasiswa) ||
+      String(item.nama ?? '') === String(idMahasiswa)
   );
   if (!s) {
     showToast('Data mahasiswa tidak ditemukan.', 'error');
     return;
   }
-  const setVal = (id, val) => {
-    const el = document.getElementById(id);
+  const setVal = (primaryId, fallbackId, val) => {
+    const el = getStudentFieldEl(primaryId, fallbackId);
     if (el) el.value = val ?? '';
   };
-  setVal('s-id', s.idMahasiswa);
-  setVal('s-nama', s.nama);
-  setVal('s-kelas', s.kelas);
-  setVal('s-nim', s.nim || '');
-  setVal('s-password', '');
-  const titleEl = document.getElementById('s-form-title');
+  setVal('mhs-original-nama', 's-id', s.idMahasiswa || s.nama || '');
+  setVal('mhs-nama', 's-nama', s.nama);
+  setVal('mhs-kelas', 's-kelas', s.kelas);
+  setVal('mhs-nim', 's-nim', s.nim || '');
+  setVal('mhs-password', 's-password', '');
+  const titleEl = getStudentFieldEl('student-modal-title', 's-form-title');
   if (titleEl) titleEl.textContent = `Edit Mahasiswa: ${s.nama}`;
   const cancelBtn = document.getElementById('btn-cancel-edit-s');
   if (cancelBtn) cancelBtn.classList.remove('hidden');
@@ -174,7 +181,7 @@ export function editStudentInForm(idMahasiswa) {
 }
 
 export function openStudentAccountModal(idMahasiswa = '') {
-  if (hasValidStudentId(idMahasiswa)) {
+  if (hasValidStudentId(idMahasiswa) && idMahasiswa !== 'add') {
     editStudentInForm(idMahasiswa);
   } else {
     resetStudentForm();
@@ -184,22 +191,18 @@ export function openStudentAccountModal(idMahasiswa = '') {
   if (modal) modal.classList.remove('hidden');
 
   setTimeout(() => {
-    document.getElementById('s-nama')?.focus();
+    getStudentFieldEl('mhs-nama', 's-nama')?.focus();
   }, 50);
-}
-
-export function closeStudentAccountModal() {
-  document.getElementById('modal-student-account')?.classList.add('hidden');
 }
 
 export async function handleSaveStudent(e) {
   e.preventDefault();
   const payload = {
-    idMahasiswa: (document.getElementById('s-id')?.value || '').trim(),
-    nama: (document.getElementById('s-nama')?.value || '').trim(),
-    kelas: (document.getElementById('s-kelas')?.value || '').trim(),
-    nim: (document.getElementById('s-nim')?.value || '').trim(),
-    password: (document.getElementById('s-password')?.value || '').trim()
+    idMahasiswa: (getStudentFieldEl('mhs-original-nama', 's-id')?.value || '').trim(),
+    nama: (getStudentFieldEl('mhs-nama', 's-nama')?.value || '').trim(),
+    kelas: (getStudentFieldEl('mhs-kelas', 's-kelas')?.value || '').trim(),
+    nim: (getStudentFieldEl('mhs-nim', 's-nim')?.value || '').trim(),
+    password: (getStudentFieldEl('mhs-password', 's-password')?.value || '').trim()
   };
 
   if (!payload.nama || !payload.kelas) {
@@ -219,6 +222,7 @@ export async function handleSaveStudent(e) {
       }
       await refreshAdminData();
       resetStudentForm();
+      closeStudentAccountModal();
       hideLoader();
       showToast(res.message || 'Akun mahasiswa berhasil disimpan.', 'success');
     } catch (err) {
@@ -321,7 +325,9 @@ export function renderAdminStudentsTable() {
   const nimHeader = document.getElementById('admin-students-nim-header');
   if (nimHeader) nimHeader.classList.toggle('hidden', !hasNim);
 
-  const classFilter = (document.getElementById('filter-students-class')?.value || '').trim();
+  const classFilter = (
+    getStudentFieldEl('filter-student-class', 'filter-students-class')?.value || ''
+  ).trim();
   const search = (document.getElementById('filter-students-search')?.value || '').trim().toLowerCase();
   const students = APP_STATE.adminData?.students || [];
   const normalizedStudents = students.map(normalizeStudentItem).filter(Boolean);
