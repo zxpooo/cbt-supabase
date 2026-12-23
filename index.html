@@ -1640,16 +1640,27 @@
       }, 80);
     };
 
- window.closeAdminExamMoreMenu = function(returnFocus = false) {
-   const menu = document.getElementById('admin-exam-more-menu');
-   const trigger = document.getElementById('btn-admin-exam-more');
-   if (!menu || menu.classList.contains('hidden')) return;
-   menu.classList.add('hidden');
-   if (trigger) {
-     trigger.setAttribute('aria-expanded', 'false');
-     if (returnFocus) trigger.focus();
-   }
- };
+    window.togglePasswordVisibility = function(inputId, btnEl) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      if (btnEl) {
+        btnEl.setAttribute('aria-pressed', String(isHidden));
+        btnEl.classList.toggle('text-[#0075de]', isHidden);
+      }
+    };
+
+   window.closeAdminExamMoreMenu = function(returnFocus = false) {
+     const menu = document.getElementById('admin-exam-more-menu');
+     const trigger = document.getElementById('btn-admin-exam-more');
+     if (!menu || menu.classList.contains('hidden')) return;
+     menu.classList.add('hidden');
+     if (trigger) {
+       trigger.setAttribute('aria-expanded', 'false');
+       if (returnFocus) trigger.focus();
+     }
+   };
 
    window.toggleAdminExamMoreMenu = function(event) {
      if (event) event.stopPropagation();
