@@ -237,6 +237,10 @@ export function renderResultsTable() {
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 text-[#dd5b00] shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </button>`
       : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0</span>`;
+    const isPassedKkm = nilaiAkhir >= kkmValue;
+    const kkmBadgeHtml = isPassedKkm
+      ? `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 text-[11px] font-semibold inline-block">Lulus KKM</span></div>`
+      : `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[11px] font-semibold inline-block">Belum Lulus</span></div>`;
     const speedInfo = evaluateResultTimingStats(r);
     const speedHintHtml = speedInfo.isSpeeding
       ? `<div class="mt-1">
@@ -269,7 +273,10 @@ export function renderResultsTable() {
         </td>
         ${hasNim ? `<td class="py-3.5 px-4 text-[13px] font-mono text-[#615d59]">${escapeHtml(nimVal || '-')}</td>` : ''}
         <td class="py-3.5 px-4 whitespace-nowrap"><span class="notion-pill whitespace-nowrap inline-block px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]">${escapeHtml(r.kelas)}</span></td>
-        <td class="py-3.5 px-4 font-bold text-[#0075de] text-[15px]">${escapeHtml(nilaiAkhir)}</td>
+        <td class="py-3.5 px-4">
+          <div class="font-bold text-[#0075de] text-[15px]">${escapeHtml(nilaiAkhir)}</div>
+          ${kkmBadgeHtml}
+        </td>
         <td class="py-3.5 px-4 text-[13px]">
           <span class="text-[#000000] font-medium">${escapeHtml(totalBenar)} Benar</span>
           <span class="text-[#a39e98] mx-1">/</span>
@@ -550,7 +557,7 @@ export function renderStudentResultDetailBody() {
     const itemSeconds = hasTimingKey ? waktuMap[q.idSoal] : null;
     const itemThreshold = getQuestionSpeedThresholdSec(q);
     const isFastItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > 0 && itemSeconds <= itemThreshold;
-    const isWarnItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > SPEEDING_FAST_ITEM_SEC && itemSeconds < SPEEDING_WARNING_AVG_SEC;
+    const isWarnItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > itemThreshold && itemSeconds < SPEEDING_WARNING_AVG_SEC;
 
     return { q, studentAns, isCorrect, earnedScore, itemSeconds, isFastItem, isWarnItem };
   });
@@ -751,16 +758,19 @@ export function exportResultsToCsv() {
   const hasNim = shouldShowNimColumn(rows, nimLookup);
   const kodeUjian = APP_STATE.adminData?.config?.kodeUjian || 'CBT';
   const safeCode = String(kodeUjian).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const kkmValue = getSafeKkmValue(APP_STATE.adminData?.config);
   const headers = hasNim
-    ? ['Timestamp', 'Nama_Mahasiswa', 'NIM', 'Kelas', 'Nilai_Akhir', 'Total_Benar', 'Total_Salah', 'Pelanggaran_Tab', 'Kode_Ujian']
-    : ['Timestamp', 'Nama_Mahasiswa', 'Kelas', 'Nilai_Akhir', 'Total_Benar', 'Total_Salah', 'Pelanggaran_Tab', 'Kode_Ujian'];
+    ? ['Timestamp', 'Nama_Mahasiswa', 'NIM', 'Kelas', 'Nilai_Akhir', 'Total_Benar', 'Total_Salah', 'Pelanggaran_Tab', 'Kode_Ujian', 'Status_KKM', 'Status_Pengumpulan']
+    : ['Timestamp', 'Nama_Mahasiswa', 'Kelas', 'Nilai_Akhir', 'Total_Benar', 'Total_Salah', 'Pelanggaran_Tab', 'Kode_Ujian', 'Status_KKM', 'Status_Pengumpulan'];
 
   const csvLines = [headers.join(',')];
   rows.forEach(r => {
     const nimVal = resolveStudentNim(r, nimLookup);
+    const nilaiAkhir = Number(r.nilaiAkhir) || 0;
+    const statusKkm = nilaiAkhir >= kkmValue ? 'Lulus' : 'Belum Lulus';
     const vals = hasNim
-      ? [r.timestamp, r.namaMahasiswa, nimVal, r.kelas, Number(r.nilaiAkhir) || 0, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, kodeUjian]
-      : [r.timestamp, r.namaMahasiswa, r.kelas, Number(r.nilaiAkhir) || 0, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, kodeUjian];
+      ? [r.timestamp, r.namaMahasiswa, nimVal, r.kelas, nilaiAkhir, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, kodeUjian, statusKkm, r.statusPengumpulan || '-']
+      : [r.timestamp, r.namaMahasiswa, r.kelas, nilaiAkhir, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, kodeUjian, statusKkm, r.statusPengumpulan || '-'];
     csvLines.push(vals.map(v => `"${String(sanitizeSpreadsheetCell(v)).replace(/"/g, '""')}"`).join(','));
   });
 
@@ -817,29 +827,6 @@ function ensureResultsExcelExportUi() {
   }
 }
 
-function autoFitWorksheetColumns(ws, aoaRows, minW = 10, maxW = 45) {
-  if (!Array.isArray(aoaRows) || aoaRows.length === 0) return;
-  const colCount = aoaRows.reduce((max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), 0);
-  const cols = [];
-
-  for (let c = 0; c < colCount; c++) {
-    let widest = minW;
-    for (let r = 0; r < aoaRows.length; r++) {
-      const cellVal = aoaRows[r] && aoaRows[r][c] !== undefined && aoaRows[r][c] !== null
-        ? String(aoaRows[r][c])
-        : '';
-      if (r < 4 && c === 0) continue;
-      const lines = cellVal.split('\n');
-      const longestLine = lines.reduce((m, line) => Math.max(m, line.length), 0);
-      if (longestLine + 3 > widest) {
-        widest = Math.min(maxW, longestLine + 3);
-      }
-    }
-    cols.push({ wch: widest });
-  }
-  ws['!cols'] = cols;
-}
-
 function applyExcelHeaderStyle(row) {
   row.eachCell((cell) => {
     cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
@@ -869,10 +856,12 @@ function applyExcelDataBorders(row) {
   });
 }
 
-function autoFitExcelJsColumns(sheet, minW = 10, maxW = 42) {
+function autoFitExcelJsColumns(sheet, minW = 10, maxW = 42, skipRows = []) {
+  const skipSet = new Set(skipRows);
   sheet.columns.forEach((col) => {
     let widest = minW;
     col.eachCell({ includeEmpty: false }, (cell) => {
+      if (skipSet.has(Number(cell.row))) return;
       const val = cell.value !== null && cell.value !== undefined ? String(cell.value) : '';
       const longest = val.split('\n').reduce((m, s) => Math.max(m, s.length), 0);
       if (longest + 3 > widest) widest = Math.min(maxW, longest + 3);
@@ -923,7 +912,7 @@ export async function exportResultsToExcel() {
 
     // SHEET 1: REKAP NILAI & STATISTIK
     const ws1 = wb.addWorksheet('Rekap Nilai & Statistik', {
-      views: [{ state: 'frozen', ySplit: 12 }]
+      views: [{ state: 'frozen', ySplit: 13 }]
     });
     const title1 = ws1.addRow(['LAPORAN REKAPITULASI HASIL UJIAN BERBASIS KOMPUTER (CBT)']);
     title1.font = { bold: true, size: 13 };
@@ -941,15 +930,17 @@ export async function exportResultsToExcel() {
     ws1.addRow([]);
 
     const header1Cols = hasNim
-      ? ['No', 'Waktu Pengumpulan', 'Nama Mahasiswa', 'NIM', 'Kelas', 'Nilai Akhir', 'Total Benar', 'Total Salah', 'Pelanggaran Tab', 'Status Pengumpulan', 'Kode Ujian']
-      : ['No', 'Waktu Pengumpulan', 'Nama Mahasiswa', 'Kelas', 'Nilai Akhir', 'Total Benar', 'Total Salah', 'Pelanggaran Tab', 'Status Pengumpulan', 'Kode Ujian'];
+      ? ['No', 'Waktu Pengumpulan', 'Nama Mahasiswa', 'NIM', 'Kelas', 'Nilai Akhir', 'Status KKM', 'Total Benar', 'Total Salah', 'Pelanggaran Tab', 'Status Pengumpulan', 'Kode Ujian']
+      : ['No', 'Waktu Pengumpulan', 'Nama Mahasiswa', 'Kelas', 'Nilai Akhir', 'Status KKM', 'Total Benar', 'Total Salah', 'Pelanggaran Tab', 'Status Pengumpulan', 'Kode Ujian'];
     applyExcelHeaderStyle(ws1.addRow(header1Cols));
 
     rows.forEach((r, idx) => {
       const nimVal = resolveStudentNim(r, nimLookup);
+      const nilaiAkhir = Number(r.nilaiAkhir) || 0;
+      const statusKkm = nilaiAkhir >= kkmValue ? 'Lulus' : 'Belum Lulus';
       const dataRow = ws1.addRow(hasNim
-        ? [idx + 1, sanitizeSpreadsheetCell(r.timestamp || '-'), sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(nimVal || '-'), sanitizeSpreadsheetCell(r.kelas || '-'), Number(r.nilaiAkhir) || 0, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, sanitizeSpreadsheetCell(r.statusPengumpulan || '-'), sanitizeSpreadsheetCell(kodeUjian)]
-        : [idx + 1, sanitizeSpreadsheetCell(r.timestamp || '-'), sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-'), Number(r.nilaiAkhir) || 0, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, sanitizeSpreadsheetCell(r.statusPengumpulan || '-'), sanitizeSpreadsheetCell(kodeUjian)]
+        ? [idx + 1, sanitizeSpreadsheetCell(r.timestamp || '-'), sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(nimVal || '-'), sanitizeSpreadsheetCell(r.kelas || '-'), nilaiAkhir, statusKkm, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, sanitizeSpreadsheetCell(r.statusPengumpulan || '-'), sanitizeSpreadsheetCell(kodeUjian)]
+        : [idx + 1, sanitizeSpreadsheetCell(r.timestamp || '-'), sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-'), nilaiAkhir, statusKkm, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, sanitizeSpreadsheetCell(r.statusPengumpulan || '-'), sanitizeSpreadsheetCell(kodeUjian)]
       );
       applyExcelDataBorders(dataRow);
     });
@@ -957,12 +948,12 @@ export async function exportResultsToExcel() {
     const avgCorrect = rows.reduce((acc, r) => acc + (Number(r.totalBenar) || 0), 0) / nRows;
     const avgWrong = rows.reduce((acc, r) => acc + (Number(r.totalSalah) || 0), 0) / nRows;
     const sumRow1 = ws1.addRow(hasNim
-      ? ['', '', 'RATA-RATA / TOTAL', '', '', Number(meanScore.toFixed(2)), Number(avgCorrect.toFixed(2)), Number(avgWrong.toFixed(2)), totalViolations, '', '']
-      : ['', '', 'RATA-RATA / TOTAL', '', Number(meanScore.toFixed(2)), Number(avgCorrect.toFixed(2)), Number(avgWrong.toFixed(2)), totalViolations, '', '']
+      ? ['', '', 'RATA-RATA / TOTAL', '', '', Number(meanScore.toFixed(2)), '', Number(avgCorrect.toFixed(2)), Number(avgWrong.toFixed(2)), totalViolations, '', '']
+      : ['', '', 'RATA-RATA / TOTAL', '', Number(meanScore.toFixed(2)), '', Number(avgCorrect.toFixed(2)), Number(avgWrong.toFixed(2)), totalViolations, '', '']
     );
     sumRow1.font = { bold: true };
     applyExcelDataBorders(sumRow1);
-    autoFitExcelJsColumns(ws1, 10, 38);
+    autoFitExcelJsColumns(ws1, 10, 38, [1]);
 
     // SHEET 2: MATRIKS JAWABAN MENTAH
     const ws2 = wb.addWorksheet('Matriks Jawaban Mentah', {
@@ -1005,7 +996,7 @@ export async function exportResultsToExcel() {
       });
       applyExcelDataBorders(ws2.addRow([...idPrefix, ...choiceCells, Number(r.pelanggaranTab) || 0]));
     });
-    autoFitExcelJsColumns(ws2, 8, 32);
+    autoFitExcelJsColumns(ws2, 8, 32, [1, 2, 4]);
 
     // SHEET 3: MATRIKS JAWABAN & DURASI PER SOAL (#14)
     const wsDurasi = wb.addWorksheet('Jawaban & Durasi per Soal', {
@@ -1040,7 +1031,7 @@ export async function exportResultsToExcel() {
       const avgSec = timedCount > 0 ? Number((totalSec / timedCount).toFixed(1)) : '-';
       applyExcelDataBorders(wsDurasi.addRow([...idPrefix, ...cells, totalSec, avgSec]));
     });
-    autoFitExcelJsColumns(wsDurasi, 9, 28);
+    autoFitExcelJsColumns(wsDurasi, 9, 28, [1, 2]);
 
     // SHEET 4: ANALISIS BUTIR SOAL & PSIKOMETRI
     const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -1079,7 +1070,7 @@ export async function exportResultsToExcel() {
         sanitizeSpreadsheetCell(item.tindakLanjut || '-')
       ]));
     });
-    autoFitExcelJsColumns(ws3, 10, 48);
+    autoFitExcelJsColumns(ws3, 10, 48, [1]);
 
     const buffer = await wb.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -1142,17 +1133,19 @@ export function exportResultsToPdf() {
   doc.text(`Rata-rata: ${meanScore}  |  Tertinggi: ${maxScore}  |  Terendah: ${minScore}  |  Lulus KKM ${kkmValue}: ${passedCount}/${rows.length} (${passPct}%)  |  Dicetak: ${new Date().toLocaleString('id-ID')}`, 105, 27, { align: 'center' });
 
   const head = [hasNim
-    ? ['No', 'Nama Mahasiswa', 'NIM', 'Kelas', 'Nilai', 'Benar/Salah', 'Tab', 'Waktu Kumpul']
-    : ['No', 'Nama Mahasiswa', 'Kelas', 'Nilai', 'Benar/Salah', 'Tab', 'Waktu Kumpul']
+    ? ['No', 'Nama Mahasiswa', 'NIM', 'Kelas', 'Nilai', 'KKM', 'Benar/Salah', 'Tab', 'Waktu Kumpul']
+    : ['No', 'Nama Mahasiswa', 'Kelas', 'Nilai', 'KKM', 'Benar/Salah', 'Tab', 'Waktu Kumpul']
   ];
 
   const body = rows.map((r, idx) => {
     const nimVal = resolveStudentNim(r, nimLookup) || '-';
+    const nilaiAkhir = Number(r.nilaiAkhir) || 0;
+    const statusKkm = nilaiAkhir >= kkmValue ? 'Lulus' : 'Belum';
     const bs = `${Number(r.totalBenar) || 0} / ${Number(r.totalSalah) || 0}`;
     const viol = `${Number(r.pelanggaranTab) || 0}x`;
     return hasNim
-      ? [idx + 1, r.namaMahasiswa || '-', nimVal, r.kelas || '-', Number(r.nilaiAkhir) || 0, bs, viol, r.timestamp || '-']
-      : [idx + 1, r.namaMahasiswa || '-', r.kelas || '-', Number(r.nilaiAkhir) || 0, bs, viol, r.timestamp || '-'];
+      ? [idx + 1, r.namaMahasiswa || '-', nimVal, r.kelas || '-', nilaiAkhir, statusKkm, bs, viol, r.timestamp || '-']
+      : [idx + 1, r.namaMahasiswa || '-', r.kelas || '-', nilaiAkhir, statusKkm, bs, viol, r.timestamp || '-'];
   });
 
   if (typeof doc.autoTable === 'function') {
@@ -1161,9 +1154,11 @@ export function exportResultsToPdf() {
       head,
       body,
       theme: 'grid',
-      styles: { fontSize: 8.5, cellPadding: 2.2 },
+      styles: { fontSize: 8, cellPadding: 2.2 },
       headStyles: { fillColor: [0, 117, 222], textColor: 255, halign: 'center' },
-      columnStyles: { 0: { halign: 'center', cellWidth: 10 } }
+      columnStyles: hasNim
+        ? { 0: { halign: 'center', cellWidth: 9 }, 4: { halign: 'center', cellWidth: 12 }, 5: { halign: 'center', cellWidth: 14 }, 7: { halign: 'center', cellWidth: 11 } }
+        : { 0: { halign: 'center', cellWidth: 9 }, 3: { halign: 'center', cellWidth: 12 }, 4: { halign: 'center', cellWidth: 14 }, 6: { halign: 'center', cellWidth: 11 } }
     });
   } else {
     showToast('Plugin jspdf-autotable belum termuat. Silakan muat ulang halaman.', 'error');
@@ -1207,16 +1202,14 @@ export async function handleBatchDeleteResults(deleteAll) {
   showLoader('Menghapus data rekap hasil ujian...');
   try {
     const res = await runServer('deleteExamResultsBatch', APP_STATE.token, targets, Boolean(deleteAll), APP_STATE.selectedExamId);
-    await loadAdminDashboard(false);
-    hideLoader();
-    if (!res.success) {
-      showToast(res.message, 'error');
+    if (!res || !res.success) {
+      hideLoader();
+      showToast((res && res.message) || 'Gagal menghapus rekap hasil ujian.', 'error');
       return;
     }
-    showToast(res.message, 'success');
-  } catch (err) {
+    await loadAdminDashboard(false);
     hideLoader();
-    showToast('Gagal menghapus rekap hasil: ' + err.message, 'error');
+    showToast(res.message, 'success');
   }
 }
 
@@ -1434,6 +1427,7 @@ function buildPsychometricMeterHtml(value, type) {
 function ensureItemAnalysisEnhancementsUi() {
   const panel = document.getElementById('admin-panel-analysis');
   const tbody = document.getElementById('admin-analysis-tbody');
+  if (!tbody) return;
   const tableCard = tbody ? tbody.closest('.notion-card') : null;
 
   if (panel && tableCard && !document.getElementById('analysis-visual-summary-card')) {
@@ -1559,9 +1553,9 @@ export function renderItemAnalysisTable() {
 
   const allItems = Array.isArray(analysis.items) ? analysis.items : [];
 
-  const countDiterima = allItems.filter(it => String(it.statusButir).includes('Diterima')).length;
-  const countRevisi = allItems.filter(it => String(it.statusButir).includes('Revisi')).length;
-  const countDitolak = allItems.filter(it => String(it.statusButir).includes('Ditolak')).length;
+  const countDiterima = allItems.filter(it => String(it.statusButir || '').toLowerCase().includes('diterima')).length;
+  const countRevisi = allItems.filter(it => String(it.statusButir || '').toLowerCase().includes('revisi')).length;
+  const countDitolak = allItems.filter(it => String(it.statusButir || '').toLowerCase().includes('ditolak')).length;
   const countLainnya = Math.max(0, allItems.length - countDiterima - countRevisi - countDitolak);
 
   const stackedBarEl = document.getElementById('analysis-status-stacked-bar');
@@ -1997,10 +1991,15 @@ export function openExamReportPrintModal() {
     year: 'numeric'
   });
 
-  const registeredCount = kelasFilter
-    ? students.filter(s => s.kelas === kelasFilter).length
+  const normKelas = kelasFilter.trim().toLowerCase();
+  const registeredCount = normKelas
+    ? students.filter(s => String(s.kelas || '').trim().toLowerCase() === normKelas).length
     : students.length;
 
+  const activeSearchVal = (document.getElementById('filter-result-search')?.value || '').trim();
+  if (activeSearchVal) {
+    showToast(`Perhatian: filter pencarian "${activeSearchVal}" sedang aktif. Jumlah peserta Hadir pada Berita Acara hanya menghitung hasil yang tampil.`, 'warning');
+  }
   const violators = results.filter(r => (Number(r.pelanggaranTab) || 0) > 0);
   const defaultNote = violators.length > 0
     ? `Ujian berlangsung tertib. Tercatat ${violators.length} peserta mengalami peringatan perpindahan tab/jendela oleh sistem (rincian terlampir).`
@@ -2069,7 +2068,7 @@ export function executePrintExamReport(e) {
         <td class="c">${escapeHtml(r.timestamp || '-')}</td>
         <td class="c"><strong>${escapeHtml(nilaiAkhir)}</strong></td>
         <td class="c">${escapeHtml(totalBenar)} / ${escapeHtml(totalSalah)}</td>
-        <td class="c">${violCount > 0 ? `${escapeHtml(violCount)}x Tab` : 'Tertib'}</td>
+        <td class="c">${nilaiAkhir >= kkmValue ? 'Lulus' : 'Belum Lulus'} &bull; ${violCount > 0 ? `${escapeHtml(violCount)}x Tab` : 'Tertib'}</td>
       </tr>
     `;
     }).join('')
