@@ -168,12 +168,18 @@ export function resetStudentForm() {
 }
 
 export function editStudentInForm(idMahasiswa) {
-  const students = APP_STATE.adminData?.students || [];
-  const s = students.find(
-    item =>
-      String(item.idMahasiswa ?? '') === String(idMahasiswa) ||
-      String(item.nama ?? '') === String(idMahasiswa)
-  );
+  const rawStudents = APP_STATE.adminData?.students || [];
+  const target = String(idMahasiswa ?? '').trim();
+  const s = rawStudents
+    .map(normalizeStudentItem)
+    .filter(Boolean)
+    .find(
+      item =>
+        String(item.id ?? '') === target ||
+        String(item.idMahasiswa ?? '') === target ||
+        String(item.nim ?? '') === target ||
+        String(item.nama ?? '') === target
+    );
   if (!s) {
     showToast('Data mahasiswa tidak ditemukan.', 'error');
     return;
@@ -182,7 +188,7 @@ export function editStudentInForm(idMahasiswa) {
     const el = getStudentFieldEl(primaryId, fallbackId);
     if (el) el.value = val ?? '';
   };
-  setVal('mhs-original-nama', 's-id', s.idMahasiswa || s.nama || '');
+  setVal('mhs-original-nama', 's-id', s.id || s.idMahasiswa || s.nim || s.nama || '');
   setVal('mhs-nama', 's-nama', s.nama);
   setVal('mhs-kelas', 's-kelas', s.kelas);
   setVal('mhs-nim', 's-nim', s.nim || '');
