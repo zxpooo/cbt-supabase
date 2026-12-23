@@ -51,6 +51,7 @@ export async function loadPublicExamList() {
     APP_STATE.cbtGuideHtml = cleanGuide || DEFAULT_CBT_GUIDE_HTML;
     renderLoginCbtGuide();
 
+    if (!container) return;
     cachedPublicExams = res.exams;
     // Tampilkan ujian yang AKTIF maupun yang terjadwal (BELUM_DIBUKA)
     const visibleExams = res.exams.filter(ex => ex.statusUjian !== 'DITUTUP');
@@ -64,7 +65,7 @@ export async function loadPublicExamList() {
       if (ex.statusUjian === 'BELUM_DIBUKA') {
         const jadwalText = formatJadwalLokal(ex.waktuBuka);
         return `
-          <button type="button" onclick="fillExamCode('${escapeHtml(ex.kodeUjian)}')"
+          <button type="button" data-exam-code="${escapeHtml(ex.kodeUjian)}" onclick="fillExamCode(this.dataset.examCode)"
             class="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f6f5f4] hover:bg-[#e6e6e6]/60 text-[#31302e] border border-[#dd5b00]/40 text-[13px] font-medium transition-colors inline-flex items-center gap-1.5 flex-wrap text-left">
             <span class="w-2 h-2 rounded-full bg-[#dd5b00] shrink-0"></span>
             <span class="font-mono font-semibold text-[#793400]">${escapeHtml(ex.kodeUjian)}</span>
@@ -76,7 +77,7 @@ export async function loadPublicExamList() {
       }
 
       return `
-        <button type="button" onclick="fillExamCode('${escapeHtml(ex.kodeUjian)}')"
+        <button type="button" data-exam-code="${escapeHtml(ex.kodeUjian)}" onclick="fillExamCode(this.dataset.examCode)"
           class="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] text-[13px] font-medium transition-colors inline-flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-[#1aae39] shrink-0"></span>
           <span class="font-mono font-semibold text-[#0075de]">${escapeHtml(ex.kodeUjian)}</span>
@@ -207,6 +208,10 @@ export async function handleStudentLogin(e) {
     if (res.alreadySubmitted) {
       hideLoader();
       clearLocalExamStorage(res.idSesi);
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.isExamStarted = false;
+      updateExamSyncStatus('done');
       renderStudentResultView(res.resultSummary);
       return;
     }
@@ -273,10 +278,17 @@ export async function handleStudentLogin(e) {
     if (statusSesi === 'MENUNGGU_MULAI') {
       hideLoader();
       if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
+        const discardToken = APP_STATE.token;
         APP_STATE.role = null;
         APP_STATE.token = null;
         APP_STATE.idSesi = null;
+        APP_STATE.student = null;
+        APP_STATE.examInfo = null;
         APP_STATE.isExamStarted = false;
+        updateExamSyncStatus('done');
+        if (discardToken) {
+          Promise.resolve(runServer('logoutSession', discardToken)).catch(() => {});
+        }
         showLoginAlert(
           'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
           true
@@ -298,10 +310,17 @@ export async function handleStudentLogin(e) {
           APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, qRes.examInfo);
         }
         if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
+          const discardToken = APP_STATE.token;
           APP_STATE.role = null;
           APP_STATE.token = null;
           APP_STATE.idSesi = null;
+          APP_STATE.student = null;
+          APP_STATE.examInfo = null;
           APP_STATE.isExamStarted = false;
+          updateExamSyncStatus('done');
+          if (discardToken) {
+            Promise.resolve(runServer('logoutSession', discardToken)).catch(() => {});
+          }
           showLoginAlert(
             'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
             true
@@ -311,10 +330,14 @@ export async function handleStudentLogin(e) {
         showPreStartGate(qRes.jumlahSoal ?? qRes.examInfo?.jumlahSoal);
         return;
       }
+
       APP_STATE.role = null;
       APP_STATE.token = null;
       APP_STATE.idSesi = null;
       APP_STATE.isExamStarted = false;
+      APP_STATE.student = null;
+      APP_STATE.examInfo = null;
+      updateExamSyncStatus('done');
       showLoginAlert((qRes && qRes.message) || 'Gagal memuat soal ujian.', true);
       return;
     }
@@ -325,14 +348,45 @@ export async function handleStudentLogin(e) {
 
     APP_STATE.questions = qRes.questions || [];
     if (APP_STATE.questions.length === 0) {
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.student = null;
+      APP_STATE.examInfo = null;
+      APP_STATE.isExamStarted = false;
+      updateExamSyncStatus('done');
       showLoginAlert('Belum ada soal tersedia pada mata kuliah ini. Hubungi pengawas.', true);
+      return;
+    }
+
+    if (isFullscreenRequired() && !isFullscreenApiSupported()) {
+      const discardToken = APP_STATE.token;
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.student = null;
+      APP_STATE.examInfo = null;
+      APP_STATE.questions = [];
+      APP_STATE.isExamStarted = false;
+      APP_STATE.fullscreenResumeRequired = false;
+      updateExamSyncStatus('done');
+      if (discardToken) {
+        Promise.resolve(runServer('logoutSession', discardToken)).catch(() => {});
+      }
+      showLoginAlert(
+        'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
+        true
+      );
       return;
     }
 
     APP_STATE.currentIndex = 0;
     restoreExamProgress(qRes.savedProgress);
 
-    APP_STATE.serverDeadlineMs = Date.now() + (qRes.sisaDetik * 1000);
+    const sisaDetikNum = Number(qRes.sisaDetik);
+    APP_STATE.serverDeadlineMs = Number.isFinite(sisaDetikNum)
+      ? Date.now() + Math.max(0, sisaDetikNum) * 1000
+      : 0;
     APP_STATE.violationCount = Number(
       qRes.pelanggaranTab ??
       (APP_STATE.examInfo && APP_STATE.examInfo.pelanggaranTab) ??
@@ -347,19 +401,6 @@ export async function handleStudentLogin(e) {
       isFullscreenApiSupported() &&
       !getFullscreenElement();
     APP_STATE.fullscreenResumeRequired = needResumeFullscreen;
-
-    if (isFullscreenRequired() && !isFullscreenApiSupported()) {
-      APP_STATE.role = null;
-      APP_STATE.token = null;
-      APP_STATE.idSesi = null;
-      APP_STATE.isExamStarted = false;
-      APP_STATE.fullscreenResumeRequired = false;
-      showLoginAlert(
-        'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
-        true
-      );
-      return;
-    }
 
     startStudentExamSession();
     if (needResumeFullscreen) {
@@ -416,6 +457,10 @@ export async function handleAdminLogin(e) {
     showToast(`Selamat datang, ${staffProfile.nama}.`, 'success');
   } catch (err) {
     hideLoader();
+    APP_STATE.role = null;
+    APP_STATE.staffProfile = null;
+    APP_STATE.token = null;
+    APP_STATE.selectedExamId = null;
     showLoginAlert('Gagal login pengelola: ' + err.message, true);
   }
 }
@@ -447,6 +492,7 @@ export function resetToLogin() {
     clearTimeout(APP_STATE.fullscreenReenterTimerId);
     APP_STATE.fullscreenReenterTimerId = null;
   }
+  hideLoader();
   closeExamPreStartModal();
   closeFullscreenResumeModal();
   const modalViolation = document.getElementById('modal-violation');
@@ -462,6 +508,9 @@ export function resetToLogin() {
   APP_STATE.isReenteringFullscreen = false;
   APP_STATE.fullscreenUnsupportedNotified = false;
   APP_STATE.currentIndex = 0;
+  APP_STATE.activeQuestionId = null;
+  APP_STATE.activeQuestionEnteredAt = 0;
+  APP_STATE.isDirty = false;
   APP_STATE.lastViolationTimestamp = 0;
   APP_STATE.serverDeadlineMs = 0;
   APP_STATE.waktuPerSoal = {};
@@ -469,6 +518,21 @@ export function resetToLogin() {
   APP_STATE.role = null;
   APP_STATE.staffProfile = null;
   APP_STATE.dosenList = [];
+  APP_STATE.proctoringSessions = [];
+  APP_STATE.proctoringWaitingSessions = [];
+  APP_STATE.proctoringWaitingCount = 0;
+  APP_STATE.proctoringWaitingLoaded = false;
+  if (APP_STATE.adminData && typeof APP_STATE.adminData === 'object') {
+    APP_STATE.adminData = {
+      config: {},
+      questions: [],
+      results: [],
+      students: [],
+      exams: [],
+      analysis: null,
+      hasNimColumn: false
+    };
+  }
   APP_STATE.token = null;
   APP_STATE.idSesi = null;
   APP_STATE.selectedExamId = null;
@@ -479,26 +543,22 @@ export function resetToLogin() {
   APP_STATE.doubtful = [];
   APP_STATE.isSubmitting = false;
   updateExamSyncStatus('done');
-  document.getElementById('form-login-student').reset();
-  document.getElementById('form-login-admin').reset();
+  document.getElementById('form-login-student')?.reset();
+  document.getElementById('form-login-admin')?.reset();
   hideLoginAlert();
   switchView('view-login');
   loadPublicExamList();
 }
 
 export function forceLogoutKickedSession(reasonMessage) {
-  if (APP_STATE.timerIntervalId) {
-    clearInterval(APP_STATE.timerIntervalId);
-    APP_STATE.timerIntervalId = null;
+  if (!APP_STATE.role && !APP_STATE.token && !APP_STATE.idSesi) {
+    return;
   }
-  if (APP_STATE.syncIntervalId) {
-    clearInterval(APP_STATE.syncIntervalId);
-    APP_STATE.syncIntervalId = null;
+
+  const kickedSessionId = APP_STATE.idSesi;
+  if (kickedSessionId) {
+    clearLocalExamStorage(kickedSessionId);
   }
-  const modalViolation = document.getElementById('modal-violation');
-  const modalSubmit = document.getElementById('modal-confirm-submit');
-  if (modalViolation) modalViolation.classList.add('hidden');
-  if (modalSubmit) modalSubmit.classList.add('hidden');
 
   const msg = reasonMessage || 'Sesi Anda dihentikan otomatis karena akun ini login di perangkat lain.';
   resetToLogin();
