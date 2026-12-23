@@ -173,6 +173,25 @@ export function editStudentInForm(idMahasiswa) {
   document.getElementById('form-student')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+export function openStudentAccountModal(idMahasiswa = '') {
+  if (hasValidStudentId(idMahasiswa)) {
+    editStudentInForm(idMahasiswa);
+  } else {
+    resetStudentForm();
+  }
+
+  const modal = document.getElementById('modal-student-account');
+  if (modal) modal.classList.remove('hidden');
+
+  setTimeout(() => {
+    document.getElementById('s-nama')?.focus();
+  }, 50);
+}
+
+export function closeStudentAccountModal() {
+  document.getElementById('modal-student-account')?.classList.add('hidden');
+}
+
 export async function handleSaveStudent(e) {
   e.preventDefault();
   const payload = {
@@ -423,6 +442,8 @@ const windowAdminStudentBindings = {
   populateStudentsClassFilter,
   resetStudentForm,
   editStudentInForm,
+  openStudentAccountModal,
+  closeStudentAccountModal,
   handleSaveStudent,
   handleDeleteSingleStudent,
   handleResetStudentSession,
