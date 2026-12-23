@@ -147,6 +147,13 @@ export function resetStudentForm() {
   if (form) form.reset();
   const idEl = getStudentFieldEl('mhs-original-nama', 's-id');
   if (idEl) idEl.value = '';
+  const passInput = getStudentFieldEl('mhs-password', 's-password');
+  if (passInput) {
+    passInput.required = true;
+    passInput.placeholder = 'Masukkan password mahasiswa';
+  }
+  const passHint = document.getElementById('mhs-pass-label-hint');
+  if (passHint) passHint.textContent = '*';
   const titleEl = getStudentFieldEl('student-modal-title', 's-form-title');
   if (titleEl) titleEl.textContent = 'Tambah Akun Mahasiswa';
   const cancelBtn = document.getElementById('btn-cancel-edit-s');
@@ -173,11 +180,25 @@ export function editStudentInForm(idMahasiswa) {
   setVal('mhs-kelas', 's-kelas', s.kelas);
   setVal('mhs-nim', 's-nim', s.nim || '');
   setVal('mhs-password', 's-password', '');
+  const passInput = getStudentFieldEl('mhs-password', 's-password');
+  if (passInput) {
+    passInput.required = false;
+    passInput.placeholder = 'Kosongkan jika tidak ingin mengganti password';
+  }
+  const passHint = document.getElementById('mhs-pass-label-hint');
+  if (passHint) passHint.textContent = '(Opsional saat edit)';
   const titleEl = getStudentFieldEl('student-modal-title', 's-form-title');
   if (titleEl) titleEl.textContent = `Edit Mahasiswa: ${s.nama}`;
   const cancelBtn = document.getElementById('btn-cancel-edit-s');
   if (cancelBtn) cancelBtn.classList.remove('hidden');
+
+  const modal = document.getElementById('modal-student-account');
+  if (modal) modal.classList.remove('hidden');
   document.getElementById('form-student')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+export function closeStudentAccountModal() {
+  document.getElementById('modal-student-account')?.classList.add('hidden');
 }
 
 export function openStudentAccountModal(idMahasiswa = '') {
