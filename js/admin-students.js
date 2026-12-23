@@ -333,15 +333,30 @@ export function renderAdminStudentsTable() {
   if (kpiTotalEl) {
     kpiTotalEl.textContent = String(normalizedStudents.length);
   }
+  const onlineCount = normalizedStudents.filter(s => {
+   if (typeof s.isOnline === 'boolean') return s.isOnline;
+    if (typeof s.online === 'boolean') return s.online;
+    if (typeof s.sessionActive === 'boolean') return s.sessionActive;
+    const st = String(s.status ?? s.connectionStatus ?? s.sessionStatus ?? '').trim().toLowerCase();
+    return st === 'online' || st === 'aktif' || st === 'active';
+  }).length;
+  const offlineCount = Math.max(0, normalizedStudents.length - onlineCount);
 
+  const kpiOnlineEl = document.getElementById('kpi-students-online');
+  if (kpiOnlineEl) kpiOnlineEl.textContent = String(onlineCount);
+
+  const kpiOfflineEl = document.getElementById('kpi-students-offline');
+  if (kpiOfflineEl) kpiOfflineEl.textContent = String(offlineCount);
+
+  
   const filtered = normalizedStudents.filter(s => {
-    if (classFilter && String(s.kelas || '').trim() !== classFilter) return false;
-    if (!search) return true;
-    return (
-      String(s.nama || '').toLowerCase().includes(search) ||
-      String(s.kelas || '').toLowerCase().includes(search) ||
-      String(s.nim || '').toLowerCase().includes(search)
-    );
+  if (classFilter && String(s.kelas || '').trim() !== classFilter) return false;
+  if (!search) return true;
+  return (
+    String(s.nama || '').toLowerCase().includes(search) ||
+    String(s.kelas || '').toLowerCase().includes(search) ||
+    String(s.nim || '').toLowerCase().includes(search)
+  );
   });
 
   const colSpan = hasNim ? 6 : 5;
