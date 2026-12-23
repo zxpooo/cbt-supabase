@@ -137,55 +137,85 @@ export function updateLivePreview() {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
   };
-  const setHtml = (id, html) => {
-    const el = document.getElementById(id);
-    if (el) el.innerHTML = html;
-  };
 
+  const nomor = (document.getElementById('q-nomor')?.value || '1').trim();
   const jenis = document.getElementById('q-jenis')?.value || 'Pilihan Ganda';
-  const nomor = (document.getElementById('q-nomor')?.value || '').trim();
   const bobot = (document.getElementById('q-bobot')?.value || '10').trim();
+  const ambang = Number(document.getElementById('q-ambang-waktu')?.value || 0);
+
   const stimulusRaw = document.getElementById('q-stimulus-text')?.value || '';
-  const teksSoal = document.getElementById('q-text')?.value || '';
-  const pembahasan = document.getElementById('q-pembahasan')?.value || '';
+  const stimulusImg = (document.getElementById('q-stimulus-img')?.value || '').trim();
+  const teksSoal = (document.getElementById('q-teks-soal')?.value || '').trim();
+  const soalImg = (document.getElementById('q-soal-img')?.value || '').trim();
+  const pembahasan = (document.getElementById('q-pembahasan')?.value || '').trim();
 
-  setText('prev-nomor', nomor ? `Soal No. ${nomor}` : 'Soal No. -');
+  setText('prev-nomor', nomor || '1');
   setText('prev-jenis', jenis);
-  setText('prev-bobot', `Bobot: ${bobot}`);
+  setText('prev-bobot', bobot || '10');
 
-  const stimWrap = document.getElementById('prev-stimulus-wrap');
+  const ambangWrap = document.getElementById('prev-ambang-waktu-wrap');
+  if (ambangWrap) ambangWrap.classList.toggle('hidden', !(ambang > 0));
+  setText('prev-ambang-waktu', `${ambang} dtk`);
+
+  const checkedKeys = Array.from(document.querySelectorAll('input[name="kunci_opt"]:checked'))
+    .map(el => String(el.value || '').trim().toUpperCase())
+    .filter(k => ['A', 'B', 'C', 'D', 'E'].includes(k));
+  const keySet = new Set(checkedKeys);
+
+  const stimBox = document.getElementById('prev-stimulus-box');
+  const stimTextEl = document.getElementById('prev-stimulus-text');
+  const stimImgWrap = document.getElementById('prev-stimulus-img-wrap');
   const cleanStim = sanitizeStimulusHtml(stimulusRaw).trim();
-  if (stimWrap) stimWrap.classList.toggle('hidden', !cleanStim);
-  setHtml('prev-stimulus-text', cleanStim);
+  const hasStimImg = Boolean(stimulusImg && isSafeMediaUrl(stimulusImg));
 
-  setText('prev-q-text', teksSoal.trim() || 'Pratinjau teks soal akan muncul di sini...');
-
-  ['A', 'B', 'C', 'D', 'E'].forEach(letter => {
-    const inputId = `q-${letter.toLowerCase()}`;
-    const val = (document.getElementById(inputId)?.value || '').trim();
-    const rowEl = document.getElementById(`prev-opt-${letter.toLowerCase()}-wrap`);
-    if (rowEl && letter === 'E') rowEl.classList.toggle('hidden', !val);
-    setText(`prev-opt-${letter.toLowerCase()}`, val || '-');
-  });
-
-  let kunciPreview = '';
-  if (jenis === 'Pilihan Ganda Kompleks') {
-    kunciPreview = normalizeQuestionKeys(
-      Array.from(document.querySelectorAll('.q-kunci-multi-cb:checked'))
-        .map(cb => cb.value)
-        .join(',')
-    ).join(', ');
-  } else {
-    kunciPreview = String(document.getElementById('q-kunci')?.value || '').trim().toUpperCase();
+  if (stimBox) stimBox.classList.toggle('hidden', !cleanStim && !hasStimImg);
+  if (stimTextEl) stimTextEl.innerHTML = cleanStim;
+  if (stimImgWrap) {
+    if (hasStimImg) {
+      stimImgWrap.classList.remove('hidden');
+      stimImgWrap.innerHTML = `<img src="${escapeHtml(stimulusImg)}" alt="Preview Stimulus" class="max-h-48 rounded-[12px] border border-[#e0d5c1] object-contain bg-white" />`;
+    } else {
+      stimImgWrap.classList.add('hidden');
+      stimImgWrap.innerHTML = '';
+    }
   }
-  setText('prev-kunci', kunciPreview || '-');
 
-  const expWrap = document.getElementById('prev-pembahasan-wrap');
-  if (expWrap) expWrap.classList.toggle('hidden', !pembahasan.trim());
-  setText('prev-pembahasan', pembahasan.trim());
+  setText('prev-teks-soal', teksSoal || '(Pratinjau teks pertanyaan...)');
 
-  previewStimulusImageInput();
-  previewQuestionImageInput();
+  const soalImgWrap = document.getElementById('prev-soal-img-wrap');
+  const hasSoalImg = Boolean(soalImg && isSafeMediaUrl(soalImg));
+  if (soalImgWrap) {
+    if (hasSoalImg) {
+      soalImgWrap.classList.remove('hidden');
+      soalImgWrap.innerHTML = `<img src="${escapeHtml(soalImg)}" alt="Preview Gambar Soal" class="max-h-56 rounded-[12px] border border-[#e6e6e6] object-contain bg-white" />`;
+    } else {
+      soalImgWrap.classList.add('hidden');
+      soalImgWrap.innerHTML = '';
+    }
+  }
+
+  const optsList = document.getElementById('prev-options-list');
+  if (optsList) {
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    optsList.innerHTML = letters
+      .map(letter => {
+        const val = (document.getElementById(`q-opt-${letter.toLowerCase()}`)?.value || '').trim();
+        const isKey = keySet.has(letter);
+        const cls = isKey
+          ? 'border-[#1aae39] bg-[#e7f6ea] text-[#116424]'
+          : 'border-[#e6e6e6] bg-white text-[#31302e]';
+        return `
+          <div class="flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-[14px] border ${cls}">
+            <div><strong class="text-black">${letter}.</strong> ${escapeHtml(val || '(Kosong)')}</div>
+            ${isKey ? '<span class="notion-pill px-2 py-0.5 bg-white text-[#116424] border border-[#1aae39]/40 shrink-0">Kunci</span>' : ''}
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  setText('prev-kunci', checkedKeys.length ? checkedKeys.join(', ') : '-');
+  setText('prev-pembahasan', pembahasan || '-');
 }
 
 export function resetQuestionForm() {
