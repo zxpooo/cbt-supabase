@@ -73,19 +73,14 @@ function bindQuestionsTableActions(tbody) {
 export function onQuestionTypeChange() {
   const jenisEl = document.getElementById('q-jenis');
   const jenis = jenisEl ? jenisEl.value : 'Pilihan Ganda';
-  const hint = document.getElementById('q-kunci-hint');
-  const singleWrap = document.getElementById('q-kunci-single-wrap');
-  const multiWrap = document.getElementById('q-kunci-multi-wrap');
-
-  if (jenis === 'Pilihan Ganda Kompleks') {
-    if (hint) hint.textContent = '(Centang 2 atau lebih kunci benar)';
-    singleWrap?.classList.add('hidden');
-    multiWrap?.classList.remove('hidden');
-  } else {
-    if (hint) hint.textContent = '(Wajib untuk PG Tunggal)';
-    singleWrap?.classList.remove('hidden');
-    multiWrap?.classList.add('hidden');
+  const hint = document.getElementById('kunci-helper-text');
+  const isComplex = jenis === 'Pilihan Ganda Kompleks';
+  if (hint) {
+    hint.textContent = isComplex ? '(Centang 2 atau lebih kunci benar)' : '(Pilih 1 jawaban benar)';
   }
+  document.querySelectorAll('input[name="kunci_opt"]').forEach(inp => {
+    inp.type = isComplex ? 'checkbox' : 'radio';
+  });
 }
 
 export function toggleQuestionFormCard(forceOpen) {
@@ -219,30 +214,29 @@ export function updateLivePreview() {
 }
 
 export function resetQuestionForm() {
-  const form = document.getElementById('form-question');
+  const form = document.getElementById('form-admin-question');
   if (form) form.reset();
-  const idEl = document.getElementById('q-id');
+  const idEl = document.getElementById('q-id-soal');
   if (idEl) idEl.value = '';
   const jenisEl = document.getElementById('q-jenis');
   if (jenisEl) jenisEl.value = 'Pilihan Ganda';
   const bobotEl = document.getElementById('q-bobot');
   if (bobotEl) bobotEl.value = '10';
+  const ambangEl = document.getElementById('q-ambang-waktu');
+  if (ambangEl) ambangEl.value = '0';
   const numEl = document.getElementById('q-nomor');
   if (numEl) {
     const qs = APP_STATE.adminData?.questions || [];
     const maxNum = qs.reduce((m, q) => Math.max(m, Number(q.nomorSoal) || 0), 0);
     numEl.value = String(maxNum + 1);
   }
-  document.querySelectorAll('.q-kunci-multi-cb').forEach(cb => {
+  document.querySelectorAll('input[name="kunci_opt"]').forEach(cb => {
     cb.checked = false;
   });
   onQuestionTypeChange();
-  previewStimulusImageInput();
-  previewQuestionImageInput();
-  const titleEl = document.getElementById('q-form-title');
+  updateLivePreview();
+  const titleEl = document.getElementById('question-form-title');
   if (titleEl) titleEl.textContent = 'Tambah Soal Baru';
-  const cancelBtn = document.getElementById('btn-cancel-edit-q');
-  if (cancelBtn) cancelBtn.classList.add('hidden');
 }
 
 export function editQuestionInForm(idSoal) {
@@ -252,52 +246,40 @@ export function editQuestionInForm(idSoal) {
     return;
   }
 
-  toggleQuestionFormCard(true);
-
   const setVal = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.value = val ?? '';
   };
 
-  setVal('q-id', q.idSoal);
+  setVal('q-id-soal', q.idSoal);
   setVal('q-nomor', q.nomorSoal || '');
   setVal('q-jenis', q.jenisSoal || 'Pilihan Ganda');
   setVal('q-bobot', q.bobot || 10);
+  setVal('q-ambang-waktu', q.ambangWaktuDetik || 0);
   setVal('q-stimulus-text', q.teksStimulus || '');
-  setVal('q-stimulus-img-url', q.gambarStimulusUrl || '');
-  setVal('q-text', q.teksSoal || '');
-  setVal('q-img-url', q.gambarSoalUrl || '');
-  setVal('q-a', q.opsiA || '');
-  setVal('q-b', q.opsiB || '');
-  setVal('q-c', q.opsiC || '');
-  setVal('q-d', q.opsiD || '');
-  setVal('q-e', q.opsiE || '');
+  setVal('q-stimulus-img', q.gambarStimulusUrl || '');
+  setVal('q-teks-soal', q.teksSoal || '');
+  setVal('q-soal-img', q.gambarSoalUrl || '');
+  setVal('q-opt-a', q.pilihanA ?? q.opsiA ?? '');
+  setVal('q-opt-b', q.pilihanB ?? q.opsiB ?? '');
+  setVal('q-opt-c', q.pilihanC ?? q.opsiC ?? '');
+  setVal('q-opt-d', q.pilihanD ?? q.opsiD ?? '');
+  setVal('q-opt-e', q.pilihanE ?? q.opsiE ?? '');
   setVal('q-pembahasan', q.pembahasan || '');
 
   onQuestionTypeChange();
 
   const keys = normalizeQuestionKeys(q.kunciJawaban);
-  if (q.jenisSoal === 'Pilihan Ganda Kompleks') {
-    document.querySelectorAll('.q-kunci-multi-cb').forEach(cb => {
-      cb.checked = keys.includes(String(cb.value || '').toUpperCase());
-    });
-    setVal('q-kunci', keys[0] || '');
-  } else {
-    setVal('q-kunci', keys[0] || '');
-    document.querySelectorAll('.q-kunci-multi-cb').forEach(cb => {
-      cb.checked = false;
-    });
-  }
+  document.querySelectorAll('input[name="kunci_opt"]').forEach(inp => {
+    inp.checked = keys.includes(String(inp.value || '').toUpperCase());
+  });
 
-  previewStimulusImageInput();
-  previewQuestionImageInput();
+  updateLivePreview();
 
-  const titleEl = document.getElementById('q-form-title');
+  const titleEl = document.getElementById('question-form-title');
   if (titleEl) titleEl.textContent = `Edit Soal #${q.nomorSoal || q.idSoal}`;
-  const cancelBtn = document.getElementById('btn-cancel-edit-q');
-  if (cancelBtn) cancelBtn.classList.remove('hidden');
 
-  document.getElementById('question-form-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('form-admin-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 export async function handleSaveQuestion(e) {
@@ -309,26 +291,27 @@ export async function handleSaveQuestion(e) {
   }
 
   const jenisSoal = document.getElementById('q-jenis')?.value || 'Pilihan Ganda';
+  const checkedKeys = Array.from(document.querySelectorAll('input[name="kunci_opt"]:checked'))
+    .map(el => String(el.value || '').trim().toUpperCase())
+    .filter(k => ['A', 'B', 'C', 'D', 'E'].includes(k));
+
   let kunciJawaban = '';
   if (jenisSoal === 'Pilihan Ganda Kompleks') {
-    const checked = Array.from(document.querySelectorAll('.q-kunci-multi-cb:checked')).map(cb =>
-      String(cb.value || '').trim().toUpperCase()
-    );
-    if (checked.length < 2) {
+    if (checkedKeys.length < 2) {
       showToast('Untuk Pilihan Ganda Kompleks, centang minimal 2 kunci jawaban benar.', 'warning');
       return;
     }
-    kunciJawaban = normalizeQuestionKeys(checked.join(',')).join(',');
+    kunciJawaban = normalizeQuestionKeys(checkedKeys.join(',')).join(',');
   } else {
-    kunciJawaban = String(document.getElementById('q-kunci')?.value || '').trim().toUpperCase();
+    kunciJawaban = checkedKeys[0] || '';
     if (!kunciJawaban) {
       showToast('Kunci jawaban wajib dipilih untuk Pilihan Ganda.', 'warning');
       return;
     }
   }
 
-  const stimulusImgUrl = (document.getElementById('q-stimulus-img-url')?.value || '').trim();
-  const questionImgUrl = (document.getElementById('q-img-url')?.value || '').trim();
+  const stimulusImgUrl = (document.getElementById('q-stimulus-img')?.value || '').trim();
+  const questionImgUrl = (document.getElementById('q-soal-img')?.value || '').trim();
   if (stimulusImgUrl && !isSafeMediaUrl(stimulusImgUrl)) {
     showToast('URL gambar stimulus harus menggunakan http://, https://, atau path relatif aman.', 'warning');
     return;
@@ -338,7 +321,7 @@ export async function handleSaveQuestion(e) {
     return;
   }
 
-  const teksSoal = (document.getElementById('q-text')?.value || '').trim();
+  const teksSoal = (document.getElementById('q-teks-soal')?.value || '').trim();
   if (!teksSoal) {
     showToast('Teks pertanyaan/soal wajib diisi.', 'warning');
     return;
@@ -346,29 +329,30 @@ export async function handleSaveQuestion(e) {
 
   const bobotVal = Number(document.getElementById('q-bobot')?.value);
   const payload = {
-    idSoal: (document.getElementById('q-id')?.value || '').trim(),
+    idSoal: (document.getElementById('q-id-soal')?.value || '').trim(),
     idUjian: activeExamId,
     nomorSoal: Number(document.getElementById('q-nomor')?.value) || 1,
     jenisSoal,
     bobot: Number.isFinite(bobotVal) && bobotVal > 0 ? bobotVal : 10,
+    ambangWaktuDetik: Math.max(0, parseInt(document.getElementById('q-ambang-waktu')?.value, 10) || 0),
     teksStimulus: (document.getElementById('q-stimulus-text')?.value || '').trim(),
     gambarStimulusUrl: stimulusImgUrl,
     teksSoal,
     gambarSoalUrl: questionImgUrl,
-    opsiA: (document.getElementById('q-a')?.value || '').trim(),
-    opsiB: (document.getElementById('q-b')?.value || '').trim(),
-    opsiC: (document.getElementById('q-c')?.value || '').trim(),
-    opsiD: (document.getElementById('q-d')?.value || '').trim(),
-    opsiE: (document.getElementById('q-e')?.value || '').trim(),
+    pilihanA: (document.getElementById('q-opt-a')?.value || '').trim(),
+    pilihanB: (document.getElementById('q-opt-b')?.value || '').trim(),
+    pilihanC: (document.getElementById('q-opt-c')?.value || '').trim(),
+    pilihanD: (document.getElementById('q-opt-d')?.value || '').trim(),
+    pilihanE: (document.getElementById('q-opt-e')?.value || '').trim(),
     kunciJawaban,
     pembahasan: (document.getElementById('q-pembahasan')?.value || '').trim()
   };
 
   const submitBtn = e.submitter || e.target?.querySelector?.('[type="submit"]') || null;
-  await runQuestionMutationGuard(`saveQuestion:${payload.idSoal || 'new'}`, submitBtn, async () => {
+  await runQuestionMutationGuard(`saveSingleQuestion:${payload.idSoal || 'new'}`, submitBtn, async () => {
     showLoader('Menyimpan soal ke database...');
     try {
-      const res = await runServer('saveQuestion', APP_STATE.token, payload, activeExamId);
+      const res = await runServer('saveSingleQuestion', APP_STATE.token, payload, activeExamId);
       if (!res || !res.success) {
         hideLoader();
         showToast((res && res.message) || 'Gagal menyimpan soal.', 'error');
@@ -397,7 +381,7 @@ export async function handleDeleteSingleQuestion(idSoal) {
   await runQuestionMutationGuard(`deleteQuestion:${idSoal}`, null, async () => {
     showLoader('Menghapus soal...');
     try {
-      const res = await runServer('deleteQuestion', APP_STATE.token, idSoal, activeExamId);
+      const res = await runServer('deleteSingleQuestion', APP_STATE.token, idSoal, activeExamId);
       if (!res || !res.success) {
         hideLoader();
         showToast((res && res.message) || 'Gagal menghapus soal.', 'error');
