@@ -1008,6 +1008,40 @@ function buildQuestionOptionOrder(row, sessionId, shouldShuffleOptions) {
   return [...shuffledFilled, ...emptyCodes];
 }
 
+function sanitizeNonEmptyAnswers(rawObj) {
+  const clean = {};
+  if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return clean;
+  Object.keys(rawObj).forEach(k => {
+    const cleanKey = String(k || '').trim();
+    if (!cleanKey) return;
+    const val = rawObj[k];
+    if (val !== null && val !== undefined && String(val).trim() !== '') {
+      clean[cleanKey] = String(val);
+    }
+  });
+  return clean;
+}
+
+function mergeSubmittedAnswers(savedRaw, incomingRaw) {
+  const saved = parseJsonSafe(savedRaw, {});
+  const merged = sanitizeNonEmptyAnswers(saved);
+
+  if (incomingRaw && typeof incomingRaw === 'object' && !Array.isArray(incomingRaw)) {
+    Object.keys(incomingRaw).forEach(k => {
+      const cleanKey = String(k || '').trim();
+      if (!cleanKey) return;
+      const val = incomingRaw[k];
+      if (val === null || val === undefined || String(val).trim() === '') {
+        delete merged[cleanKey]; // Tombstone: hapus jawaban lama yang dikosongkan peserta
+      } else {
+        merged[cleanKey] = String(val);
+      }
+    });
+  }
+
+  return merged;
+}
+
 function mergeItemTimeMaps(existingRaw, incomingRaw, allowedQuestionIds = null) {
   const existing = parseJsonSafe(existingRaw, {});
   const incoming = parseJsonSafe(incomingRaw, {});
@@ -2433,7 +2467,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   }
 
   const savedAnswers = parseJsonSafe(session.jawaban_sementara, {});
-  const mergedAnswers = Object.assign({}, savedAnswers, finalAnswersObj && typeof finalAnswersObj === 'object' ? finalAnswersObj : {});
+  const mergedAnswers = mergeSubmittedAnswers(savedAnswers, finalAnswersObj);
   const sessionViolationsLog = parseJsonSafe(session.log_pelanggaran, []);
 
   const { data: soalRows, error: soalFetchErr } = await fetchMasterSoalRows(
