@@ -3811,11 +3811,10 @@ async function saveStudentAccount(supabase, token, payload) {
   const staffCtx = await requireStaffContext(supabase, token);
   requireSuperAdmin(staffCtx);
   const p = payload || {};
-  const targetId = String(p.id || '').trim();
+  const targetId = String(p.id || p.idMahasiswa || '').trim();
   const originalNama = String(p.originalNamaMahasiswa || '').trim();
   const originalNim = String(p.originalNim || '').trim();
-  const nama = String(p.namaMahasiswa || '').trim();
-  const kelas = String(p.kelas || '').trim();
+  const nama = String(p.namaMahasiswa || p.nama || '').trim();
   const nim = String(p.nim || '').trim();
   const password = String(p.password || '');
 
