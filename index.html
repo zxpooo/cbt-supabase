@@ -1452,6 +1452,35 @@
     </div>
   </div>
 
+  <!-- MODAL CETAK BANK SOAL -->
+  <div id="modal-print-qbank" role="dialog" aria-modal="true" onclick="if(event.target === this) closePrintQuestionBankModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+    <div class="notion-modal max-w-md w-full p-6 sm:p-7 space-y-5 bg-white">
+      <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5">
+        <h3 class="typo-h3 text-black">Cetak Bank Soal</h3>
+        <button type="button" onclick="closePrintQuestionBankModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
+      </div>
+      <p id="print-qbank-exam-info" class="text-[13.5px] text-[#615d59]">-</p>
+      <div class="space-y-2.5 text-[14px] text-[#31302e]">
+        <label class="flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" id="print-qbank-include-key" checked class="w-4 h-4 accent-[#0075de] rounded" />
+          <span>Sertakan Kunci Jawaban</span>
+        </label>
+        <label class="flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" id="print-qbank-include-explanation" checked class="w-4 h-4 accent-[#0075de] rounded" />
+          <span>Sertakan Pembahasan</span>
+        </label>
+        <label class="flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" id="print-qbank-include-media" checked class="w-4 h-4 accent-[#0075de] rounded" />
+          <span>Sertakan Stimulus &amp; Gambar</span>
+        </label>
+      </div>
+      <div class="flex justify-end gap-2.5 pt-2 border-t border-[#efefef]">
+        <button type="button" onclick="closePrintQuestionBankModal()" class="notion-btn-secondary">Batal</button>
+        <button type="button" onclick="executePrintQuestionBank()" class="notion-btn-primary">Cetak Sekarang</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL AUDIT LOG PELANGGARAN -->
   <div id="modal-violation-log" role="dialog" aria-modal="true" onclick="if(event.target === this) closeViolationLogModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
@@ -1461,6 +1490,66 @@
       </div>
       <div id="vlog-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-3 flex-1 bg-white"></div>
       <div class="px-6 py-3.5 bg-[#faf9f7] border-t border-[#efefef] flex justify-end shrink-0"><button type="button" onclick="closeViolationLogModal()" class="notion-btn-secondary py-1.5 px-5 text-[14px]">Tutup</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL CETAK BERITA ACARA UJIAN (A4) -->
+  <div id="modal-print-exam-report" role="dialog" aria-modal="true" onclick="if(event.target === this) closeExamReportPrintModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+    <div class="notion-modal max-w-xl w-full p-6 sm:p-7 space-y-5 bg-white">
+      <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5">
+        <h3 class="typo-h3 text-black">Cetak Berita Acara Pelaksanaan Ujian (A4)</h3>
+        <button type="button" onclick="closeExamReportPrintModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
+      </div>
+      <form onsubmit="executePrintExamReport(event)" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ba-hari-tanggal" class="block typo-eyebrow text-[#31302e] mb-1.5">Hari &amp; Tanggal Ujian *</label>
+            <input type="text" id="ba-hari-tanggal" required class="notion-input w-full px-3.5 py-2" />
+          </div>
+          <div>
+            <label for="ba-waktu" class="block typo-eyebrow text-[#31302e] mb-1.5">Waktu Pelaksanaan *</label>
+            <input type="text" id="ba-waktu" required placeholder="Contoh: 08.00 – 09.30 WIB" class="notion-input w-full px-3.5 py-2" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ba-ruang" class="block typo-eyebrow text-[#31302e] mb-1.5">Ruang / Media Pelaksanaan</label>
+            <input type="text" id="ba-ruang" value="Ruang CBT / Daring Terawas" class="notion-input w-full px-3.5 py-2" />
+          </div>
+          <div>
+            <label for="ba-terdaftar" class="block typo-eyebrow text-[#31302e] mb-1.5">Jumlah Peserta Terdaftar *</label>
+            <input type="number" id="ba-terdaftar" min="0" required class="notion-input w-full px-3.5 py-2" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ba-pengawas" class="block typo-eyebrow text-[#31302e] mb-1.5">Nama Pengawas Ujian</label>
+            <input type="text" id="ba-pengawas" placeholder="Nama lengkap &amp; gelar" class="notion-input w-full px-3.5 py-2" />
+          </div>
+          <div>
+            <label for="ba-nip-pengawas" class="block typo-eyebrow text-[#31302e] mb-1.5">NIP / NIDN Pengawas</label>
+            <input type="text" id="ba-nip-pengawas" placeholder="Opsional" class="notion-input w-full px-3.5 py-2" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ba-koordinator" class="block typo-eyebrow text-[#31302e] mb-1.5">Dosen Pengampu / Koordinator MK</label>
+            <input type="text" id="ba-koordinator" placeholder="Nama lengkap &amp; gelar" class="notion-input w-full px-3.5 py-2" />
+          </div>
+          <div>
+            <label for="ba-nip-koordinator" class="block typo-eyebrow text-[#31302e] mb-1.5">NIP / NIDN Dosen Pengampu</label>
+            <input type="text" id="ba-nip-koordinator" placeholder="Opsional" class="notion-input w-full px-3.5 py-2" />
+          </div>
+        </div>
+        <div>
+          <label for="ba-catatan" class="block typo-eyebrow text-[#31302e] mb-1.5">Catatan Kejadian Selama Ujian</label>
+          <textarea id="ba-catatan" rows="2" class="notion-input w-full px-3.5 py-2"></textarea>
+        </div>
+        <div class="flex justify-end gap-2.5 pt-2">
+          <button type="button" onclick="closeExamReportPrintModal()" class="notion-btn-secondary">Batal</button>
+          <button type="submit" class="notion-btn-primary">Buka Berita Acara (A4)</button>
+        </div>
+      </form>
     </div>
   </div>
 
