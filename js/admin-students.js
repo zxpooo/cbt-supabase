@@ -302,6 +302,14 @@ export async function handleBatchDeleteStudents(deleteAll) {
   });
 }
 
+function normalizeStudentItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const nama = String(raw.nama ?? raw.namaMahasiswa ?? raw.nama_mahasiswa ?? '').trim();
+  const kelas = String(raw.kelas ?? raw.namaKelas ?? raw.nama_kelas ?? '').trim();
+  const nim = String(raw.nim ?? raw.NIM ?? raw.nimMahasiswa ?? raw.nim_mahasiswa ?? '').trim();
+  return { ...raw, nama, kelas, nim };
+}
+
 export function renderAdminStudentsTable() {
   const tbody = document.getElementById('admin-students-tbody');
   const selectAll = document.getElementById('select-all-students');
@@ -316,8 +324,16 @@ export function renderAdminStudentsTable() {
   const classFilter = (document.getElementById('filter-students-class')?.value || '').trim();
   const search = (document.getElementById('filter-students-search')?.value || '').trim().toLowerCase();
   const students = APP_STATE.adminData?.students || [];
+  const normalizedStudents = students.map(normalizeStudentItem).filter(Boolean);
+  const kpiTotalEl =
+    document.getElementById('kpi-total-students') ||
+    document.getElementById('kpi-student-count') ||
+    document.getElementById('students-total-kpi');
+  if (kpiTotalEl) {
+    kpiTotalEl.textContent = String(normalizedStudents.length);
+  }
 
-  const filtered = students.filter(s => {
+  const filtered = normalizedStudents.filter(s => {
     if (classFilter && String(s.kelas || '').trim() !== classFilter) return false;
     if (!search) return true;
     return (
