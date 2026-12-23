@@ -3340,7 +3340,8 @@ function extractOptionalExamFields(p) {
     opt.aksi_pelanggaran_tab = p.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN';
   }
   if (Object.prototype.hasOwnProperty.call(p, 'wajibFullscreen')) {
-    opt.wajib_fullscreen = Boolean(p.wajibFullscreen);
+    const val = p.wajibFullscreen;
+    opt.wajib_fullscreen = val === true || String(val ?? '').trim().toUpperCase() === 'YA' || String(val ?? '').trim().toLowerCase() === 'true';
   }
   if (Object.prototype.hasOwnProperty.call(p, 'modePenilaianPgk')) {
     opt.mode_penilaian_pgk = p.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
