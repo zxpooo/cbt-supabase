@@ -1220,22 +1220,34 @@
 
         <!-- TAB D: LIVE PROCTORING -->
         <div id="admin-panel-proctoring" class="hidden space-y-6">
-          <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
             <div class="notion-card p-5"><span class="typo-eyebrow text-[#615d59]">Sesi Aktif</span><div id="kpi-proctor-total" class="typo-kpi-light text-black mt-1">0</div></div>
+            <button type="button" id="kpi-proctor-waiting-card" onclick="toggleProctorWaitingFilter()"
+              title="Klik untuk memfokuskan atau menampilkan semua daftar menunggu mulai"
+              class="notion-card p-5 text-left hover:border-[#dd5b00]/45 transition-colors cursor-pointer">
+              <span class="typo-eyebrow text-[#793400]">Menunggu</span>
+              <div id="kpi-proctor-waiting" class="typo-kpi-light text-[#793400] mt-1">0</div>
+            </button>
             <div class="notion-card p-5"><span class="typo-eyebrow text-[#615d59]">Online</span><div id="kpi-proctor-online" class="typo-kpi-light text-[#116424] mt-1">0</div></div>
             <div class="notion-card p-5"><span class="typo-eyebrow text-[#615d59]">Terputus</span><div id="kpi-proctor-disconnected" class="typo-kpi-light text-[#793400] mt-1">0</div></div>
             <div class="notion-card p-5"><span class="typo-eyebrow text-[#615d59]">Tab</span><div id="kpi-proctor-flagged" class="typo-kpi-light text-black mt-1">0</div></div>
-            <div class="notion-card p-5 col-span-2 lg:col-span-1"><span class="typo-eyebrow text-[#615d59]">Speeding</span><div id="kpi-proctor-speeding" class="typo-kpi-light text-[#793400] mt-1">0</div></div>
+            <div class="notion-card p-5"><span class="typo-eyebrow text-[#615d59]">Speeding</span><div id="kpi-proctor-speeding" class="typo-kpi-light text-[#793400] mt-1">0</div></div>
           </div>
+
           <div class="notion-card overflow-hidden">
-            <div class="p-5 border-b border-[#efefef] flex flex-wrap items-center justify-between gap-3">
+            <div class="p-5 flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
                 <input type="text" id="filter-proctor-search" oninput="renderLiveProctoringTable()" placeholder="Cari nama, NIM, kelas..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-52" />
                 <select id="filter-proctor-exam-scope" onchange="renderLiveProctoringTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
                   <option value="current">MK Aktif Saja</option><option value="all">Semua MK</option>
                 </select>
                 <select id="filter-proctor-status" onchange="renderLiveProctoringTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
-                  <option value="all">Semua Status</option><option value="online">Online</option><option value="disconnected">Terputus</option><option value="flagged">Pelanggaran Tab</option><option value="speeding">Speeding Alert</option>
+                  <option value="all">Semua Status</option>
+                  <option value="waiting">Menunggu Mulai</option>
+                  <option value="online">Online</option>
+                  <option value="disconnected">Terputus</option>
+                  <option value="flagged">Pelanggaran Tab</option>
+                  <option value="speeding">Speeding Alert</option>
                 </select>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -1246,7 +1258,14 @@
                 <button type="button" id="btn-refresh-proctor-now" onclick="refreshProctoringDataNow()" class="notion-btn-primary min-h-[40px] py-1.5 px-4 text-[13.5px]">Sinkronkan</button>
               </div>
             </div>
-            <div class="px-6 py-2.5 bg-[#faf9f7] border-b border-[#efefef] text-right"><span id="proctor-last-updated-label" class="text-[12px] text-[#615d59] tabular">Terakhir diperbarui: -</span></div>
+            <div class="px-6 py-2.5 bg-[#faf9f7] border-t border-[#efefef] text-right"><span id="proctor-last-updated-label" class="text-[12px] text-[#615d59] tabular">Terakhir diperbarui: -</span></div>
+          </div>
+
+          <div id="proctor-active-card" class="notion-card overflow-hidden">
+            <div class="px-6 py-3.5 border-b border-[#efefef] flex items-center justify-between gap-2">
+              <span class="typo-eyebrow text-[#31302e]">Sesi Berlangsung</span>
+              <span id="proctor-active-count-badge" class="notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] tabular">0</span>
+            </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-[14px]">
                 <thead>
@@ -1255,6 +1274,32 @@
                   </tr>
                 </thead>
                 <tbody id="admin-proctoring-tbody" class="divide-y divide-[#efefef] bg-white"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="proctor-waiting-card" class="notion-card overflow-hidden">
+            <div id="proctor-waiting-card-header" class="px-6 py-3.5 border-b border-[#efefef] flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <div class="flex items-center gap-2">
+                  <span class="typo-eyebrow text-[#793400]">Peserta Menunggu Mulai</span>
+                  <span id="proctor-waiting-count-badge" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] tabular">0</span>
+                </div>
+                <p class="text-[12.5px] text-[#615d59]">Peserta di gerbang pra-ujian (timer belum berjalan). Gunakan Reset Sesi jika peserta menutup browser atau ganti perangkat.</p>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-[14px]">
+                <thead>
+                  <tr class="bg-[#faf9f7] border-b border-[#efefef] typo-eyebrow text-[#615d59]">
+                    <th class="py-3 px-4">Peserta &amp; Kelas</th>
+                    <th class="py-3 px-4">MK</th>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 px-4">Waktu Masuk</th>
+                    <th class="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-proctoring-waiting-tbody" class="divide-y divide-[#efefef] bg-white"></tbody>
               </table>
             </div>
           </div>
@@ -1747,7 +1792,7 @@
        'admin-panel-questions': 'Kelola bank soal, pratinjau tampilan peserta, dan impor paket soal.',
        'admin-panel-results': 'Pantau peserta, periksa detail jawaban, dan ekspor laporan nilai.',
        'admin-panel-analysis': 'Evaluasi tingkat kesulitan, daya pembeda, dan reliabilitas butir soal.',
-       'admin-panel-proctoring': 'Pantau sesi aktif, deteksi perpindahan tab, dan beri tambahan waktu.',
+       'admin-panel-proctoring': 'Pantau sesi aktif, peserta menunggu mulai, deteksi tab, dan beri tambahan waktu.',
        'admin-panel-students': 'Kelola data akun mahasiswa, kelas, dan status keaktifan.',
        'admin-panel-dosen': 'Kelola akun dosen pengampu beserta penugasan mata kuliah.',
        'admin-panel-settings': 'Atur jadwal, durasi, KKM, pengacakan soal, dan panduan login.'
