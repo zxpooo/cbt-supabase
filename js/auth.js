@@ -214,14 +214,33 @@ export async function handleStudentLogin(e) {
     APP_STATE.isSimulation = false;
     APP_STATE.fullscreenUnsupportedNotified = false;
 
-    const statusSesi = String(
-      res.statusSesi ||
-      res.examInfo?.statusSesi ||
-      (res.needsStartGate ? 'MENUNGGU_MULAI' : 'BERLANGSUNG')
-    ).toUpperCase();
+    const buildPreStartInfo = (jumlahSoalHint) => {
+      const ex = APP_STATE.examInfo || res.examInfo || {};
+      const st = APP_STATE.student || res.student || {};
+      return {
+        kodeUjian: ex.kodeUjian || kodeUjian,
+        namaMapel: ex.namaMapel || '-',
+        jenisUjian: ex.jenisUjian || 'Ujian',
+        namaUniversitas: ex.namaUniversitas || '',
+        durasiMenit: Number(ex.durasiMenit) || 0,
+        jumlahSoal: Number(
+          jumlahSoalHint ??
+          res.jumlahSoal ??
+          ex.jumlahSoal ??
+          res.totalSoal ??
+          ex.totalSoal ??
+          0
+        ) || 0,
+        maxPelanggaranTab: Number(ex.maxPelanggaranTab || 0) || 0,
+        aksiPelanggaranTab: String(ex.aksiPelanggaranTab || 'PERINGATAN').toUpperCase(),
+        wajibFullscreen: isFullscreenRequired(),
+        nama: st.nama || nama,
+        nim: st.nim || '',
+        kelas: st.kelas || ''
+      };
+    };
 
-    if (statusSesi === 'MENUNGGU_MULAI') {
-      hideLoader();
+    const showPreStartGate = (jumlahSoalHint) => {
       APP_STATE.isExamStarted = false;
       APP_STATE.fullscreenResumeRequired = false;
       APP_STATE.questions = [];
@@ -230,21 +249,27 @@ export async function handleStudentLogin(e) {
       APP_STATE.waktuPerSoal = {};
       APP_STATE.currentIndex = 0;
       APP_STATE.serverDeadlineMs = 0;
-      APP_STATE.preStartInfo = {
-        kodeUjian: res.examInfo?.kodeUjian || kodeUjian,
-        namaMapel: res.examInfo?.namaMapel || '-',
-        jenisUjian: res.examInfo?.jenisUjian || 'Ujian',
-        namaUniversitas: res.examInfo?.namaUniversitas || '',
-        durasiMenit: Number(res.examInfo?.durasiMenit) || 0,
-        jumlahSoal: Number(res.jumlahSoal ?? res.examInfo?.jumlahSoal ?? 0) || 0,
-        maxPelanggaranTab: Number(res.examInfo?.maxPelanggaranTab || 0) || 0,
-        aksiPelanggaranTab: String(res.examInfo?.aksiPelanggaranTab || 'PERINGATAN').toUpperCase(),
-        wajibFullscreen: isFullscreenRequired(),
-        nama: res.student?.nama || nama,
-        nim: res.student?.nim || '',
-        kelas: res.student?.kelas || ''
-      };
+      APP_STATE.preStartInfo = buildPreStartInfo(jumlahSoalHint);
       openExamPreStartModal(APP_STATE.preStartInfo);
+    };
+
+    const rawStatusSesi =
+      res.statusSesi ||
+      res.sessionStatus ||
+      res.examInfo?.statusSesi ||
+      res.examInfo?.sessionStatus ||
+      '';
+
+    const statusSesi = String(
+      rawStatusSesi ||
+      (res.needsStartGate || res.needsStartConfirmation || res.waitingStart
+        ? 'MENUNGGU_MULAI'
+        : 'BERLANGSUNG')
+    ).toUpperCase();
+
+    if (statusSesi === 'MENUNGGU_MULAI') {
+      hideLoader();
+      showPreStartGate();
       return;
     }
 
@@ -252,14 +277,16 @@ export async function handleStudentLogin(e) {
     const qRes = await runServer('getQuestionsForStudent', APP_STATE.token);
     hideLoader();
 
-    if (!qRes.success) {
-      showLoginAlert(qRes.message || 'Gagal memuat soal ujian.', true);
-      return;
-    }
-
-    if (qRes.timeExpired) {
-      clearLocalExamStorage(APP_STATE.idSesi);
-      renderStudentResultView(qRes.resultSummary);
+    if (!qRes || !qRes.success) {
+      const qStatus = String((qRes && (qRes.statusSesi || qRes.sessionStatus)) || '').toUpperCase();
+      if (qRes && (qRes.waitingStart || qStatus === 'MENUNGGU_MULAI')) {
+        if (qRes.examInfo && typeof qRes.examInfo === 'object') {
+          APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, qRes.examInfo);
+        }
+        showPreStartGate(qRes.jumlahSoal ?? qRes.examInfo?.jumlahSoal);
+        return;
+      }
+      showLoginAlert((qRes && qRes.message) || 'Gagal memuat soal ujian.', true);
       return;
     }
 
