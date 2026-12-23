@@ -52,6 +52,13 @@ function getNumericMinMax(values) {
   return { min, max };
 }
 
+function getSafeKkmValue(cfg) {
+  const raw = cfg?.kkm;
+  if (raw === null || raw === undefined || String(raw).trim() === '') return 70;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 && num <= 100 ? num : 70;
+}
+
 export function resolveStudentNim(record, cachedLookup = null) {
   if (!record || typeof record !== 'object') return '';
 
@@ -171,8 +178,7 @@ export function renderResultsTable() {
   const kpiViol = document.getElementById('kpi-total-violations');
 
   if (kpiTotal) kpiTotal.textContent = allResults.length;
-  const rawKkm = Number(APP_STATE.adminData?.config?.kkm);
-  const kkmValue = Number.isFinite(rawKkm) ? rawKkm : 70;
+  const kkmValue = getSafeKkmValue(APP_STATE.adminData?.config);
   if (allResults.length > 0) {
     const sumScore = allResults.reduce((acc, r) => acc + (Number(r.nilaiAkhir) || 0), 0);
     const { max: maxScore } = getNumericMinMax(allResults.map(r => r.nilaiAkhir));
@@ -905,7 +911,7 @@ export async function exportResultsToExcel() {
     ? Math.sqrt(scores.reduce((acc, v) => acc + Math.pow(v - meanScore, 2), 0) / (nRows - 1))
     : 0;
   const totalViolations = rows.reduce((acc, r) => acc + (Number(r.pelanggaranTab) || 0), 0);
-  const kkmValue = Number(cfg.kkm ?? 70);
+  const kkmValue = getSafeKkmValue(cfg);
   const passedCount = rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
   const passPct = nRows > 0 ? ((passedCount / nRows) * 100).toFixed(1) : '0.0';
 
@@ -1121,7 +1127,7 @@ export function exportResultsToPdf() {
   const scores = rows.map(r => Number(r.nilaiAkhir) || 0);
   const meanScore = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2);
   const { min: minScore, max: maxScore } = getNumericMinMax(scores);
-  const kkmValue = Number(cfg.kkm ?? 70);
+  const kkmValue = getSafeKkmValue(cfg);
   const passedCount = rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
   const passPct = rows.length > 0 ? ((passedCount / rows.length) * 100).toFixed(1) : '0.0';
 
@@ -2043,7 +2049,7 @@ export function executePrintExamReport(e) {
   const avgScore = hadir > 0 ? (scores.reduce((a, b) => a + b, 0) / hadir).toFixed(2) : '0.00';
   const { min: minScore, max: maxScore } = getNumericMinMax(scores);
   const totalTabViolations = rows.reduce((a, r) => a + (Number(r.pelanggaranTab) || 0), 0);
-  const kkmValue = Number(cfg.kkm ?? 70);
+  const kkmValue = getSafeKkmValue(cfg);
   const passedCount = hadir > 0 ? rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length : 0;
   const passPct = hadir > 0 ? ((passedCount / hadir) * 100).toFixed(1) : '0.0';
 
