@@ -132,6 +132,62 @@ export function previewQuestionImageInput() {
   }
 }
 
+export function updateLivePreview() {
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  const setHtml = (id, html) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  };
+
+  const jenis = document.getElementById('q-jenis')?.value || 'Pilihan Ganda';
+  const nomor = (document.getElementById('q-nomor')?.value || '').trim();
+  const bobot = (document.getElementById('q-bobot')?.value || '10').trim();
+  const stimulusRaw = document.getElementById('q-stimulus-text')?.value || '';
+  const teksSoal = document.getElementById('q-text')?.value || '';
+  const pembahasan = document.getElementById('q-pembahasan')?.value || '';
+
+  setText('prev-nomor', nomor ? `Soal No. ${nomor}` : 'Soal No. -');
+  setText('prev-jenis', jenis);
+  setText('prev-bobot', `Bobot: ${bobot}`);
+
+  const stimWrap = document.getElementById('prev-stimulus-wrap');
+  const cleanStim = sanitizeStimulusHtml(stimulusRaw).trim();
+  if (stimWrap) stimWrap.classList.toggle('hidden', !cleanStim);
+  setHtml('prev-stimulus-text', cleanStim);
+
+  setText('prev-q-text', teksSoal.trim() || 'Pratinjau teks soal akan muncul di sini...');
+
+  ['A', 'B', 'C', 'D', 'E'].forEach(letter => {
+    const inputId = `q-${letter.toLowerCase()}`;
+    const val = (document.getElementById(inputId)?.value || '').trim();
+    const rowEl = document.getElementById(`prev-opt-${letter.toLowerCase()}-wrap`);
+    if (rowEl && letter === 'E') rowEl.classList.toggle('hidden', !val);
+    setText(`prev-opt-${letter.toLowerCase()}`, val || '-');
+  });
+
+  let kunciPreview = '';
+  if (jenis === 'Pilihan Ganda Kompleks') {
+    kunciPreview = normalizeQuestionKeys(
+      Array.from(document.querySelectorAll('.q-kunci-multi-cb:checked'))
+        .map(cb => cb.value)
+        .join(',')
+    ).join(', ');
+  } else {
+    kunciPreview = String(document.getElementById('q-kunci')?.value || '').trim().toUpperCase();
+  }
+  setText('prev-kunci', kunciPreview || '-');
+
+  const expWrap = document.getElementById('prev-pembahasan-wrap');
+  if (expWrap) expWrap.classList.toggle('hidden', !pembahasan.trim());
+  setText('prev-pembahasan', pembahasan.trim());
+
+  previewStimulusImageInput();
+  previewQuestionImageInput();
+}
+
 export function resetQuestionForm() {
   const form = document.getElementById('form-question');
   if (form) form.reset();
@@ -622,6 +678,7 @@ const windowAdminQuestionBindings = {
   toggleQuestionFormCard,
   previewStimulusImageInput,
   previewQuestionImageInput,
+  updateLivePreview,
   resetQuestionForm,
   editQuestionInForm,
   handleSaveQuestion,
