@@ -602,7 +602,6 @@ export async function handleCreateNewExam(e) {
     kodeUjian: (document.getElementById('new-exam-code')?.value || '').trim().toUpperCase(),
     durasiMenit: Math.floor(durasiMenit),
     kkm: kkmCheck.value,
-    durasiMenit: Math.floor(durasiMenit),
     namaMapel: (document.getElementById('new-exam-mapel')?.value || '').trim(),
     jenisUjian: (document.getElementById('new-exam-jenis')?.value || '').trim(),
     namaKelas: (document.getElementById('new-exam-kelas')?.value || '').trim(),
@@ -759,7 +758,6 @@ export async function loadAdminDashboard(resetFormAfter) {
     }
   }
 
-  const hasProctoringInPayload = Array.isArray(res.proctoringSessions);
   const hasProctoringInPayload = Array.isArray(res.proctoringSessions);
   const hasWaitingInPayload = Array.isArray(res.waitingSessions);
   const hasWaitingCountInPayload =
