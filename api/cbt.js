@@ -3535,7 +3535,9 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
     .eq('id_ujian', targetId);
   let optionalSkipped = false;
 
+  let skippedReason = '';
   if (error && hasOptional && isMissingOptionalColumnError(error, Object.keys(optionalFields))) {
+    skippedReason = String(error.message || '').trim();
     const retry = await supabase
       .from('daftar_ujian')
       .update(baseFields)
@@ -3549,7 +3551,7 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
   }
 
   const note = optionalSkipped
-    ? ' (Catatan: sebagian kolom pengaturan lanjutan belum tersedia di schema database.)'
+    ? ` (Catatan: sebagian kolom pengaturan lanjutan belum tersedia di schema database. Detail: ${skippedReason})`
     : '';
   return { success: true, message: `Konfigurasi mata kuliah berhasil disimpan.${note}` };
 }
