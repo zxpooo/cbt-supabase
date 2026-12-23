@@ -964,18 +964,18 @@
                 <input type="hidden" id="q-id-soal" value="" />
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <label class="block typo-eyebrow text-[#31302e] mb-1.5">Nomor Soal *</label>
+                    <label for="q-nomor" class="block typo-eyebrow text-[#31302e] mb-1.5">Nomor Soal *</label>
                     <input type="number" id="q-nomor" min="1" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                   </div>
                   <div>
-                    <label class="block typo-eyebrow text-[#31302e] mb-1.5">Jenis Soal *</label>
+                    <label for="q-jenis" class="block typo-eyebrow text-[#31302e] mb-1.5">Jenis Soal *</label>
                     <select id="q-jenis" onchange="onQuestionTypeChange(); updateLivePreview();" class="notion-input w-full px-3 py-2">
                       <option value="Pilihan Ganda">Pilihan Ganda</option>
                       <option value="Pilihan Ganda Kompleks">Pilihan Ganda Kompleks</option>
                     </select>
                   </div>
                   <div>
-                    <label class="block typo-eyebrow text-[#31302e] mb-1.5">Bobot Skor *</label>
+                    <label for="q-bobot" class="block typo-eyebrow text-[#31302e] mb-1.5">Bobot Skor *</label>
                     <input type="number" id="q-bobot" min="0.1" step="0.1" value="10" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                   </div>
                   <div>
@@ -985,29 +985,29 @@
                 </div>
                 <div>
                   <div class="flex items-center justify-between mb-1.5">
-                    <label class="block typo-eyebrow text-[#31302e]">Teks Stimulus / Tabel (Opsional)</label>
+                    <label for="q-stimulus-text" class="block typo-eyebrow text-[#31302e]">Teks Stimulus / Tabel (Opsional)</label>
                     <button type="button" onclick="insertSampleTableToStimulus()" class="text-[12.5px] text-[#0075de] font-semibold underline">+ Sisipkan Tabel</button>
                   </div>
                   <textarea id="q-stimulus-text" rows="3" oninput="updateLivePreview()" class="notion-input w-full px-3 py-2"></textarea>
                 </div>
                 <div>
-                  <label class="block typo-eyebrow text-[#31302e] mb-1.5">URL Gambar Stimulus (Opsional)</label>
+                  <label for="q-stimulus-img" class="block typo-eyebrow text-[#31302e] mb-1.5">URL Gambar Stimulus (Opsional)</label>
                   <input type="url" id="q-stimulus-img" oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
                 <div>
-                  <label class="block typo-eyebrow text-[#31302e] mb-1.5">Teks Pertanyaan *</label>
+                  <label for="q-teks-soal" class="block typo-eyebrow text-[#31302e] mb-1.5">Teks Pertanyaan *</label>
                   <textarea id="q-teks-soal" rows="3" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2"></textarea>
                 </div>
                 <div>
-                  <label class="block typo-eyebrow text-[#31302e] mb-1.5">URL Gambar Soal (Opsional)</label>
+                  <label for="q-soal-img" class="block typo-eyebrow text-[#31302e] mb-1.5">URL Gambar Soal (Opsional)</label>
                   <input type="url" id="q-soal-img" oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan A *</label><input type="text" id="q-opt-a" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
-                  <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan B *</label><input type="text" id="q-opt-b" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
-                  <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan C *</label><input type="text" id="q-opt-c" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
-                  <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan D *</label><input type="text" id="q-opt-d" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
-                  <div class="sm:col-span-2"><label class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan E *</label><input type="text" id="q-opt-e" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
+                  <div><label for="q-opt-a" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan A *</label><input type="text" id="q-opt-a" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
+                  <div><label for="q-opt-b" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan B *</label><input type="text" id="q-opt-b" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
+                  <div><label for="q-opt-c" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan C *</label><input type="text" id="q-opt-c" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
+                  <div><label for="q-opt-d" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan D *</label><input type="text" id="q-opt-d" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
+                  <div class="sm:col-span-2"><label for="q-opt-e" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan E *</label><input type="text" id="q-opt-e" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
                 </div>
                 <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[18px] p-4">
                   <label class="block typo-eyebrow text-[#31302e] mb-2">Kunci Jawaban * <span id="kunci-helper-text" class="font-normal normal-case text-[#615d59]">(Pilih 1 jawaban benar)</span></label>
