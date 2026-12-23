@@ -1174,7 +1174,7 @@
                 </select>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="exportResultsToCsv()" class="notion-btn-primary bg-black border-black hover:bg-[#31302e] min-h-[42px] py-2 px-5 text-[13.5px]">Ekspor CSV</button>
+                <button type="button" onclick="exportResultsToCsv()" class="notion-btn-utility min-h-[42px] py-2 px-3.5 flex items-center gap-1.5">Ekspor CSV</button>
                 <button type="button" onclick="handleBatchDeleteResults(false)" class="notion-btn-utility min-h-[42px] py-2 px-3.5 text-[#793400] hover:bg-[#fceee6]">Hapus Terpilih</button>
                 <button type="button" onclick="handleBatchDeleteResults(true)" class="notion-btn-utility min-h-[42px] py-2 px-3.5 text-[#793400] hover:bg-[#fceee6]">Hapus Semua</button>
               </div>
@@ -1500,9 +1500,9 @@
           <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-full">Tab: <strong id="detail-modal-violation">0</strong></span>
         </div>
         <div class="flex items-center gap-1.5" id="detail-modal-filter-group">
-          <button type="button" data-filter="all" onclick="filterStudentResultDetailItems('all')" class="detail-filter-btn min-h-[34px] px-3 py-1 rounded-full text-[13px] font-semibold bg-black text-white">Semua</button>
-          <button type="button" data-filter="correct" onclick="filterStudentResultDetailItems('correct')" class="detail-filter-btn min-h-[34px] px-3 py-1 rounded-full text-[13px] font-semibold bg-white border border-[#e6e6e6]">Benar</button>
-          <button type="button" data-filter="wrong" onclick="filterStudentResultDetailItems('wrong')" class="detail-filter-btn min-h-[34px] px-3 py-1 rounded-full text-[13px] font-semibold bg-white border border-[#e6e6e6]">Salah</button>
+          <button type="button" data-filter="all" onclick="filterStudentResultDetailItems('all')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-[#0075de] text-white transition-colors">Semua</button>
+          <button type="button" data-filter="correct" onclick="filterStudentResultDetailItems('correct')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">Benar</button>
+          <button type="button" data-filter="wrong" onclick="filterStudentResultDetailItems('wrong')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">Salah</button>
         </div>
       </div>
       <div id="detail-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-4 flex-1 bg-white"></div>
