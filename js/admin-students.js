@@ -373,8 +373,19 @@ export function renderAdminStudentsTable() {
   bindStudentsTableActions(tbody);
 
   const hasNim = Boolean(APP_STATE.adminData?.hasNimColumn);
-  const nimHeader = document.getElementById('admin-students-nim-header');
-  if (nimHeader) nimHeader.classList.toggle('hidden', !hasNim);
+  const headRow = document.getElementById('students-table-head-row');
+  if (headRow) {
+    headRow.innerHTML = `
+      <th class="py-3 px-3 w-10 text-center">
+        <input type="checkbox" id="select-all-students" onchange="toggleSelectAll('s-row-checkbox', this.checked)" class="w-4 h-4 accent-[#0075de] rounded cursor-pointer" />
+      </th>
+      <th class="py-3 px-3">Nama Mahasiswa</th>
+      <th class="py-3 px-3">Kelas</th>
+      ${hasNim ? `<th id="admin-students-nim-header" class="py-3 px-3">NIM</th>` : ''}
+      <th class="py-3 px-3">Status</th>
+      <th class="py-3 px-3 text-right">Aksi</th>
+    `;
+  }
 
   const classFilter = (
     getStudentFieldEl('filter-student-class', 'filter-students-class')?.value || ''
