@@ -3,6 +3,7 @@ import { showLoader, hideLoader, showToast, escapeHtml, sanitizeStimulusHtml, ru
 import {
   saveProgressToLocal,
   saveLocalExamBackup,
+  restoreExamProgress,
   clearLocalExamStorage,
   clearLocalExamBackup,
   updateExamSyncStatus
@@ -403,6 +404,9 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       APP_STATE.token = null;
       updateExamSyncStatus('done');
       if (res.message) showToast(res.message, 'warning');
+      APP_STATE.isExamStarted = false;
+      APP_STATE.fullscreenResumeRequired = false;
+      exitExamFullscreenSafe();
       if (res.resultSummary) {
         renderStudentResultView(res.resultSummary);
       }
@@ -466,6 +470,11 @@ window.flushExamSyncQueue = flushExamSyncQueue;
 // =========================================================================
 export function startStudentExamSession() {
   switchView('view-exam');
+
+  if (APP_STATE.isSimulation) {
+    APP_STATE.isExamStarted = true;
+    APP_STATE.fullscreenResumeRequired = false;
+  }
 
   // Pulihkan antrean jawaban lokal yang tertunda jika sebelumnya terputus/refresh
   hydrateExamStateFromLocalQueue();
@@ -591,20 +600,87 @@ export function isFullscreenRequired() {
   return flag === true || String(flag || '').toUpperCase() === 'YA' || String(flag || '').toUpperCase() === 'TRUE';
 }
 
-export async function requestExamFullscreen() {
-  if (typeof document === 'undefined' || document.fullscreenElement) {
-    syncFullscreenRequirementUi();
-    return;
+export function getFullscreenElement() {
+  if (typeof document === 'undefined') return null;
+  return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
+}
+
+export function isFullscreenApiSupported() {
+  if (typeof document === 'undefined') return false;
+  const el = document.documentElement;
+  if (!el) return false;
+  const hasMethod = Boolean(
+    el.requestFullscreen ||
+    el.webkitRequestFullscreen ||
+    el.msRequestFullscreen
+  );
+  const enabled =
+    document.fullscreenEnabled !== false &&
+    document.webkitFullscreenEnabled !== false;
+  return hasMethod && enabled;
+}
+
+export function beginFullscreenReenterGuard(durationMs = 1500) {
+  APP_STATE.isReenteringFullscreen = true;
+  if (APP_STATE.fullscreenReenterTimerId) {
+    clearTimeout(APP_STATE.fullscreenReenterTimerId);
   }
+  APP_STATE.fullscreenReenterTimerId = setTimeout(() => {
+    APP_STATE.isReenteringFullscreen = false;
+    APP_STATE.fullscreenReenterTimerId = null;
+  }, durationMs);
+}
+
+export function requestExamFullscreen() {
+  if (typeof document === 'undefined') return Promise.resolve(false);
+  if (getFullscreenElement()) {
+    syncFullscreenRequirementUi();
+    return Promise.resolve(true);
+  }
+  if (!isFullscreenApiSupported()) {
+    syncFullscreenRequirementUi();
+    return Promise.resolve(false);
+  }
+
+  // Dipanggil sinkron dalam user gesture click agar transient user activation tidak kedaluwarsa
+  beginFullscreenReenterGuard(1500);
+  const el = document.documentElement;
   try {
-    if (document.documentElement.requestFullscreen) {
-      await document.documentElement.requestFullscreen();
+    const reqFn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    const maybePromise = reqFn.call(el);
+    if (maybePromise && typeof maybePromise.then === 'function') {
+      return maybePromise
+        .then(() => {
+          syncFullscreenRequirementUi();
+          return true;
+        })
+        .catch(() => {
+          showToast('Browser menolak mode layar penuh otomatis. Klik tombol Layar Penuh atau tekan F11.', 'warning');
+          syncFullscreenRequirementUi();
+          return false;
+        });
     }
+    syncFullscreenRequirementUi();
+    return Promise.resolve(true);
   } catch (e) {
     showToast('Browser menolak mode layar penuh otomatis. Klik tombol Layar Penuh atau tekan F11.', 'warning');
-  } finally {
     syncFullscreenRequirementUi();
+    return Promise.resolve(false);
   }
+}
+
+export function exitExamFullscreenSafe() {
+  if (typeof document === 'undefined' || !getFullscreenElement()) return;
+  beginFullscreenReenterGuard(1000);
+  try {
+    const exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+    if (exitFn) {
+      const maybePromise = exitFn.call(document);
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => {});
+      }
+    }
+  } catch (e) {}
 }
 
 window.requestExamFullscreen = requestExamFullscreen;
@@ -613,12 +689,20 @@ export function syncFullscreenRequirementUi() {
   const examView = document.getElementById('view-exam');
   let bar = document.getElementById('exam-fullscreen-bar');
 
-  if (!examView || examView.classList.contains('hidden') || !isFullscreenRequired() || APP_STATE.isSimulation) {
+  if (
+    !examView ||
+    examView.classList.contains('hidden') ||
+    !isFullscreenRequired() ||
+    !isFullscreenApiSupported() ||
+    APP_STATE.isSimulation ||
+    !APP_STATE.isExamStarted ||
+    APP_STATE.fullscreenResumeRequired
+  ) {
     if (bar) bar.classList.add('hidden');
     return;
   }
 
-  if (document.fullscreenElement) {
+  if (getFullscreenElement()) {
     if (bar) bar.classList.add('hidden');
     return;
   }
@@ -645,24 +729,218 @@ export function syncFullscreenRequirementUi() {
   bar.classList.remove('hidden');
 }
 
+const handleFullscreenChangeEvent = () => {
+  syncFullscreenRequirementUi();
+  if (
+    APP_STATE.role === 'student' &&
+    !APP_STATE.isSimulation &&
+    APP_STATE.isExamStarted &&
+    !APP_STATE.isSubmitting &&
+    !APP_STATE.isReenteringFullscreen &&
+    !APP_STATE.fullscreenResumeRequired &&
+    !SYNC_QUEUE_RUNTIME.pendingSubmit &&
+    isFullscreenRequired() &&
+    isFullscreenApiSupported() &&
+    !getFullscreenElement()
+  ) {
+    handleTabOrWindowViolation({
+      jenis: 'Keluar Fullscreen',
+      keterangan: 'Peserta keluar dari mode layar penuh saat ujian berlangsung'
+    });
+  }
+};
+
 if (typeof document !== 'undefined') {
-  document.addEventListener('fullscreenchange', () => {
-    syncFullscreenRequirementUi();
-    if (
-      APP_STATE.role === 'student' &&
-      !APP_STATE.isSimulation &&
-      !APP_STATE.isSubmitting &&
-      !SYNC_QUEUE_RUNTIME.pendingSubmit &&
-      isFullscreenRequired() &&
-      !document.fullscreenElement
-    ) {
-      handleTabOrWindowViolation({
-        jenis: 'Keluar Fullscreen',
-        keterangan: 'Peserta keluar dari mode layar penuh saat ujian berlangsung'
-      });
-    }
-  });
+  document.addEventListener('fullscreenchange', handleFullscreenChangeEvent);
+  document.addEventListener('webkitfullscreenchange', handleFullscreenChangeEvent);
 }
+
+// =========================================================================
+// PRE-START GATE (#modal-exam-start) & RESUME FULLSCREEN (#modal-fullscreen-resume)
+// =========================================================================
+let isStartingExamRequest = false;
+
+export function openExamPreStartModal(info) {
+  const modal = document.getElementById('modal-exam-start');
+  if (!modal) {
+    showToast('Elemen #modal-exam-start belum dipasang pada index.html.', 'error');
+    return;
+  }
+
+  const data = info || APP_STATE.preStartInfo || {};
+  const setText = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+
+  setText('prestart-exam-code', data.kodeUjian || '-');
+  setText('prestart-exam-type', data.jenisUjian || 'Ujian');
+  setText('prestart-exam-subject', data.namaMapel || '-');
+  setText('prestart-student-name', data.nama || '-');
+  setText('prestart-student-nim', data.nim ? data.nim : '-');
+  setText('prestart-question-count', data.jumlahSoal > 0 ? `${data.jumlahSoal} soal` : 'Menyesuaikan paket');
+  setText('prestart-duration', data.durasiMenit > 0 ? `${data.durasiMenit} menit` : '-');
+
+  const maxViolationRow = document.getElementById('prestart-max-violation-row');
+  const maxViolationEl = document.getElementById('prestart-max-violation');
+  const maxPelanggaran = Number(data.maxPelanggaranTab) || 0;
+  if (maxViolationRow && maxViolationEl) {
+    if (maxPelanggaran > 0) {
+      const aksiLabel = String(data.aksiPelanggaranTab || '').toUpperCase() === 'AUTO_SUBMIT'
+        ? 'Kumpul Otomatis'
+        : 'Peringatan';
+      maxViolationEl.textContent = `${maxPelanggaran} kali (${aksiLabel})`;
+      maxViolationRow.classList.remove('hidden');
+    } else {
+      maxViolationRow.classList.add('hidden');
+    }
+  }
+
+  const fsNote = document.getElementById('prestart-fullscreen-note');
+  if (fsNote) {
+    if (isFullscreenRequired()) {
+      fsNote.classList.remove('hidden');
+      fsNote.textContent = isFullscreenApiSupported()
+        ? 'Saat Anda mengklik Mulai Sekarang, ujian otomatis masuk mode layar penuh dan waktu mulai berjalan.'
+        : 'Perangkat/browser ini tidak mendukung layar penuh otomatis. Ujian tetap dapat dimulai dengan pengawasan perpindahan tab aktif.';
+    } else {
+      fsNote.classList.add('hidden');
+    }
+  }
+
+  const btn = document.getElementById('btn-prestart-confirm');
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = 'Mulai Sekarang';
+  }
+
+  modal.classList.remove('hidden');
+  if (btn) btn.focus();
+}
+
+export function closeExamPreStartModal() {
+  const modal = document.getElementById('modal-exam-start');
+  if (modal) modal.classList.add('hidden');
+}
+
+export async function confirmStartStudentExam() {
+  if (isStartingExamRequest || APP_STATE.isExamStarted) return;
+  if (!APP_STATE.token) {
+    showToast('Sesi login tidak ditemukan. Silakan login ulang.', 'error');
+    return;
+  }
+
+  // 1. Panggil requestFullscreen() secara sinkron di baris pertama handler klik
+  const needFs = isFullscreenRequired() && isFullscreenApiSupported();
+  if (needFs) {
+    requestExamFullscreen();
+  }
+
+  isStartingExamRequest = true;
+  const btn = document.getElementById('btn-prestart-confirm');
+  const prevText = btn ? btn.textContent : 'Mulai Sekarang';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Memulai ujian...';
+  }
+
+  showLoader('Menyiapkan lembar soal dan memulai waktu ujian...');
+  try {
+    const startRes = await runServer('startStudentExam', APP_STATE.token);
+    hideLoader();
+
+    if (!startRes || !startRes.success) {
+      const msg = (startRes && startRes.message) || 'Gagal memulai sesi ujian.';
+      showToast(msg, 'error');
+      if (startRes && (startRes.sessionReset || startRes.sessionKicked)) {
+        closeExamPreStartModal();
+        forceLogoutKickedSession(msg);
+        return;
+      }
+      if (needFs) exitExamFullscreenSafe();
+      return;
+    }
+
+    if (startRes.timeExpired) {
+      closeExamPreStartModal();
+      clearLocalExamStorage(APP_STATE.idSesi);
+      if (needFs) exitExamFullscreenSafe();
+      renderStudentResultView(startRes.resultSummary);
+      return;
+    }
+
+    if (startRes.examInfo && typeof startRes.examInfo === 'object') {
+      APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, startRes.examInfo);
+    }
+
+    APP_STATE.questions = startRes.questions || [];
+    if (APP_STATE.questions.length === 0) {
+      if (needFs) exitExamFullscreenSafe();
+      showToast('Belum ada soal tersedia pada mata kuliah ini. Hubungi pengawas.', 'error');
+      return;
+    }
+
+    APP_STATE.currentIndex = 0;
+    restoreExamProgress(startRes.savedProgress);
+    APP_STATE.serverDeadlineMs = Date.now() + (Number(startRes.sisaDetik || 0) * 1000);
+    APP_STATE.violationCount = Number(
+      startRes.pelanggaranTab ??
+      (APP_STATE.examInfo && APP_STATE.examInfo.pelanggaranTab) ??
+      0
+    ) || 0;
+    APP_STATE.isExamStarted = true;
+    APP_STATE.fullscreenResumeRequired = false;
+    APP_STATE.preStartInfo = null;
+
+    closeExamPreStartModal();
+    startStudentExamSession();
+
+    if (isFullscreenRequired() && !isFullscreenApiSupported() && !APP_STATE.fullscreenUnsupportedNotified) {
+      APP_STATE.fullscreenUnsupportedNotified = true;
+      showToast('Perangkat ini tidak mendukung layar penuh. Pengawasan pindah tab tetap berjalan.', 'warning');
+    }
+
+    showToast(startRes.message || 'Ujian dimulai. Selamat mengerjakan!', 'success');
+  } catch (err) {
+    hideLoader();
+    if (needFs) exitExamFullscreenSafe();
+    showToast('Gagal memulai ujian: ' + (err.message || 'Kesalahan jaringan'), 'error');
+  } finally {
+    isStartingExamRequest = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevText || 'Mulai Sekarang';
+    }
+  }
+}
+
+export function openFullscreenResumeModal() {
+  const modal = document.getElementById('modal-fullscreen-resume');
+  if (!modal) {
+    syncFullscreenRequirementUi();
+    return;
+  }
+  APP_STATE.fullscreenResumeRequired = true;
+  syncFullscreenRequirementUi();
+  modal.classList.remove('hidden');
+}
+
+export function closeFullscreenResumeModal() {
+  const modal = document.getElementById('modal-fullscreen-resume');
+  if (modal) modal.classList.add('hidden');
+  APP_STATE.fullscreenResumeRequired = false;
+  syncFullscreenRequirementUi();
+}
+
+export function confirmResumeExamFullscreen() {
+  if (isFullscreenRequired() && isFullscreenApiSupported() && !getFullscreenElement()) {
+    requestExamFullscreen();
+  }
+  closeFullscreenResumeModal();
+}
+
+window.confirmStartStudentExam = confirmStartStudentExam;
+window.confirmResumeExamFullscreen = confirmResumeExamFullscreen;
 
 export function startExamCountdownTimer() {
   if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
@@ -990,8 +1268,8 @@ export function closeMobilePanels() {
 // DETEKSI PERPINDAHAN TAB / JENDELA & PEMBATASAN BROWSER
 // =========================================================================
 export function handleTabOrWindowViolation(reasonOrPayload) {
-  if (APP_STATE.role !== 'student' || APP_STATE.isSubmitting || SYNC_QUEUE_RUNTIME.pendingSubmit) return;
-  if (document.getElementById('view-exam').classList.contains('hidden')) return;
+  if (!APP_STATE.isSimulation && !APP_STATE.isExamStarted) return;
+  if (!APP_STATE.isSimulation && (APP_STATE.isReenteringFullscreen || APP_STATE.fullscreenResumeRequired)) return;
   flushActiveItemTimer();
 
   const now = Date.now();
@@ -1059,8 +1337,25 @@ export function handleTabOrWindowViolation(reasonOrPayload) {
     .catch(() => {});
 }
 
-export function closeViolationModal() {
-  document.getElementById('modal-violation').classList.add('hidden');
+export function closeViolationModal(reenterFullscreen = true) {
+  const shouldReenter =
+    reenterFullscreen !== false &&
+    APP_STATE.role === 'student' &&
+    !APP_STATE.isSimulation &&
+    APP_STATE.isExamStarted &&
+    !APP_STATE.isSubmitting &&
+    !SYNC_QUEUE_RUNTIME.pendingSubmit &&
+    isFullscreenRequired() &&
+    isFullscreenApiSupported() &&
+    !getFullscreenElement();
+
+  if (shouldReenter) {
+    // Wajib sinkron pada baris pertama handler klik pengguna
+    requestExamFullscreen();
+  }
+
+  const modal = document.getElementById('modal-violation');
+  if (modal) modal.classList.add('hidden');
 }
 
 // =========================================================================
@@ -1117,7 +1412,7 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
   writePersistedSyncQueue();
 
   closeSubmitConfirmationModal();
-  closeViolationModal();
+  closeViolationModal(false);
 
   if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
   if (SYNC_QUEUE_RUNTIME.debounceTimerId) {
@@ -1186,6 +1481,9 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     APP_STATE.role = null;
     APP_STATE.token = null;
     updateExamSyncStatus('done');
+    APP_STATE.isExamStarted = false;
+    APP_STATE.fullscreenResumeRequired = false;
+    exitExamFullscreenSafe();
     renderStudentResultView(res.resultSummary);
   } catch (err) {
     hideLoader();
