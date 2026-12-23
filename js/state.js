@@ -37,6 +37,13 @@ export const APP_STATE = {
   isDirty: false,
   isSubmitting: false,
   lastViolationTimestamp: 0,
+  isSimulation: false,
+  isExamStarted: false,
+  preStartInfo: null,
+  fullscreenResumeRequired: false,
+  isReenteringFullscreen: false,
+  fullscreenReenterTimerId: null,
+  fullscreenUnsupportedNotified: false,
   selectedExamId: null,
   cbtGuideHtml: '',
   adminData: {
