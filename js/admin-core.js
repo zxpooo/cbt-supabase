@@ -14,6 +14,7 @@ const SPEEDING_MIN_ANSWERED = 3; // Minimal 3 soal terjawab bertiming (> 0 dtk) 
 const SPEEDING_CRITICAL_AVG_SEC = 8; // Rata-rata < 8 dtk/soal -> Speeding Kritis
 const SPEEDING_WARNING_AVG_SEC = 15; // Rata-rata < 15 dtk/soal -> Terlalu Cepat
 const SPEEDING_FAST_ITEM_SEC = 5; // Butir dijawab <= 5 detik dihitung sebagai jawaban kilat
+const WAITING_STALE_THRESHOLD_SEC = 300; // Penanda oranye jika tertahan >= 5 menit di MENUNGGU_MULAI
 const MIN_PASSWORD_LENGTH = 6;
 
 let proctorPollTimerId = null;
@@ -160,6 +161,15 @@ function ensureAdminStateDefaults() {
   }
   if (!Array.isArray(APP_STATE.proctoringSessions)) {
     APP_STATE.proctoringSessions = [];
+  }
+  if (!Array.isArray(APP_STATE.proctoringWaitingSessions)) {
+    APP_STATE.proctoringWaitingSessions = [];
+  }
+  if (typeof APP_STATE.proctoringWaitingCount !== 'number') {
+    APP_STATE.proctoringWaitingCount = 0;
+  }
+  if (typeof APP_STATE.proctoringWaitingLoaded !== 'boolean') {
+    APP_STATE.proctoringWaitingLoaded = false;
   }
   if (typeof APP_STATE.proctoringAutoRefresh !== 'boolean') {
     APP_STATE.proctoringAutoRefresh = true;
@@ -327,6 +337,7 @@ function applyRoleBasedAdminUI() {
     dosenTabBtn?.classList.remove('hidden');
     superAdminPassSection?.classList.remove('hidden');
     cbtGuideSection?.classList.remove('hidden');
+    globalGuideBtn?.classList.remove('hidden');
   }
 }
 
@@ -391,6 +402,67 @@ function normalizeProctorSession(raw = {}, fetchedAtMs = Date.now()) {
     waktuPerSoal,
     itemTimings
   };
+}
+
+function normalizeWaitingSession(raw = {}, fetchedAtMs = Date.now()) {
+  const rawTotal = Number(raw.totalQuestions ?? raw.totalSoal ?? raw.total_questions ?? 0);
+  const totalQuestions = Number.isFinite(rawTotal) && rawTotal > 0 ? Math.floor(rawTotal) : 0;
+  const createdAt =
+    raw.createdAt ||
+    raw.created_at ||
+    raw.waktuMasuk ||
+    raw.waktu_masuk ||
+    raw.loginAt ||
+    raw.login_at ||
+    raw.startedAt ||
+    raw.started_at ||
+    raw.lastHeartbeatAt ||
+    raw.lastSeenAt ||
+    raw.last_heartbeat_at ||
+    raw.updatedAt ||
+    raw.updated_at ||
+    null;
+
+  return {
+    sessionId: String(raw.sessionId ?? raw.session_id ?? raw.id ?? ''),
+    studentName: raw.studentName || raw.namaMahasiswa || raw.student_name || raw.nama_mahasiswa || '-',
+    studentNim: raw.studentNim || raw.nim || raw.student_nim || '',
+    studentClass: raw.studentClass || raw.kelas || raw.student_class || '-',
+    examId: String(raw.examId ?? raw.idUjian ?? raw.exam_id ?? raw.id_ujian ?? '').trim(),
+    examCode: String(raw.examCode || raw.kodeUjian || raw.exam_code || raw.kode_ujian || '-').trim(),
+    examMapel: raw.examMapel || raw.namaMapel || raw.exam_mapel || raw.nama_mapel || '-',
+    status: String(raw.status || 'MENUNGGU_MULAI').toUpperCase(),
+    totalQuestions,
+    createdAt,
+    _fetchedAtMs: fetchedAtMs
+  };
+}
+
+function formatWaitingElapsed(createdAt) {
+  if (!createdAt) return { label: '-', isStale: false };
+  const startMs = new Date(createdAt).getTime();
+  if (Number.isNaN(startMs)) return { label: '-', isStale: false };
+  const diffSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+  const isStale = diffSec >= WAITING_STALE_THRESHOLD_SEC;
+  if (diffSec < 15) return { label: 'Baru masuk', isStale: false };
+  if (diffSec < 60) return { label: `${diffSec} dtk lalu`, isStale: false };
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  if (mins < 60) {
+    return { label: `${mins} mnt ${secs} dtk`, isStale };
+  }
+  const hrs = Math.floor(mins / 60);
+  return { label: `${hrs} jam ${mins % 60} mnt`, isStale };
+}
+
+function parseSafeKkmInput(elementId) {
+  const raw = String(document.getElementById(elementId)?.value ?? '').trim();
+  if (raw === '') return { ok: true, value: 70 };
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0 || num > 100) {
+    return { ok: false, value: 70 };
+  }
+  return { ok: true, value: num };
 }
 
 async function refreshDashboardAfterMutation(successMessage) {
@@ -520,8 +592,16 @@ export async function handleCreateNewExam(e) {
     return;
   }
 
+  const kkmCheck = parseSafeKkmInput('new-exam-kkm');
+  if (!kkmCheck.ok) {
+    showToast('Nilai KKM harus berada di antara 0 hingga 100.', 'warning');
+    return;
+  }
+
   const payload = {
     kodeUjian: (document.getElementById('new-exam-code')?.value || '').trim().toUpperCase(),
+    durasiMenit: Math.floor(durasiMenit),
+    kkm: kkmCheck.value,
     durasiMenit: Math.floor(durasiMenit),
     namaMapel: (document.getElementById('new-exam-mapel')?.value || '').trim(),
     jenisUjian: (document.getElementById('new-exam-jenis')?.value || '').trim(),
@@ -680,11 +760,29 @@ export async function loadAdminDashboard(resetFormAfter) {
   }
 
   const hasProctoringInPayload = Array.isArray(res.proctoringSessions);
-  if (hasProctoringInPayload) {
+  const hasProctoringInPayload = Array.isArray(res.proctoringSessions);
+  const hasWaitingInPayload = Array.isArray(res.waitingSessions);
+  const hasWaitingCountInPayload =
+    typeof res.waitingCount === 'number' && Number.isFinite(res.waitingCount);
+
+  if (hasProctoringInPayload || hasWaitingInPayload || hasWaitingCountInPayload) {
     const fetchedAt = new Date();
     const fetchedAtMs = fetchedAt.getTime();
     proctorFetchSeq++;
-    APP_STATE.proctoringSessions = res.proctoringSessions.map(s => normalizeProctorSession(s, fetchedAtMs));
+
+    if (hasProctoringInPayload) {
+      APP_STATE.proctoringSessions = res.proctoringSessions.map(s => normalizeProctorSession(s, fetchedAtMs));
+    }
+    if (hasWaitingInPayload) {
+      APP_STATE.proctoringWaitingSessions = res.waitingSessions.map(s => normalizeWaitingSession(s, fetchedAtMs));
+      APP_STATE.proctoringWaitingLoaded = true;
+      APP_STATE.proctoringWaitingCount = hasWaitingCountInPayload
+        ? toSafeNonNegativeInt(res.waitingCount, APP_STATE.proctoringWaitingSessions.length)
+        : APP_STATE.proctoringWaitingSessions.length;
+    } else if (hasWaitingCountInPayload) {
+      APP_STATE.proctoringWaitingCount = toSafeNonNegativeInt(res.waitingCount, 0);
+    }
+
     APP_STATE.proctoringLastFetchedAt = fetchedAt;
     const updatedLabel = document.getElementById('proctor-last-updated-label');
     if (updatedLabel) {
@@ -769,7 +867,7 @@ export async function loadAdminDashboard(resetFormAfter) {
   if (APP_STATE.activeAdminTab === 'proctoring') {
     startProctoringAutoRefresh();
     startProctoringLocalTicker();
-    if (!hasProctoringInPayload) {
+    if (!hasProctoringInPayload || !hasWaitingInPayload) {
       await refreshProctoringDataNow(true);
     } else {
       renderLiveProctoringTable();
@@ -1008,7 +1106,7 @@ export function openDosenAccountModal(mode = 'add', dosenId = '') {
 
   const modal = document.getElementById('modal-dosen-account');
   const form = document.getElementById('form-dosen-account-modal');
-  const titleSpan = document.querySelector('#dosen-modal-title span:last-child');
+  const titleEl = document.getElementById('dosen-modal-title');
   const editIdInput = document.getElementById('dosen-edit-id');
   const nidnInput = document.getElementById('dosen-nidn');
   const statusSelect = document.getElementById('dosen-status');
@@ -1029,7 +1127,7 @@ export function openDosenAccountModal(mode = 'add', dosenId = '') {
       return;
     }
 
-    if (titleSpan) titleSpan.textContent = 'Edit Akun Dosen';
+    if (titleEl) titleEl.textContent = 'Edit Akun Dosen';
     if (editIdInput) editIdInput.value = existing.id;
     if (nidnInput) nidnInput.value = existing.nidn;
     if (statusSelect) statusSelect.value = existing.status;
@@ -1042,7 +1140,7 @@ export function openDosenAccountModal(mode = 'add', dosenId = '') {
     if (passHint) passHint.textContent = '(Opsional saat edit)';
     renderDosenExamCheckboxes(existing.assignedExamIds);
   } else {
-    if (titleSpan) titleSpan.textContent = 'Tambah Akun Dosen';
+    if (titleEl) titleEl.textContent = 'Tambah Akun Dosen';
     if (editIdInput) editIdInput.value = '';
     if (statusSelect) statusSelect.value = 'AKTIF';
     if (passInput) {
@@ -1304,6 +1402,18 @@ export async function refreshProctoringDataNow(silent = false) {
     const fetchedAtMs = fetchedAt.getTime();
     const rawSessions = Array.isArray(res.sessions) ? res.sessions : [];
     APP_STATE.proctoringSessions = rawSessions.map(s => normalizeProctorSession(s, fetchedAtMs));
+
+    if (Array.isArray(res.waitingSessions)) {
+      APP_STATE.proctoringWaitingSessions = res.waitingSessions.map(s => normalizeWaitingSession(s, fetchedAtMs));
+      APP_STATE.proctoringWaitingLoaded = true;
+      APP_STATE.proctoringWaitingCount =
+        typeof res.waitingCount === 'number' && Number.isFinite(res.waitingCount)
+          ? toSafeNonNegativeInt(res.waitingCount, APP_STATE.proctoringWaitingSessions.length)
+          : APP_STATE.proctoringWaitingSessions.length;
+    } else if (typeof res.waitingCount === 'number' && Number.isFinite(res.waitingCount)) {
+      APP_STATE.proctoringWaitingCount = toSafeNonNegativeInt(res.waitingCount, 0);
+    }
+
     APP_STATE.proctoringLastFetchedAt = fetchedAt;
 
     const updatedLabel = document.getElementById('proctor-last-updated-label');
@@ -1472,9 +1582,8 @@ function evaluateSessionSpeeding(session) {
   };
 }
 
-function getRoleScopedProctoringSessions() {
-  const allSessions = APP_STATE.proctoringSessions || [];
-  if (!isDosenRoleActive()) return allSessions;
+function filterSessionsByRole(sessions = []) {
+  if (!isDosenRoleActive()) return sessions;
 
   const allowedExamIds = new Set(
     (APP_STATE.adminData.exams || []).map(ex => String(ex.idUjian ?? '').trim()).filter(Boolean)
@@ -1485,10 +1594,35 @@ function getRoleScopedProctoringSessions() {
       .filter(code => code && code !== '-')
   );
 
-  return allSessions.filter(s => {
+  return sessions.filter(s => {
     if (s.examId) return allowedExamIds.has(String(s.examId).trim());
     const code = String(s.examCode || '').trim().toUpperCase();
     return Boolean(code && code !== '-' && allowedExamCodes.has(code));
+  });
+}
+
+function getRoleScopedProctoringSessions() {
+  return filterSessionsByRole(APP_STATE.proctoringSessions || []);
+}
+
+function getRoleScopedWaitingSessions() {
+  return filterSessionsByRole(APP_STATE.proctoringWaitingSessions || []);
+}
+
+function filterSessionsByExamScope(sessions = [], scopeVal = 'current') {
+  const activeExamId = String(APP_STATE.selectedExamId || '').trim();
+  const activeExamCode = String(APP_STATE.adminData?.config?.kodeUjian || '').trim().toUpperCase();
+
+  return sessions.filter(s => {
+    if (scopeVal === 'current') {
+      if (!activeExamId && (!activeExamCode || activeExamCode === '-')) return false;
+      if (activeExamId && s.examId) return s.examId === activeExamId;
+      if (activeExamCode && activeExamCode !== '-' && s.examCode && s.examCode !== '-') {
+        return String(s.examCode).toUpperCase() === activeExamCode;
+      }
+      return false;
+    }
+    return true;
   });
 }
 
@@ -1504,34 +1638,46 @@ function updateQuestionsTabBadge() {
 function updateProctoringTabBadge() {
   const badge = document.getElementById('proctoring-tab-badge');
   if (!badge) return;
-  badge.textContent = String(getRoleScopedProctoringSessions().length);
+  const activeCount = getRoleScopedProctoringSessions().length;
+  const waitingCount = APP_STATE.proctoringWaitingLoaded
+    ? getRoleScopedWaitingSessions().length
+    : toSafeNonNegativeInt(APP_STATE.proctoringWaitingCount, 0);
+
+  if (waitingCount > 0) {
+    badge.textContent = `${activeCount} (+${waitingCount})`;
+    badge.title = `${activeCount} sesi berlangsung • ${waitingCount} peserta menunggu mulai`;
+    badge.className = 'notion-pill px-2 py-0.5 bg-[#fceee6] text-[#793400] text-[11px] font-semibold shrink-0 tabular whitespace-nowrap';
+  } else {
+    badge.textContent = String(activeCount);
+    badge.title = `${activeCount} sesi berlangsung`;
+    badge.className = 'notion-pill px-2 py-0.5 bg-[#e7f6ea] text-[#116424] text-[11px] font-semibold shrink-0 tabular whitespace-nowrap';
+  }
+}
+
+export function toggleProctorWaitingFilter() {
+  const statusSelect = document.getElementById('filter-proctor-status');
+  if (!statusSelect) return;
+  statusSelect.value = statusSelect.value === 'waiting' ? 'all' : 'waiting';
+  renderLiveProctoringTable();
 }
 
 export function renderLiveProctoringTable() {
   ensureAdminStateDefaults();
   const tbody = document.getElementById('admin-proctoring-tbody');
-  if (!tbody) return;
-  bindProctoringTableActions(tbody);
+  const waitingTbody = document.getElementById('admin-proctoring-waiting-tbody');
+  if (!tbody && !waitingTbody) return;
+  if (tbody) bindProctoringTableActions(tbody);
+  if (waitingTbody) bindProctoringTableActions(waitingTbody);
 
   const searchVal = (document.getElementById('filter-proctor-search')?.value || '').trim().toLowerCase();
   const scopeVal = document.getElementById('filter-proctor-exam-scope')?.value || 'current';
   const statusFilter = document.getElementById('filter-proctor-status')?.value || 'all';
 
-  const activeExamId = String(APP_STATE.selectedExamId || '').trim();
-  const activeExamCode = String(APP_STATE.adminData?.config?.kodeUjian || '').trim().toUpperCase();
-  const roleScoped = getRoleScopedProctoringSessions();
-
-  const scopedSessions = roleScoped.filter(s => {
-    if (scopeVal === 'current') {
-      if (!activeExamId && (!activeExamCode || activeExamCode === '-')) return false;
-      if (activeExamId && s.examId) return s.examId === activeExamId;
-      if (activeExamCode && activeExamCode !== '-' && s.examCode && s.examCode !== '-') {
-        return String(s.examCode).toUpperCase() === activeExamCode;
-      }
-      return false;
-    }
-    return true;
-  });
+  const scopedSessions = filterSessionsByExamScope(getRoleScopedProctoringSessions(), scopeVal);
+  const scopedWaiting = filterSessionsByExamScope(getRoleScopedWaitingSessions(), scopeVal);
+  const waitingKpiValue = APP_STATE.proctoringWaitingLoaded
+    ? scopedWaiting.length
+    : toSafeNonNegativeInt(APP_STATE.proctoringWaitingCount, 0);
 
   let onlineCount = 0;
   let disconnectedCount = 0;
@@ -1546,210 +1692,327 @@ export function renderLiveProctoringTable() {
   });
 
   const elTotal = document.getElementById('kpi-proctor-total');
+  const elWaiting = document.getElementById('kpi-proctor-waiting');
+  const elWaitingKpiCard = document.getElementById('kpi-proctor-waiting-card');
   const elOnline = document.getElementById('kpi-proctor-online');
   const elDisc = document.getElementById('kpi-proctor-disconnected');
   const elFlag = document.getElementById('kpi-proctor-flagged');
   const elSpeed = document.getElementById('kpi-proctor-speeding');
 
   if (elTotal) elTotal.textContent = String(scopedSessions.length);
+  if (elWaiting) elWaiting.textContent = String(waitingKpiValue);
   if (elOnline) elOnline.textContent = String(onlineCount);
   if (elDisc) elDisc.textContent = String(disconnectedCount);
   if (elFlag) elFlag.textContent = String(flaggedCount);
   if (elSpeed) elSpeed.textContent = String(speedingCount);
 
-  const filteredSessions = scopedSessions.filter(s => {
-    const online = isSessionOnline(s);
-    const violations = Number(s.violationCount || 0);
-    const speedInfo = evaluateSessionSpeeding(s);
-
-    if (statusFilter === 'online' && !online) return false;
-    if (statusFilter === 'disconnected' && online) return false;
-    if (statusFilter === 'flagged' && violations < 1) return false;
-    if (statusFilter === 'speeding' && !speedInfo.isSpeeding) return false;
-
-    if (searchVal) {
-      const hay = `${s.studentName} ${s.studentNim} ${s.studentClass} ${s.examCode} ${s.examMapel}`.toLowerCase();
-      if (!hay.includes(searchVal)) return false;
-    }
-    return true;
-  });
-
-  if (filteredSessions.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="7" class="py-10 px-4 text-center text-[#615d59]">
-          <div class="max-w-md mx-auto space-y-1">
-            <p class="font-medium text-[#000000]">Tidak ada sesi ujian aktif yang cocok dengan filter saat ini.</p>
-            <p class="text-[13px]">Peserta yang sedang mengerjakan ujian akan tampil secara otomatis di tabel ini.</p>
-          </div>
-        </td>
-      </tr>
-    `;
-    return;
+  if (elWaitingKpiCard) {
+    const isWaitingFocused = statusFilter === 'waiting';
+    elWaitingKpiCard.className = isWaitingFocused
+      ? 'notion-card p-5 text-left bg-[#fceee6] border-[#dd5b00]/60 transition-colors cursor-pointer'
+      : 'notion-card p-5 text-left hover:border-[#dd5b00]/45 transition-colors cursor-pointer';
   }
 
-  tbody.innerHTML = filteredSessions
-    .map(session => {
-      const online = isSessionOnline(session);
-      const remainingSec = computeSessionRemainingSeconds(session);
-      const answered = session.answeredCount;
-      const totalQ = Math.max(1, session.totalQuestions);
-      const pct = Math.min(100, Math.round((answered / totalQ) * 100));
-      const extraMins = session.extraMinutes;
-      const violations = session.violationCount;
-      const isUrgentTime = remainingSec > 0 && remainingSec <= 300;
-      const isExpiredTime = remainingSec <= 0;
+  const activeCard = document.getElementById('proctor-active-card');
+  const waitingCard = document.getElementById('proctor-waiting-card');
+  const activeCountBadge = document.getElementById('proctor-active-count-badge');
+  const waitingCountBadge = document.getElementById('proctor-waiting-count-badge');
+  const waitingHeader = document.getElementById('proctor-waiting-card-header');
 
-      const connBadge = online
-        ? `<span class="notion-pill px-2.5 py-0.5 bg-[#1aae39]/10 text-[#000000] border border-[#1aae39]/30 inline-flex items-center gap-1.5">
-             <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Online
-           </span>`
-        : `<span class="notion-pill px-2.5 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5">
-             <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Terputus / Idle
-           </span>`;
+  if (activeCard) activeCard.classList.toggle('hidden', statusFilter === 'waiting');
+  if (waitingCard) {
+    const hideWaiting = ['online', 'disconnected', 'flagged', 'speeding'].includes(statusFilter);
+    waitingCard.classList.toggle('hidden', hideWaiting);
+  }
+  if (activeCountBadge) activeCountBadge.textContent = String(scopedSessions.length);
+  if (waitingCountBadge) {
+    waitingCountBadge.textContent = String(waitingKpiValue);
+    waitingCountBadge.className = waitingKpiValue > 0
+      ? 'notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] tabular'
+      : 'notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] tabular';
+  }
+  if (waitingHeader) {
+    waitingHeader.className = waitingKpiValue > 0
+      ? 'px-6 py-3.5 border-b border-[#efefef] bg-[#fceee6]/55 flex flex-wrap items-center justify-between gap-2'
+      : 'px-6 py-3.5 border-b border-[#efefef] flex flex-wrap items-center justify-between gap-2';
+  }
 
-      const timerClass = isExpiredTime
-        ? 'text-[#793400] font-semibold'
-        : isUrgentTime
-          ? 'text-[#dd5b00] font-bold'
-          : 'text-[#000000] font-semibold';
+  // 1. Render Tabel Sesi Berlangsung
+  if (tbody && statusFilter !== 'waiting') {
+    const filteredSessions = scopedSessions.filter(s => {
+      const online = isSessionOnline(s);
+      const violations = Number(s.violationCount || 0);
+      const speedInfo = evaluateSessionSpeeding(s);
 
-      const timerLabel = isExpiredTime ? '00:00:00 (Habis)' : formatDurationHMS(remainingSec);
+      if (statusFilter === 'online' && !online) return false;
+      if (statusFilter === 'disconnected' && online) return false;
+      if (statusFilter === 'flagged' && violations < 1) return false;
+      if (statusFilter === 'speeding' && !speedInfo.isSpeeding) return false;
 
-      const extraBadge =
-        extraMins > 0
-          ? `<div class="mt-1">
-               <span title="${escapeHtml(session.extraTimeReason || 'Tambahan waktu dari pengawas')}"
-                 class="notion-pill px-2 py-0.5 bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 text-[11px] inline-block">
-                 +${extraMins} mnt ekstra
-               </span>
-             </div>`
-          : '';
+      if (searchVal) {
+        const hay = `${s.studentName} ${s.studentNim} ${s.studentClass} ${s.examCode} ${s.examMapel}`.toLowerCase();
+        if (!hay.includes(searchVal)) return false;
+      }
+      return true;
+    });
 
-      const violationBadge =
-        violations > 0
-          ? `<button type="button" data-action="violation-log" data-id="${escapeHtml(session.sessionId)}"
-               title="Klik untuk melihat kronologi pelanggaran tab"
-               class="notion-pill px-2.5 py-1 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 hover:bg-[#dd5b00]/20 inline-flex items-center gap-1.5 transition-colors">
-               <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
-               <span>${violations}x Tab</span>
-             </button>`
-          : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0x Aman</span>`;
-
-      const speedInfo = evaluateSessionSpeeding(session);
-      const speedBadgeHtml = speedInfo.isSpeeding
-        ? `<button type="button" data-action="item-timing" data-id="${escapeHtml(session.sessionId)}"
-             title="Klik untuk melihat rincian waktu pengerjaan per soal"
-             class="mt-1.5 notion-pill px-2.5 py-0.5 ${
-               speedInfo.level === 'critical'
-                 ? 'bg-[#dd5b00]/15 text-[#793400] border border-[#dd5b00]/40 font-bold'
-                 : 'bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 font-semibold'
-             } hover:bg-[#dd5b00]/25 inline-flex items-center gap-1.5 text-[11.5px] transition-colors">
-             <span class="w-2 h-2 rounded-full bg-[#dd5b00] animate-pulse"></span>
-             <span>Speeding • ~${speedInfo.avgSecPerItem} dtk/soal</span>
-           </button>`
-        : speedInfo.hasTimingData
-          ? `<button type="button" data-action="item-timing" data-id="${escapeHtml(session.sessionId)}"
-               title="Klik untuk melihat rincian waktu pengerjaan per soal"
-               class="mt-1.5 notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] hover:border-[#0075de]/40 hover:text-[#0075de] inline-flex items-center gap-1 text-[11.5px] transition-colors">
-               <span>⏱ ~${speedInfo.avgSecPerItem} dtk/soal</span>
-             </button>`
-          : '';
-
-      return `
-        <tr class="hover:bg-[#f6f5f4]/60 transition-colors">
-          <td class="py-3.5 px-4 align-top">
-            <div class="font-semibold text-[#000000]">${escapeHtml(session.studentName)}</div>
-            <div class="text-[12.5px] text-[#615d59] mt-0.5">
-              ${session.studentNim ? `<span class="font-mono">${escapeHtml(session.studentNim)}</span> • ` : ''}
-              <span>${escapeHtml(session.studentClass)}</span>
-            </div>
-          </td>
-
-          <td class="py-3.5 px-4 align-top">
-            <span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#0075de] border border-[#e6e6e6] font-mono">
-              ${escapeHtml(session.examCode)}
-            </span>
-            <div class="text-[12.5px] text-[#31302e] mt-1 line-clamp-1">${escapeHtml(session.examMapel)}</div>
-          </td>
-
-          <td class="py-3.5 px-4 align-top">
-            ${connBadge}
-            <div class="text-[11.5px] text-[#615d59] mt-1">${escapeHtml(formatLastSeenRelative(session))}</div>
-          </td>
-
-          <td class="py-3.5 px-4 align-top min-w-[140px]">
-            <div class="flex items-center justify-between text-[12.5px] mb-1">
-              <span class="font-semibold text-[#000000]">${answered}/${totalQ} Soal</span>
-              <span class="text-[#615d59]">${pct}%</span>
-            </div>
-            <div class="w-full h-2 bg-[#f6f5f4] rounded-full overflow-hidden border border-[#e6e6e6]">
-              <div class="h-full bg-[#0075de] rounded-full transition-all duration-300" style="width: ${pct}%"></div>
-            </div>
-            ${speedBadgeHtml}
-          </td>
-
-          <td class="py-3.5 px-4 align-top whitespace-nowrap">
-            <div data-proctor-timer="${escapeHtml(session.sessionId)}" class="font-mono text-[14px] ${timerClass}">
-              ${timerLabel}
-            </div>
-            ${extraBadge}
-          </td>
-
-          <td class="py-3.5 px-4 align-top whitespace-nowrap">
-            ${violationBadge}
-          </td>
-
-          <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
-            <div class="inline-flex items-center justify-end gap-1.5">
-              <button type="button" data-action="add-time" data-id="${escapeHtml(session.sessionId)}"
-                title="Berikan tambahan waktu ujian untuk peserta ini"
-                class="notion-btn-utility min-h-[36px] px-2.5 py-1 text-[12.5px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#0075de]/10">
-                + Waktu
-              </button>
-              <button type="button" data-action="reset-session" data-id="${escapeHtml(session.sessionId)}"
-                title="Reset sesi aktif peserta agar dapat mengulang ujian"
-                class="notion-btn-utility min-h-[36px] px-2.5 py-1 text-[12.5px] text-[#31302e]">
-                Reset
-              </button>
-              <button type="button" data-action="force-finish" data-id="${escapeHtml(session.sessionId)}"
-                title="Paksa selesaikan ujian peserta sekarang dan hitung nilai"
-                class="notion-btn-utility min-h-[36px] px-2.5 py-1 text-[12.5px] text-[#793400] hover:bg-[#dd5b00]/10">
-                Paksa Selesai
-              </button>
+    if (filteredSessions.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" class="py-10 px-4 text-center text-[#615d59]">
+            <div class="max-w-md mx-auto space-y-1">
+              <p class="font-medium text-[#000000]">Tidak ada sesi ujian aktif yang cocok dengan filter saat ini.</p>
+              <p class="text-[13px]">Peserta yang sedang mengerjakan ujian akan tampil secara otomatis di tabel ini.</p>
             </div>
           </td>
         </tr>
       `;
-    })
-    .join('');
+    } else {
+      tbody.innerHTML = filteredSessions
+        .map(session => {
+          const online = isSessionOnline(session);
+          const remainingSec = computeSessionRemainingSeconds(session);
+          const answered = session.answeredCount;
+          const totalQ = Math.max(1, session.totalQuestions);
+          const pct = Math.min(100, Math.round((answered / totalQ) * 100));
+          const extraMins = session.extraMinutes;
+          const violations = session.violationCount;
+          const isUrgentTime = remainingSec > 0 && remainingSec <= 300;
+          const isExpiredTime = remainingSec <= 0;
+
+          const connBadge = online
+            ? `<span class="notion-pill px-2.5 py-0.5 bg-[#1aae39]/10 text-[#000000] border border-[#1aae39]/30 inline-flex items-center gap-1.5">
+                 <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Online
+               </span>`
+            : `<span class="notion-pill px-2.5 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5">
+                 <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Terputus / Idle
+               </span>`;
+
+          const timerClass = isExpiredTime
+            ? 'text-[#793400] font-semibold'
+            : isUrgentTime
+              ? 'text-[#dd5b00] font-bold'
+              : 'text-[#000000] font-semibold';
+
+          const timerLabel = isExpiredTime ? '00:00:00 (Habis)' : formatDurationHMS(remainingSec);
+
+          const extraBadge =
+            extraMins > 0
+              ? `<div class="mt-1">
+                   <span title="${escapeHtml(session.extraTimeReason || 'Tambahan waktu dari pengawas')}"
+                     class="notion-pill px-2 py-0.5 bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 text-[11px] inline-block">
+                     +${extraMins} mnt ekstra
+                   </span>
+                 </div>`
+              : '';
+
+          const violationBadge =
+            violations > 0
+              ? `<button type="button" data-action="violation-log" data-id="${escapeHtml(session.sessionId)}"
+                   title="Klik untuk melihat kronologi pelanggaran tab"
+                   class="notion-pill px-2.5 py-1 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 hover:bg-[#dd5b00]/20 inline-flex items-center gap-1.5 transition-colors">
+                   <span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span>
+                   <span>${violations}x Tab</span>
+                 </button>`
+              : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0x Aman</span>`;
+
+          const speedInfo = evaluateSessionSpeeding(session);
+          const speedBadgeHtml = speedInfo.isSpeeding
+            ? `<button type="button" data-action="item-timing" data-id="${escapeHtml(session.sessionId)}"
+                 title="Klik untuk melihat rincian waktu pengerjaan per soal"
+                 class="mt-1.5 notion-pill px-2.5 py-0.5 ${
+                   speedInfo.level === 'critical'
+                     ? 'bg-[#dd5b00]/15 text-[#793400] border border-[#dd5b00]/40 font-bold'
+                     : 'bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 font-semibold'
+                 } hover:bg-[#dd5b00]/25 inline-flex items-center gap-1.5 text-[11.5px] transition-colors">
+                 <span class="w-2 h-2 rounded-full bg-[#dd5b00] animate-pulse"></span>
+                 <span>Speeding • ~${speedInfo.avgSecPerItem} dtk/soal</span>
+               </button>`
+            : speedInfo.hasTimingData
+              ? `<button type="button" data-action="item-timing" data-id="${escapeHtml(session.sessionId)}"
+                   title="Klik untuk melihat rincian waktu pengerjaan per soal"
+                   class="mt-1.5 notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] hover:border-[#0075de]/40 hover:text-[#0075de] inline-flex items-center gap-1 text-[11.5px] transition-colors">
+                   <span>⏱ ~${speedInfo.avgSecPerItem} dtk/soal</span>
+                 </button>`
+              : '';
+
+          return `
+            <tr class="hover:bg-[#f6f5f4]/60 transition-colors">
+              <td class="py-3.5 px-4 align-top">
+                <div class="font-semibold text-[#000000]">${escapeHtml(session.studentName)}</div>
+                <div class="text-[12.5px] text-[#615d59] mt-0.5">
+                  ${session.studentNim ? `<span class="font-mono">${escapeHtml(session.studentNim)}</span> • ` : ''}
+                  <span>${escapeHtml(session.studentClass)}</span>
+                </div>
+              </td>
+              <td class="py-3.5 px-4 align-top">
+                <span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#0075de] border border-[#e6e6e6] font-mono">
+                  ${escapeHtml(session.examCode)}
+                </span>
+                <div class="text-[12.5px] text-[#31302e] mt-1 line-clamp-1">${escapeHtml(session.examMapel)}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top">
+                ${connBadge}
+                <div class="text-[11.5px] text-[#615d59] mt-1">${escapeHtml(formatLastSeenRelative(session))}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top min-w-[140px]">
+                <div class="flex items-center justify-between text-[12.5px] mb-1">
+                  <span class="font-semibold text-[#000000]">${answered}/${totalQ} Soal</span>
+                  <span class="text-[#615d59]">${pct}%</span>
+                </div>
+                <div class="w-full h-2 bg-[#f6f5f4] rounded-full overflow-hidden border border-[#e6e6e6]">
+                  <div class="h-full bg-[#0075de] rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                </div>
+                ${speedBadgeHtml}
+              </td>
+              <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                <div data-proctor-timer="${escapeHtml(session.sessionId)}" class="font-mono text-[14px] ${timerClass}">
+                  ${timerLabel}
+                </div>
+                ${extraBadge}
+              </td>
+              <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                ${violationBadge}
+              </td>
+              <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                <div class="inline-flex items-center justify-end gap-1.5">
+                  <button type="button" data-action="add-time" data-id="${escapeHtml(session.sessionId)}"
+                    title="Berikan tambahan waktu ujian untuk peserta ini"
+                    class="notion-btn-utility min-h-[36px] px-2.5 py-1 text-[12.5px] font-semibold text-[#0075de] border-[#0075de]/30 hover:bg-[#0075de]/10">
+                    + Waktu
+                  </button>
+                  <button type="button" data-action="reset-session" data-id="${escapeHtml(session.sessionId)}"
+                    title="Reset sesi aktif peserta agar dapat mengulang ujian"
+                    class="notion-btn-utility min-h-[36px] px-2.5 py-1 text-[12.5px] text-[#31302e]">
+                    Reset
+                  </button>
+                  <button type="button" data-action="force-finish" data-id="${escapeHtml(session.sessionId)}"
+                    title="Paksa selesaikan ujian peserta sekarang dan hitung nilai"
+                    class="notion-btn-utility min-h-[36px] px-2.5 py-1 text-[12.5px] text-[#793400] hover:bg-[#dd5b00]/10">
+                    Paksa Selesai
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  // 2. Render Tabel Peserta Menunggu Mulai (MENUNGGU_MULAI)
+  if (waitingTbody && !['online', 'disconnected', 'flagged', 'speeding'].includes(statusFilter)) {
+    const filteredWaiting = scopedWaiting.filter(s => {
+      if (!searchVal) return true;
+      const hay = `${s.studentName} ${s.studentNim} ${s.studentClass} ${s.examCode} ${s.examMapel}`.toLowerCase();
+      return hay.includes(searchVal);
+    });
+
+    if (filteredWaiting.length === 0) {
+      const emptyMsg = scopedWaiting.length === 0
+        ? 'Tidak ada peserta yang sedang menunggu di gerbang pra-ujian.'
+        : 'Tidak ada peserta menunggu mulai yang cocok dengan kata kunci pencarian.';
+      waitingTbody.innerHTML = `
+        <tr>
+          <td colspan="5" class="py-7 px-4 text-center text-[13.5px] text-[#615d59]">${emptyMsg}</td>
+        </tr>
+      `;
+    } else {
+      waitingTbody.innerHTML = filteredWaiting
+        .map(session => {
+          const elapsed = formatWaitingElapsed(session.createdAt);
+          const elapsedBadgeClass = elapsed.isStale
+            ? 'notion-pill px-2 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[11.5px] tabular inline-block mt-1'
+            : 'text-[11.5px] text-[#615d59] tabular block mt-1';
+          const elapsedTitle = elapsed.isStale
+            ? 'Tertahan >= 5 menit. Klik Reset Sesi jika peserta menutup browser.'
+            : '';
+
+          return `
+            <tr class="hover:bg-[#f6f5f4]/60 transition-colors">
+              <td class="py-3.5 px-4 align-top">
+                <div class="font-semibold text-[#000000]">${escapeHtml(session.studentName)}</div>
+                <div class="text-[12.5px] text-[#615d59] mt-0.5">
+                  ${session.studentNim ? `<span class="font-mono">${escapeHtml(session.studentNim)}</span> • ` : ''}
+                  <span>${escapeHtml(session.studentClass)}</span>
+                </div>
+              </td>
+              <td class="py-3.5 px-4 align-top">
+                <span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#0075de] border border-[#e6e6e6] font-mono">
+                  ${escapeHtml(session.examCode)}
+                </span>
+                <div class="text-[12.5px] text-[#31302e] mt-1 line-clamp-1">${escapeHtml(session.examMapel)}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                <span class="notion-pill px-2.5 py-0.5 bg-[#e8f3fc] text-[#213183] border border-[#62aef0]/40 inline-flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-[#0075de]"></span> Menunggu Mulai
+                </span>
+                ${session.totalQuestions > 0 ? `<div class="text-[11.5px] text-[#615d59] mt-1">${session.totalQuestions} soal disiapkan</div>` : ''}
+              </td>
+              <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                <div class="text-[13px] text-[#31302e] tabular">${escapeHtml(formatDateTimeWIB(session.createdAt))}</div>
+                <span data-waiting-since="${escapeHtml(session.sessionId)}" title="${escapeHtml(elapsedTitle)}" class="${elapsedBadgeClass}">
+                  ${escapeHtml(elapsed.label)}
+                </span>
+              </td>
+              <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                <button type="button" data-action="reset-session" data-id="${escapeHtml(session.sessionId)}"
+                  ${!session.sessionId ? 'disabled' : ''}
+                  title="Hapus sesi menunggu mulai agar peserta dapat login ulang atau ganti perangkat"
+                  class="notion-btn-utility min-h-[36px] px-3 py-1 text-[12.5px] font-semibold text-[#793400] border-[#dd5b00]/30 hover:bg-[#fceee6] disabled:opacity-40">
+                  Reset Sesi
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+  }
 }
 
 function tickProctoringCountdowns() {
-  if (!Array.isArray(APP_STATE.proctoringSessions) || APP_STATE.proctoringSessions.length === 0) return;
-  const tbody = document.getElementById('admin-proctoring-tbody');
-  if (!tbody) return;
-
   const hasCssEscape = typeof CSS !== 'undefined' && typeof CSS.escape === 'function';
+  const esc = id => (hasCssEscape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&'));
 
-  APP_STATE.proctoringSessions.forEach(session => {
-    if (!session.sessionId) return;
-    const escapedId = hasCssEscape ? CSS.escape(session.sessionId) : session.sessionId.replace(/["\\]/g, '\\$&');
-    const timerEl = tbody.querySelector(`[data-proctor-timer="${escapedId}"]`);
-    if (!timerEl) return;
+  const tbody = document.getElementById('admin-proctoring-tbody');
+  if (tbody && Array.isArray(APP_STATE.proctoringSessions) && APP_STATE.proctoringSessions.length > 0) {
+    APP_STATE.proctoringSessions.forEach(session => {
+      if (!session.sessionId) return;
+      const timerEl = tbody.querySelector(`[data-proctor-timer="${esc(session.sessionId)}"]`);
+      if (!timerEl) return;
 
-    const remainingSec = computeSessionRemainingSeconds(session);
-    if (remainingSec <= 0) {
-      timerEl.textContent = '00:00:00 (Habis)';
-      timerEl.className = 'font-mono text-[14px] text-[#793400] font-semibold';
-    } else if (remainingSec <= 300) {
-      timerEl.textContent = formatDurationHMS(remainingSec);
-      timerEl.className = 'font-mono text-[14px] text-[#dd5b00] font-bold';
-    } else {
-      timerEl.textContent = formatDurationHMS(remainingSec);
-      timerEl.className = 'font-mono text-[14px] text-[#000000] font-semibold';
-    }
-  });
+      const remainingSec = computeSessionRemainingSeconds(session);
+      if (remainingSec <= 0) {
+        timerEl.textContent = '00:00:00 (Habis)';
+        timerEl.className = 'font-mono text-[14px] text-[#793400] font-semibold';
+      } else if (remainingSec <= 300) {
+        timerEl.textContent = formatDurationHMS(remainingSec);
+        timerEl.className = 'font-mono text-[14px] text-[#dd5b00] font-bold';
+      } else {
+        timerEl.textContent = formatDurationHMS(remainingSec);
+        timerEl.className = 'font-mono text-[14px] text-[#000000] font-semibold';
+      }
+    });
+  }
+
+  const waitingTbody = document.getElementById('admin-proctoring-waiting-tbody');
+  if (waitingTbody && Array.isArray(APP_STATE.proctoringWaitingSessions) && APP_STATE.proctoringWaitingSessions.length > 0) {
+    APP_STATE.proctoringWaitingSessions.forEach(session => {
+      if (!session.sessionId) return;
+      const elapsedEl = waitingTbody.querySelector(`[data-waiting-since="${esc(session.sessionId)}"]`);
+      if (!elapsedEl) return;
+
+      const elapsed = formatWaitingElapsed(session.createdAt);
+      elapsedEl.textContent = elapsed.label;
+      elapsedEl.className = elapsed.isStale
+        ? 'notion-pill px-2 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[11.5px] tabular inline-block mt-1'
+        : 'text-[11.5px] text-[#615d59] tabular block mt-1';
+      elapsedEl.title = elapsed.isStale
+        ? 'Tertahan >= 5 menit. Klik Reset Sesi jika peserta menutup browser.'
+        : '';
+    });
+  }
 }
 
 // -------------------------------------------------------------------------
@@ -1922,22 +2185,29 @@ export async function handleForceFinishSession(sessionId) {
 }
 
 export async function handleResetStudentSessionFromProctor(sessionId) {
-  if (!sessionId) return;
-  const lockKey = `resetSession:${sessionId}`;
+  const targetId = String(sessionId ?? '').trim();
+  if (!targetId) return;
+  const lockKey = `resetSession:${targetId}`;
   if (isMutationLocked(lockKey)) return;
 
-  const session = (APP_STATE.proctoringSessions || []).find(s => s.sessionId === String(sessionId));
-  const label = session ? `${session.studentName} (${session.examCode})` : sessionId;
+  const activeSession = (APP_STATE.proctoringSessions || []).find(s => s.sessionId === targetId);
+  const waitingSession = !activeSession
+    ? (APP_STATE.proctoringWaitingSessions || []).find(s => s.sessionId === targetId)
+    : null;
+  const session = activeSession || waitingSession;
+  const isWaiting = Boolean(waitingSession);
+  const label = session ? `${session.studentName} (${session.examCode})` : targetId;
 
-  const confirmed = window.confirm(
-    `Reset sesi ujian aktif untuk ${label}?\n\nSesi berjalan akan dihapus sehingga peserta dapat masuk ulang dan memulai ujian dari awal.`
-  );
-  if (!confirmed) return;
+  const confirmText = isWaiting
+    ? `Reset sesi MENUNGGU MULAI untuk ${label}?\n\nSesi pra-ujian akan dihapus sehingga peserta dapat login ulang atau mengganti perangkat tanpa terblokir.`
+    : `Reset sesi ujian aktif untuk ${label}?\n\nSesi berjalan akan dihapus sehingga peserta dapat masuk ulang dan memulai ujian dari awal.`;
+
+  if (!window.confirm(confirmText)) return;
 
   await runWithMutationGuard(lockKey, null, async () => {
     showLoader('Mereset sesi ujian peserta...');
     try {
-      const res = await runServer('resetStudentExamSession', APP_STATE.token, sessionId);
+      const res = await runServer('resetStudentExamSession', APP_STATE.token, targetId);
       hideLoader();
       if (!res || res.success === false) {
         showToast((res && res.message) || 'Gagal mereset sesi ujian peserta.', 'error');
@@ -1945,9 +2215,11 @@ export async function handleResetStudentSessionFromProctor(sessionId) {
       }
 
       proctorFetchSeq++;
-      APP_STATE.proctoringSessions = APP_STATE.proctoringSessions.filter(
-        s => s.sessionId !== String(sessionId)
-      );
+      APP_STATE.proctoringSessions = (APP_STATE.proctoringSessions || []).filter(s => s.sessionId !== targetId);
+      APP_STATE.proctoringWaitingSessions = (APP_STATE.proctoringWaitingSessions || []).filter(s => s.sessionId !== targetId);
+      if (isWaiting && typeof APP_STATE.proctoringWaitingCount === 'number') {
+        APP_STATE.proctoringWaitingCount = Math.max(0, APP_STATE.proctoringWaitingCount - 1);
+      }
       updateProctoringTabBadge();
       renderLiveProctoringTable();
       showToast(res.message || `Sesi ujian ${label} berhasil direset.`, 'success');
@@ -2137,6 +2409,11 @@ export function populateAdminConfigForm() {
   setVal('cfg-nama-mapel', cfg.namaMapel || '');
   setVal('cfg-nama-univ', cfg.namaUniversitas || cfg.namaUniv || '');
   setVal('cfg-nama-kelas', cfg.namaKelas || '');
+  const rawKkm = cfg.kkm;
+  const safeKkm = rawKkm === null || rawKkm === undefined || String(rawKkm).trim() === ''
+    ? 70
+    : (Number.isFinite(Number(rawKkm)) ? Number(rawKkm) : 70);
+  setVal('cfg-kkm', safeKkm);
   setVal('cfg-durasi', cfg.durasiMenit || 60);
   setVal('cfg-kode-sesi', cfg.kodeUjian || cfg.kodeSesi || 'MK-01');
   setVal('cfg-status-ujian', cfg.statusManual || (cfg.statusUjian === 'DITUTUP' ? 'DITUTUP' : 'AKTIF'));
@@ -2153,15 +2430,15 @@ export function populateAdminConfigForm() {
       ? 'AUTO_SUBMIT'
       : 'PERINGATAN'
   );
-  setVal(
-    'cfg-wajib-fullscreen',
-    String(cfg.wajibFullscreen ?? cfg.wajib_fullscreen ?? 'TIDAK').toUpperCase() === 'YA'
-      ? 'YA'
-      : 'TIDAK'
-  );
   const rawWajibFs = cfg.wajibFullscreen ?? cfg.wajib_fullscreen;
   const isWajibFs = rawWajibFs === true || String(rawWajibFs ?? '').trim().toUpperCase() === 'YA' || String(rawWajibFs ?? '').trim().toLowerCase() === 'true';
   setVal('cfg-wajib-fullscreen', isWajibFs ? 'YA' : 'TIDAK');
+  setVal(
+    'cfg-mode-pgk',
+    String(cfg.modePenilaianPgk ?? cfg.mode_penilaian_pgk ?? 'ALL_OR_NOTHING').toUpperCase() === 'PARTIAL_CORRECT'
+      ? 'PARTIAL_CORRECT'
+      : 'ALL_OR_NOTHING'
+  );
 }
 
 export async function handleSaveConfig(e) {
@@ -2188,6 +2465,12 @@ export async function handleSaveConfig(e) {
     return;
   }
 
+  const kkmCheck = parseSafeKkmInput('cfg-kkm');
+  if (!kkmCheck.ok) {
+    showToast('Nilai KKM harus berada di antara 0 hingga 100.', 'warning');
+    return;
+  }
+
   const payload = {
     idUjian: APP_STATE.selectedExamId,
     jenisUjian: (document.getElementById('cfg-jenis-ujian')?.value || '').trim(),
@@ -2195,6 +2478,7 @@ export async function handleSaveConfig(e) {
     namaUniversitas: (document.getElementById('cfg-nama-univ')?.value || '').trim(),
     namaKelas: (document.getElementById('cfg-nama-kelas')?.value || '').trim(),
     durasiMenit: Math.floor(durasiMenit),
+    kkm: kkmCheck.value,
     kodeUjian: (document.getElementById('cfg-kode-sesi')?.value || '').trim().toUpperCase(),
     statusUjian: document.getElementById('cfg-status-ujian')?.value || 'AKTIF',
     tampilkanPembahasan: document.getElementById('cfg-tampilkan-pembahasan')?.value || 'TIDAK',
@@ -2589,6 +2873,7 @@ const windowAdminCoreBindings = {
   handleDeleteDosenAccount,
   stopProctoringTimers,
   toggleProctoringAutoRefresh,
+  toggleProctorWaitingFilter,
   refreshProctoringDataNow,
   renderLiveProctoringTable,
   updateQuestionsTabBadge,
