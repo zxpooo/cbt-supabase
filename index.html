@@ -1410,7 +1410,7 @@
   <div id="modal-student-account" onclick="if(event.target === this) closeStudentAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5"><h3 id="student-modal-title" class="typo-h3 text-black">Tambah Akun Mahasiswa</h3><button type="button" onclick="closeStudentAccountModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
-      <form id="form-student-account-modal" onsubmit="handleSaveStudentAccount(event)" class="space-y-3.5">
+      <form id="form-student-account-modal" onsubmit="handleSaveStudent(event)" class="space-y-3.5">
         <input type="hidden" id="mhs-original-nama" value="" />
         <div><label for="mhs-nama" class="block typo-eyebrow text-[#31302e] mb-1.5">Nama Lengkap *</label><input type="text" id="mhs-nama" required class="notion-input w-full px-3.5 py-2" /></div>
         <div><label for="mhs-kelas" class="block typo-eyebrow text-[#31302e] mb-1.5">Kelas *</label><input type="text" id="mhs-kelas" required class="notion-input w-full px-3.5 py-2" /></div>
