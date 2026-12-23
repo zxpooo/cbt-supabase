@@ -443,6 +443,9 @@ export function renderAdminQuestionsTable() {
   if (typeof window.updateQuestionsTabBadge === 'function') {
     window.updateQuestionsTabBadge();
   } else {
+    const qBadge = document.getElementById('questions-tab-badge');
+    if (qBadge) qBadge.textContent = String(questions.length);
+  }
   const totalQEl = document.getElementById('admin-total-questions');
   if (totalQEl) totalQEl.textContent = String(questions.length);
 
