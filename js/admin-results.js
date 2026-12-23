@@ -155,7 +155,11 @@ export function getFilteredSortedResults() {
     if (sortBy === 'name_asc') {
       return String(a.namaMahasiswa || '').localeCompare(String(b.namaMahasiswa || ''), 'id', { sensitivity: 'base' });
     }
-    if (sortBy === 'violation_desc') return (Number(b.pelanggaranTab) || 0) - (Number(a.pelanggaranTab) || 0);
+    if (sortBy === 'newest') {
+      const tA = a.timestampIso ? Date.parse(a.timestampIso) : 0;
+      const tB = b.timestampIso ? Date.parse(b.timestampIso) : 0;
+      return (Number.isFinite(tB) ? tB : 0) - (Number.isFinite(tA) ? tA : 0);
+    }
     return 0;
   });
 
