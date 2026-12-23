@@ -326,6 +326,7 @@ export function renderAdminStudentsTable() {
   const students = APP_STATE.adminData?.students || [];
   const normalizedStudents = students.map(normalizeStudentItem).filter(Boolean);
   const kpiTotalEl =
+    document.getElementById('kpi-students-total') ||
     document.getElementById('kpi-total-students') ||
     document.getElementById('kpi-student-count') ||
     document.getElementById('students-total-kpi');
