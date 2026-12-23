@@ -71,7 +71,9 @@ export function clearLocalExamBackup(idSesi) {
 }
 
 export function updateExamSyncStatus(status) {
-  if (APP_STATE.role !== 'student' || !APP_STATE.idSesi) {
+  const preStartModal = document.getElementById('modal-exam-start');
+  const isWaitingPreStart = preStartModal && !preStartModal.classList.contains('hidden');
+  if (APP_STATE.role !== 'student' || !APP_STATE.idSesi || isWaitingPreStart) {
     const existingPill = document.getElementById('exam-floating-sync-pill');
     if (existingPill) existingPill.remove();
     return;
@@ -193,7 +195,9 @@ export function clearLocalExamStorage(idSesi) {
 }
 
 export async function syncProgressToServer(forceSync = false) {
-  if (APP_STATE.role !== 'student' || !APP_STATE.token || APP_STATE.isSubmitting) {
+  const preStartModal = document.getElementById('modal-exam-start');
+  const isWaitingPreStart = preStartModal && !preStartModal.classList.contains('hidden');
+  if (APP_STATE.role !== 'student' || !APP_STATE.token || APP_STATE.isSubmitting || isWaitingPreStart) {
     return;
   }
 
@@ -230,6 +234,8 @@ export async function syncProgressToServer(forceSync = false) {
       if (ind) {
         ind.classList.remove('hidden');
       }
+    } else if (res && res.waitingStart) {
+      return;
     } else if (res && res.timeExpired) {
       executeExamSubmission(true);
     }
