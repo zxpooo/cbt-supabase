@@ -2159,12 +2159,9 @@ export function populateAdminConfigForm() {
       ? 'YA'
       : 'TIDAK'
   );
-  setVal(
-    'cfg-mode-pgk',
-    String(cfg.modePenilaianPgk ?? cfg.mode_penilaian_pgk ?? 'ALL_OR_NOTHING').toUpperCase() === 'PARTIAL_CORRECT'
-      ? 'PARTIAL_CORRECT'
-      : 'ALL_OR_NOTHING'
-  );
+  const rawWajibFs = cfg.wajibFullscreen ?? cfg.wajib_fullscreen;
+  const isWajibFs = rawWajibFs === true || String(rawWajibFs ?? '').trim().toUpperCase() === 'YA' || String(rawWajibFs ?? '').trim().toLowerCase() === 'true';
+  setVal('cfg-wajib-fullscreen', isWajibFs ? 'YA' : 'TIDAK');
 }
 
 export async function handleSaveConfig(e) {
@@ -2209,8 +2206,7 @@ export async function handleSaveConfig(e) {
     maxPelanggaranTab: toSafeNonNegativeInt(document.getElementById('cfg-max-pelanggaran')?.value, 0),
     aksiPelanggaranTab:
       document.getElementById('cfg-aksi-pelanggaran')?.value === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN',
-    wajibFullscreen:
-      document.getElementById('cfg-wajib-fullscreen')?.value === 'YA' ? 'YA' : 'TIDAK',
+    wajibFullscreen: document.getElementById('cfg-wajib-fullscreen')?.value === 'YA',
     modePenilaianPgk:
       document.getElementById('cfg-mode-pgk')?.value === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING'
   };
