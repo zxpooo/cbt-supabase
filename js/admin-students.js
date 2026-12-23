@@ -116,7 +116,10 @@ function bindStudentsTableActions(tbody) {
     if (!btn || !tbody.contains(btn)) return;
     const action = btn.dataset.action;
     const studentId = btn.dataset.id || '';
-    if (!hasValidStudentId(studentId)) return;
+    if (!hasValidStudentId(studentId)) {
+      showToast('ID mahasiswa tidak valid; muat ulang data.', 'warning');
+      return;
+    }
     if (action === 'edit-student') {
       editStudentInForm(studentId);
     } else if (action === 'reset-session') {
@@ -349,7 +352,9 @@ export function renderAdminStudentsTable() {
   const classFilter = (
     getStudentFieldEl('filter-student-class', 'filter-students-class')?.value || ''
   ).trim();
-  const search = (document.getElementById('filter-students-search')?.value || '').trim().toLowerCase();
+  const search = (
+    getStudentFieldEl('filter-student-search', 'filter-students-search')?.value || ''
+  ).trim().toLowerCase();
   const students = APP_STATE.adminData?.students || [];
   const normalizedStudents = students.map(normalizeStudentItem).filter(Boolean);
   const kpiTotalEl =
