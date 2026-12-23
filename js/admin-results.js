@@ -175,7 +175,10 @@ export function renderResultsTable() {
   const filtered = getFilteredSortedResults();
   const nimLookup = buildStudentNimLookup();
   const hasNim = shouldShowNimColumn(allResults, nimLookup);
-
+  const questionMap = new Map(
+    (Array.isArray(APP_STATE.adminData?.questions) ? APP_STATE.adminData.questions : [])
+      .map(q => [String(q?.idSoal ?? '').trim(), q])
+  );
   const kpiTotal = document.getElementById('kpi-total-participants');
   const kpiAvg = document.getElementById('kpi-avg-score');
   const kpiMax = document.getElementById('kpi-max-score');
@@ -245,7 +248,7 @@ export function renderResultsTable() {
     const kkmBadgeHtml = isPassedKkm
       ? `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 text-[11px] font-semibold inline-block">Lulus KKM</span></div>`
       : `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[11px] font-semibold inline-block">Belum Lulus</span></div>`;
-    const speedInfo = evaluateResultTimingStats(r);
+    const speedInfo = evaluateResultTimingStats(r, null, questionMap);
     const speedHintHtml = speedInfo.isSpeeding
       ? `<div class="mt-1">
           <span class="notion-pill px-2 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 text-[11px] font-semibold inline-flex items-center gap-1"
@@ -437,7 +440,7 @@ function getQuestionSpeedThresholdSec(qMeta) {
   return SPEEDING_FAST_ITEM_SEC;
 }
 
-function evaluateResultTimingStats(record, itemsWithStatus = null) {
+function evaluateResultTimingStats(record, itemsWithStatus = null, questionMap = null) {
   const waktuMap = normalizeResultWaktuPerSoal(record);
   const hasAnyTiming = Object.keys(waktuMap).length > 0;
   const detailMap = record?.detailJawaban && typeof record.detailJawaban === 'object' ? record.detailJawaban : {};
@@ -448,6 +451,7 @@ function evaluateResultTimingStats(record, itemsWithStatus = null) {
   let fastestItem = null;
   let slowestItem = null;
   let maxBarSec = 30;
+  const usedThresholds = new Set();
 
   if (hasAnyTiming) {
     if (Array.isArray(itemsWithStatus) && itemsWithStatus.length > 0) {
@@ -458,10 +462,13 @@ function evaluateResultTimingStats(record, itemsWithStatus = null) {
       if (baseItems.length > 0) {
         answeredTimedCount = baseItems.length;
         totalTimedSec = baseItems.reduce((sum, it) => sum + it.itemSeconds, 0);
-        fastItemsCount = baseItems.filter(it => {
+        baseItems.forEach(it => {
           const threshold = getQuestionSpeedThresholdSec(it.q);
-          return Boolean(it.studentAns) && it.itemSeconds > 0 && it.itemSeconds <= threshold;
-        }).length;
+          usedThresholds.add(threshold);
+          if (Boolean(it.studentAns) && it.itemSeconds > 0 && it.itemSeconds <= threshold) {
+            fastItemsCount += 1;
+          }
+        });
 
         const positiveItems = baseItems.filter(it => it.itemSeconds > 0);
         if (positiveItems.length > 0) {
@@ -473,6 +480,7 @@ function evaluateResultTimingStats(record, itemsWithStatus = null) {
         const vals = Object.values(waktuMap);
         answeredTimedCount = vals.length;
         totalTimedSec = vals.reduce((sum, sec) => sum + sec, 0);
+        usedThresholds.add(SPEEDING_FAST_ITEM_SEC);
         fastItemsCount = vals.filter(sec => sec > 0 && sec <= SPEEDING_FAST_ITEM_SEC).length;
       }
     } else {
@@ -484,11 +492,30 @@ function evaluateResultTimingStats(record, itemsWithStatus = null) {
       const baseEntries = answeredEntries.length > 0 ? answeredEntries : entries;
       answeredTimedCount = baseEntries.length;
       totalTimedSec = baseEntries.reduce((sum, [, sec]) => sum + sec, 0);
-      fastItemsCount = answeredEntries.length > 0
-        ? answeredEntries.filter(([, sec]) => sec > 0 && sec <= SPEEDING_FAST_ITEM_SEC).length
-        : 0;
+      fastItemsCount = 0;
+      if (answeredEntries.length > 0) {
+        answeredEntries.forEach(([idSoal, sec]) => {
+          const key = String(idSoal || '').trim();
+          const qMeta = questionMap ? (questionMap.get(key) || null) : getQuestionMetaById(key);
+          const threshold = getQuestionSpeedThresholdSec(qMeta);
+          usedThresholds.add(threshold);
+          if (sec > 0 && sec <= threshold) {
+            fastItemsCount += 1;
+          }
+        });
+      } else {
+        usedThresholds.add(SPEEDING_FAST_ITEM_SEC);
+      }
     }
   }
+
+  const thresholdList = Array.from(usedThresholds).sort((a, b) => a - b);
+  const isMixedThreshold = thresholdList.length > 1;
+  const singleThreshold = thresholdList.length === 1 ? thresholdList[0] : SPEEDING_FAST_ITEM_SEC;
+  const fastThresholdLabel = isMixedThreshold ? 'sesuai ambang soal' : `≤${singleThreshold} dtk`;
+  const fastThresholdTitle = isMixedThreshold
+    ? `Dihitung per soal sesuai kolom Ambang (Dtk) (${thresholdList[0]}–${thresholdList[thresholdList.length - 1]} dtk)`
+    : `Batas jawaban kilat: ≤${singleThreshold} dtk`;
 
   const avgSecPerItem = answeredTimedCount > 0 ? Math.round((totalTimedSec / answeredTimedCount) * 10) / 10 : 0;
 
@@ -516,6 +543,8 @@ function evaluateResultTimingStats(record, itemsWithStatus = null) {
     totalTimedSec,
     avgSecPerItem,
     fastItemsCount,
+    fastThresholdLabel,
+    fastThresholdTitle,
     fastestItem,
     slowestItem,
     maxBarSec
@@ -627,8 +656,8 @@ export function renderStudentResultDetailBody() {
           <span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
             Total Tercatat: <strong class="text-[#000000]">${escapeHtml(formatCompactSeconds(stats.totalTimedSec))}</strong>
           </span>
-          <span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
-            Kilat (&le;${SPEEDING_FAST_ITEM_SEC} dtk): <strong class="${ stats.fastItemsCount > 0 ? 'text-[#793400]' : 'text-[#000000]' }">${stats.fastItemsCount} butir</strong>
+          <span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]" title="${escapeHtml(stats.fastThresholdTitle)}">
+            Kilat (${escapeHtml(stats.fastThresholdLabel)}): <strong class="${ stats.fastItemsCount > 0 ? 'text-[#793400]' : 'text-[#000000]' }">${stats.fastItemsCount} butir</strong>
           </span>
           ${
             stats.fastestItem
@@ -793,7 +822,7 @@ function ensureResultsExcelExportUi() {
   const csvBtn = document.querySelector('#admin-panel-results button[onclick="exportResultsToCsv()"]');
   if (!csvBtn?.parentNode || document.getElementById('btn-export-results-xlsx')) return;
 
-  csvBtn.className = 'notion-btn-utility flex items-center gap-1.5';
+  csvBtn.className = 'notion-btn-utility min-h-[42px] py-2 px-3.5 flex items-center gap-1.5';
 
   const xlsxBtn = document.createElement('button');
   xlsxBtn.type = 'button';
