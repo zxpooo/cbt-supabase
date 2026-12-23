@@ -609,15 +609,12 @@ export function isFullscreenApiSupported() {
   if (typeof document === 'undefined') return false;
   const el = document.documentElement;
   if (!el) return false;
-  const hasMethod = Boolean(
-    el.requestFullscreen ||
-    el.webkitRequestFullscreen ||
-    el.msRequestFullscreen
-  );
-  const enabled =
-    document.fullscreenEnabled !== false &&
-    document.webkitFullscreenEnabled !== false;
-  return hasMethod && enabled;
+
+  const stdSupported = Boolean(el.requestFullscreen) && document.fullscreenEnabled !== false;
+  const webkitSupported = Boolean(el.webkitRequestFullscreen) && document.webkitFullscreenEnabled !== false;
+  const msSupported = Boolean(el.msRequestFullscreen) && document.msFullscreenEnabled !== false;
+
+  return stdSupported || webkitSupported || msSupported;
 }
 
 export function beginFullscreenReenterGuard(durationMs = 1500) {
@@ -796,13 +793,15 @@ export function openExamPreStartModal(info) {
     }
   }
 
+  const fullscreenBlocked = isFullscreenRequired() && !isFullscreenApiSupported();
+
   const fsNote = document.getElementById('prestart-fullscreen-note');
   if (fsNote) {
     if (isFullscreenRequired()) {
       fsNote.classList.remove('hidden');
-      fsNote.textContent = isFullscreenApiSupported()
-        ? 'Saat Anda mengklik Mulai Sekarang, ujian otomatis masuk mode layar penuh dan waktu mulai berjalan.'
-        : 'Perangkat/browser ini tidak mendukung layar penuh otomatis. Ujian tetap dapat dimulai dengan pengawasan perpindahan tab aktif.';
+      fsNote.textContent = fullscreenBlocked
+        ? 'Akses diblokir: Ujian ini mewajibkan mode layar penuh (Fullscreen), tetapi perangkat/browser ini tidak mendukungnya (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.'
+        : 'Saat Anda mengklik Mulai Sekarang, ujian otomatis masuk mode layar penuh dan waktu mulai berjalan.';
     } else {
       fsNote.classList.add('hidden');
     }
@@ -810,12 +809,12 @@ export function openExamPreStartModal(info) {
 
   const btn = document.getElementById('btn-prestart-confirm');
   if (btn) {
-    btn.disabled = false;
-    btn.textContent = 'Mulai Sekarang';
+    btn.disabled = fullscreenBlocked;
+    btn.textContent = fullscreenBlocked ? 'Perangkat Tidak Didukung' : 'Mulai Sekarang';
   }
 
   modal.classList.remove('hidden');
-  if (btn) btn.focus();
+  if (btn && !btn.disabled) btn.focus();
 }
 
 export function closeExamPreStartModal() {
@@ -830,11 +829,21 @@ export async function confirmStartStudentExam() {
     return;
   }
 
-  // 1. Panggil requestFullscreen() secara sinkron di baris pertama handler klik
-  const needFs = isFullscreenRequired() && isFullscreenApiSupported();
-  if (needFs) {
-    requestExamFullscreen();
+  const clientMeta = {
+    fullscreenSupported: isFullscreenApiSupported()
+  };
+
+  if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
+    const blockMsg =
+      'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh sehingga ujian tidak dapat dimulai. Gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.';
+    closeExamPreStartModal();
+    forceLogoutKickedSession(blockMsg);
+    return;
   }
+
+  // 1. Panggil requestFullscreen() secara sinkron pada baris gesture klik pertama
+  const needFs = isFullscreenRequired() && clientMeta.fullscreenSupported;
+  const fsPromise = needFs ? requestExamFullscreen() : Promise.resolve(true);
 
   isStartingExamRequest = true;
   const btn = document.getElementById('btn-prestart-confirm');
@@ -846,33 +855,33 @@ export async function confirmStartStudentExam() {
 
   showLoader('Menyiapkan lembar soal dan memulai waktu ujian...');
   try {
-    const startRes = await runServer('startStudentExam', APP_STATE.token);
+    const startRes = await runServer('startStudentExam', APP_STATE.token, clientMeta);
 
     if (!startRes || !startRes.success) {
       hideLoader();
       const msg = (startRes && startRes.message) || 'Gagal memulai sesi ujian.';
-      showToast(msg, 'error');
-      if (startRes && (startRes.sessionReset || startRes.sessionKicked)) {
+      if (startRes && (startRes.sessionReset || startRes.sessionKicked || startRes.fullscreenBlocked)) {
         closeExamPreStartModal();
         forceLogoutKickedSession(msg);
         return;
       }
+      showToast(msg, 'error');
       if (needFs) exitExamFullscreenSafe();
       return;
     }
 
     let questionPayload = startRes;
     if (!startRes.timeExpired && !Array.isArray(startRes.questions)) {
-      const qRes = await runServer('getQuestionsForStudent', APP_STATE.token);
+      const qRes = await runServer('getQuestionsForStudent', APP_STATE.token, clientMeta);
       if (!qRes || !qRes.success) {
         hideLoader();
         const qMsg = (qRes && qRes.message) || 'Gagal memuat soal ujian setelah sesi dimulai.';
-        showToast(qMsg, 'error');
-        if (qRes && (qRes.sessionReset || qRes.sessionKicked)) {
+        if (qRes && (qRes.sessionReset || qRes.sessionKicked || qRes.fullscreenBlocked)) {
           closeExamPreStartModal();
           forceLogoutKickedSession(qMsg);
           return;
         }
+        showToast(qMsg, 'error');
         if (needFs) exitExamFullscreenSafe();
         return;
       }
@@ -919,9 +928,12 @@ export async function confirmStartStudentExam() {
     closeExamPreStartModal();
     startStudentExamSession();
 
-    if (isFullscreenRequired() && !isFullscreenApiSupported() && !APP_STATE.fullscreenUnsupportedNotified) {
-      APP_STATE.fullscreenUnsupportedNotified = true;
-      showToast('Perangkat ini tidak mendukung layar penuh. Pengawasan pindah tab tetap berjalan.', 'warning');
+    // Bila browser/WebView menolak requestFullscreen() otomatis, wajibkan klik lewat modal resume
+    if (needFs) {
+      const fsOk = await fsPromise;
+      if (!fsOk || !getFullscreenElement()) {
+        openFullscreenResumeModal();
+      }
     }
 
     showToast(startRes.message || 'Ujian dimulai. Selamat mengerjakan!', 'success');
@@ -957,14 +969,18 @@ export function closeFullscreenResumeModal() {
 }
 
 export function confirmResumeExamFullscreen() {
+  if (isFullscreenRequired() && !isFullscreenApiSupported()) {
+    closeFullscreenResumeModal();
+    forceLogoutKickedSession(
+      'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh.'
+    );
+    return;
+  }
   if (isFullscreenRequired() && isFullscreenApiSupported() && !getFullscreenElement()) {
     requestExamFullscreen();
   }
   closeFullscreenResumeModal();
 }
-
-window.confirmStartStudentExam = confirmStartStudentExam;
-window.confirmResumeExamFullscreen = confirmResumeExamFullscreen;
 
 export function startExamCountdownTimer() {
   if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
