@@ -724,6 +724,67 @@
     </div>
   </div>
 
+  <!-- MODAL KONFIRMASI SEBELUM MULAI UJIAN (PRE-START GATE) -->
+  <div id="modal-exam-start" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[75] flex items-center justify-center p-4">
+    <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
+      <div class="space-y-1.5">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="prestart-exam-code" class="notion-pill px-2.5 py-0.5 bg-[#e8f3fc] text-[#0075de] tracking-wider uppercase">MK-01</span>
+          <span id="prestart-exam-type" class="text-[12.5px] font-semibold text-[#615d59]">Ujian</span>
+        </div>
+        <h2 id="prestart-exam-subject" class="typo-h3 text-black leading-snug">Mata Kuliah</h2>
+      </div>
+
+      <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[18px] p-4 space-y-2.5 text-[14px]">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-[#615d59]">Nama Peserta</span>
+          <span id="prestart-student-name" class="font-semibold text-black text-right">-</span>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-[#615d59]">NIM</span>
+          <span id="prestart-student-nim" class="font-semibold text-[#31302e] tabular text-right">-</span>
+        </div>
+        <div class="border-t border-[#e6e6e6] my-1"></div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-[#615d59]">Jumlah Soal</span>
+          <span id="prestart-question-count" class="font-semibold text-black text-right">-</span>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-[#615d59]">Durasi Ujian</span>
+          <span id="prestart-duration" class="font-semibold text-black tabular text-right">-</span>
+        </div>
+        <div id="prestart-max-violation-row" class="hidden flex items-center justify-between gap-3">
+          <span class="text-[#615d59]">Maks. Pelanggaran</span>
+          <span id="prestart-max-violation" class="font-semibold text-[#793400] text-right">-</span>
+        </div>
+      </div>
+
+      <p id="prestart-fullscreen-note" class="hidden text-[13.5px] text-[#213183] bg-[#e8f3fc] border border-[#62aef0]/40 rounded-[14px] p-3.5 leading-relaxed"></p>
+
+      <div class="flex items-center justify-between gap-2.5 pt-1">
+        <button type="button" onclick="resetToLogin()" class="notion-btn-secondary shrink-0">
+          Ganti Akun
+        </button>
+        <button type="button" id="btn-prestart-confirm" onclick="confirmStartStudentExam()" class="notion-btn-primary flex-1 disabled:opacity-60 disabled:cursor-not-allowed">
+          Mulai Sekarang
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL RESUME 1-KLIK FULLSCREEN (MUNCUL SAAT REFRESH DI TENGAH UJIAN) -->
+  <div id="modal-fullscreen-resume" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[75] flex items-center justify-center p-4">
+    <div class="notion-modal max-w-sm w-full p-6 sm:p-8 space-y-4 text-center">
+      <h2 class="typo-h3 text-black">Lanjutkan dalam Layar Penuh</h2>
+      <p class="text-[14px] text-[#615d59] leading-relaxed">
+        Sesi ujian Anda sedang berjalan dan waktu tetap dihitung. Klik tombol di bawah untuk kembali ke mode layar penuh.
+      </p>
+      <button type="button" id="btn-resume-fullscreen" onclick="confirmResumeExamFullscreen()" class="notion-btn-primary w-full">
+        Lanjutkan Ujian
+      </button>
+    </div>
+  </div>
+
   <!-- ===================================================================== -->
   <!-- VIEW 3: HASIL UJIAN (C · FIGMA | 4 KARTU METRIK BLOK PASTEL)          -->
   <!-- ===================================================================== -->
