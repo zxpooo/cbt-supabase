@@ -217,7 +217,7 @@ CREATE TABLE IF NOT EXISTS public.log_sesi_ujian (
   kelas TEXT DEFAULT '-',
   token TEXT NOT NULL,
   active_token TEXT NOT NULL,
-  waktu_mulai TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  waktu_mulai TIMESTAMPTZ NULL,
   waktu_selesai TIMESTAMPTZ NULL,
   last_ping_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   durasi_menit INTEGER NOT NULL DEFAULT 60,
@@ -238,7 +238,7 @@ ALTER TABLE public.log_sesi_ujian
   ADD COLUMN IF NOT EXISTS nama_mahasiswa TEXT DEFAULT '',
   ADD COLUMN IF NOT EXISTS token TEXT DEFAULT '',
   ADD COLUMN IF NOT EXISTS active_token TEXT DEFAULT '',
-  ADD COLUMN IF NOT EXISTS waktu_mulai TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS   waktu_mulai TIMESTAMPTZ NULL,
   ADD COLUMN IF NOT EXISTS waktu_selesai TIMESTAMPTZ NULL,
   ADD COLUMN IF NOT EXISTS last_ping_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   ADD COLUMN IF NOT EXISTS durasi_menit INTEGER NOT NULL DEFAULT 60,
@@ -259,9 +259,16 @@ ALTER TABLE public.log_sesi_ujian
   ADD COLUMN IF NOT EXISTS option_orders JSONB NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS auto_submitted_reason TEXT NOT NULL DEFAULT '';
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_log_sesi_active_unique
+ALTER TABLE public.log_sesi_ujian
+  ALTER COLUMN waktu_mulai DROP NOT NULL,
+  ALTER COLUMN waktu_mulai DROP DEFAULT;
+
+DROP INDEX IF EXISTS public.idx_log_sesi_active_unique;
+
+CREATE UNIQUE INDEX idx_log_sesi_active_unique
   ON public.log_sesi_ujian (id_ujian, mahasiswa_id)
-  WHERE status = 'BERLANGSUNG' AND TRIM(COALESCE(mahasiswa_id, '')) <> '';
+  WHERE status IN ('MENUNGGU_MULAI', 'BERLANGSUNG')
+    AND TRIM(COALESCE(mahasiswa_id, '')) <> '';
 
 -- ----------------------------------------------------------------------------
 -- 8. Tabel Rate Limit Login (login_rate_limits) - Tahan Cold Start Vercel
