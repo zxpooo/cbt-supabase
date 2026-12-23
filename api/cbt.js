@@ -1171,6 +1171,7 @@ module.exports = async function handler(req, res) {
       case 'saveStudentAccount':
         result = await saveStudentAccount(supabase, args[0], args[1]);
         break;
+      case 'deleteStudent':
       case 'deleteStudentAccount':
         result = await deleteStudentAccount(supabase, args[0], args[1]);
         break;
@@ -3815,6 +3816,7 @@ async function saveStudentAccount(supabase, token, payload) {
   const originalNama = String(p.originalNamaMahasiswa || '').trim();
   const originalNim = String(p.originalNim || '').trim();
   const nama = String(p.namaMahasiswa || p.nama || '').trim();
+  const kelas = String(p.kelas || p.namaKelas || '').trim();
   const nim = String(p.nim || '').trim();
   const password = String(p.password || '');
 
