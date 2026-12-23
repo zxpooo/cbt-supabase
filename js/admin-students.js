@@ -149,7 +149,11 @@ export function resetStudentForm() {
   const form = getStudentFieldEl('form-student-account-modal', 'form-student');
   if (form) form.reset();
   const idEl = getStudentFieldEl('mhs-original-nama', 's-id');
-  if (idEl) idEl.value = '';
+  if (idEl) {
+    idEl.value = '';
+    delete idEl.dataset.originalNama;
+    delete idEl.dataset.originalNim;
+  }
   const passInput = getStudentFieldEl('mhs-password', 's-password');
   if (passInput) {
     passInput.required = true;
@@ -332,10 +336,33 @@ export async function handleBatchDeleteStudents(deleteAll) {
 
 function normalizeStudentItem(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  const id = String(raw.id ?? raw.idMahasiswa ?? raw.id_mahasiswa ?? '').trim();
   const nama = String(raw.nama ?? raw.namaMahasiswa ?? raw.nama_mahasiswa ?? '').trim();
   const kelas = String(raw.kelas ?? raw.namaKelas ?? raw.nama_kelas ?? '').trim();
   const nim = String(raw.nim ?? raw.NIM ?? raw.nimMahasiswa ?? raw.nim_mahasiswa ?? '').trim();
-  return { ...raw, nama, kelas, nim };
+  const activeIdSesi = String(raw.activeIdSesi ?? raw.active_id_sesi ?? '').trim();
+  const isOnline =
+    typeof raw.isOnline === 'boolean' ? raw.isOnline :
+    typeof raw.online === 'boolean' ? raw.online :
+    typeof raw.sessionActive === 'boolean' ? raw.sessionActive :
+    ['online', 'aktif', 'active'].includes(
+      String(raw.status ?? raw.connectionStatus ?? raw.sessionStatus ?? '').trim().toLowerCase()
+    );
+  const hasActiveSession = Boolean(
+    raw.hasActiveSession ?? raw.has_active_session ?? activeIdSesi ?? isOnline
+  );
+
+  return {
+    ...raw,
+    id,
+    idMahasiswa: id || nim || nama,
+    nama,
+    kelas,
+    nim,
+    isOnline,
+    hasActiveSession,
+    activeIdSesi
+  };
 }
 
 export function renderAdminStudentsTable() {
@@ -365,14 +392,9 @@ export function renderAdminStudentsTable() {
   if (kpiTotalEl) {
     kpiTotalEl.textContent = String(normalizedStudents.length);
   }
-  const onlineCount = normalizedStudents.filter(s => {
-   if (typeof s.isOnline === 'boolean') return s.isOnline;
-    if (typeof s.online === 'boolean') return s.online;
-    if (typeof s.sessionActive === 'boolean') return s.sessionActive;
-    const st = String(s.status ?? s.connectionStatus ?? s.sessionStatus ?? '').trim().toLowerCase();
-    return st === 'online' || st === 'aktif' || st === 'active';
-  }).length;
-  const offlineCount = Math.max(0, normalizedStudents.length - onlineCount);
+  const onlineCount = normalizedStudents.filter(s => s.isOnline).length;
+  const activeSessionCount = normalizedStudents.filter(s => s.hasActiveSession).length;
+  const offlineCount = Math.max(0, normalizedStudents.length - activeSessionCount);
 
   const kpiOnlineEl = document.getElementById('kpi-students-online');
   if (kpiOnlineEl) kpiOnlineEl.textContent = String(onlineCount);
@@ -401,6 +423,18 @@ export function renderAdminStudentsTable() {
     .map(s => {
       const sIdSafe = escapeHtml(s.idMahasiswa);
       const sNamaSafe = escapeHtml(s.nama);
+      const resetIdSafe = escapeHtml(s.activeIdSesi || s.idMahasiswa);
+
+      const statusBadge = s.isOnline
+        ? `<span class="notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] text-[12px]">Online</span>`
+        : s.hasActiveSession
+          ? `<span class="notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] text-[12px]">Sesi Aktif</span>`
+          : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] text-[12px]">Offline</span>`;
+
+      const resetBtn = s.hasActiveSession
+        ? `<button type="button" data-action="reset-session" data-id="${resetIdSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] mr-1">Reset Sesi</button>`
+        : '';
+
       return `
         <tr class="hover:bg-[#f6f5f4]/60 transition-colors">
           <td class="py-3 px-3 text-center">
@@ -409,10 +443,10 @@ export function renderAdminStudentsTable() {
           <td class="py-3 px-3 font-medium text-[#000000]">${sNamaSafe}</td>
           <td class="py-3 px-3 text-[#31302e]">${escapeHtml(s.kelas)}</td>
           ${hasNim ? `<td class="py-3 px-3 text-[#31302e] font-mono text-[13px]">${escapeHtml(s.nim || '-')}</td>` : ''}
-          <td class="py-3 px-3 text-[#615d59] font-mono text-[13px]">${escapeHtml(s.passwordMasked || '••••••')}</td>
+          <td class="py-3 px-3">${statusBadge}</td>
           <td class="py-3 px-3 text-right whitespace-nowrap">
             <button type="button" data-action="edit-student" data-id="${sIdSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] mr-1">Edit</button>
-            <button type="button" data-action="reset-session" data-id="${sIdSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] mr-1">Reset Sesi</button>
+            ${resetBtn}
             <button type="button" data-action="delete-student" data-id="${sIdSafe}" data-name="${sNamaSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] text-[#793400] hover:bg-[#dd5b00]/10">Hapus</button>
           </td>
         </tr>
