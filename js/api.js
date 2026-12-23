@@ -148,3 +148,13 @@ export function handleImageLoadError(imgEl, fallbackMsg) {
     `;
   }
 }
+export function normalizeStudentsPayload(payload) {
+  const list = Array.isArray(payload) ? payload : [];
+  return list.map(s => ({
+    ...s,
+    idMahasiswa: s?.idMahasiswa ?? s?.id_mahasiswa ?? s?.id ?? '',
+    nama: String(s?.nama ?? s?.namaMahasiswa ?? s?.nama_mahasiswa ?? '').trim(),
+    kelas: String(s?.kelas ?? s?.namaKelas ?? s?.nama_kelas ?? '').trim(),
+    nim: String(s?.nim ?? s?.NIM ?? s?.nimMahasiswa ?? s?.nim_mahasiswa ?? '').trim()
+  }));
+}
