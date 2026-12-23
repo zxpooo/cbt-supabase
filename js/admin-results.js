@@ -286,7 +286,7 @@ export function openStudentResultDetailModal(filteredIdx) {
   UI_STATE.activeDetailResult = record;
   UI_STATE.activeDetailFilter = 'all';
 
-  const cfg = APP_STATE.adminData.config || {};
+  const cfg = APP_STATE.adminData?.config || {};
   document.getElementById('detail-modal-student-name').textContent = record.namaMahasiswa || '-';
   document.getElementById('detail-modal-student-class').textContent = record.kelas || '-';
 
