@@ -847,9 +847,9 @@ export async function confirmStartStudentExam() {
   showLoader('Menyiapkan lembar soal dan memulai waktu ujian...');
   try {
     const startRes = await runServer('startStudentExam', APP_STATE.token);
-    hideLoader();
 
     if (!startRes || !startRes.success) {
+      hideLoader();
       const msg = (startRes && startRes.message) || 'Gagal memulai sesi ujian.';
       showToast(msg, 'error');
       if (startRes && (startRes.sessionReset || startRes.sessionKicked)) {
@@ -861,19 +861,43 @@ export async function confirmStartStudentExam() {
       return;
     }
 
-    if (startRes.timeExpired) {
+    let questionPayload = startRes;
+    if (!startRes.timeExpired && !Array.isArray(startRes.questions)) {
+      const qRes = await runServer('getQuestionsForStudent', APP_STATE.token);
+      if (!qRes || !qRes.success) {
+        hideLoader();
+        const qMsg = (qRes && qRes.message) || 'Gagal memuat soal ujian setelah sesi dimulai.';
+        showToast(qMsg, 'error');
+        if (qRes && (qRes.sessionReset || qRes.sessionKicked)) {
+          closeExamPreStartModal();
+          forceLogoutKickedSession(qMsg);
+          return;
+        }
+        if (needFs) exitExamFullscreenSafe();
+        return;
+      }
+      questionPayload = Object.assign({}, startRes, qRes, {
+        examInfo: Object.assign({}, startRes.examInfo || {}, qRes.examInfo || {})
+      });
+    }
+    hideLoader();
+
+    if (questionPayload.timeExpired) {
       closeExamPreStartModal();
       clearLocalExamStorage(APP_STATE.idSesi);
       if (needFs) exitExamFullscreenSafe();
-      renderStudentResultView(startRes.resultSummary);
+      renderStudentResultView(questionPayload.resultSummary);
       return;
     }
 
-    if (startRes.examInfo && typeof startRes.examInfo === 'object') {
-      APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, startRes.examInfo);
+    if (questionPayload.examInfo && typeof questionPayload.examInfo === 'object') {
+      APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, questionPayload.examInfo);
+    }
+    if (APP_STATE.examInfo) {
+      APP_STATE.examInfo.statusSesi = 'BERLANGSUNG';
     }
 
-    APP_STATE.questions = startRes.questions || [];
+    APP_STATE.questions = questionPayload.questions || [];
     if (APP_STATE.questions.length === 0) {
       if (needFs) exitExamFullscreenSafe();
       showToast('Belum ada soal tersedia pada mata kuliah ini. Hubungi pengawas.', 'error');
@@ -881,10 +905,10 @@ export async function confirmStartStudentExam() {
     }
 
     APP_STATE.currentIndex = 0;
-    restoreExamProgress(startRes.savedProgress);
-    APP_STATE.serverDeadlineMs = Date.now() + (Number(startRes.sisaDetik || 0) * 1000);
+    restoreExamProgress(questionPayload.savedProgress);
+    APP_STATE.serverDeadlineMs = Date.now() + (Number(questionPayload.sisaDetik || 0) * 1000);
     APP_STATE.violationCount = Number(
-      startRes.pelanggaranTab ??
+      questionPayload.pelanggaranTab ??
       (APP_STATE.examInfo && APP_STATE.examInfo.pelanggaranTab) ??
       0
     ) || 0;
