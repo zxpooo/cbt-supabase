@@ -15,6 +15,10 @@ export function flushCurrentQuestionTime() {
   if (!qId || !enteredAt) return;
 
   const nowMs = Date.now();
+  if (nowMs < enteredAt) {
+    APP_STATE.activeQuestionEnteredAt = nowMs;
+    return;
+  }
   const elapsedSec = Math.max(0, Math.round((nowMs - enteredAt) / 1000));
   if (elapsedSec > 0) {
     const prev = Number(APP_STATE.waktuPerSoal[qId]) || 0;
@@ -52,11 +56,22 @@ export function saveLocalExamBackup() {
 }
 
 export function loadLocalExamBackup(idSesi) {
-  const key = getExamBackupKey(idSesi);
-  if (!key) return null;
+  const sid = String(idSesi || APP_STATE.idSesi || '').trim();
+  const key = getExamBackupKey(sid);
+  if (!key || !sid) return null;
   try {
     const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      localStorage.removeItem(key);
+      return null;
+    }
+    if (parsed.idSesi !== undefined && parsed.idSesi !== null && String(parsed.idSesi).trim() !== sid) {
+      localStorage.removeItem(key);
+      return null;
+    }
+    return parsed;
   } catch (e) {
     return null;
   }
@@ -73,7 +88,7 @@ export function clearLocalExamBackup(idSesi) {
 export function updateExamSyncStatus(status) {
   const preStartModal = document.getElementById('modal-exam-start');
   const isWaitingPreStart = preStartModal && !preStartModal.classList.contains('hidden');
-  if (APP_STATE.role !== 'student' || !APP_STATE.idSesi || isWaitingPreStart) {
+  if (status === 'done' || APP_STATE.role !== 'student' || !APP_STATE.idSesi || isWaitingPreStart) {
     const existingPill = document.getElementById('exam-floating-sync-pill');
     if (existingPill) existingPill.remove();
     return;
@@ -102,22 +117,42 @@ export function updateExamSyncStatus(status) {
 // =========================================================================
 // PENYIMPANAN LOKAL (localStorage) & SINKRONISASI SERVER
 // =========================================================================
+let progressMutationSeq = 0;
+let syncFetchSeq = 0;
+
+function isPlainObject(val) {
+  return Boolean(val && typeof val === 'object' && !Array.isArray(val));
+}
+
+function isSafeKey(key) {
+  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+}
+
+function getSyncQueueKey(idSesi) {
+  const sid = String(idSesi || APP_STATE.idSesi || '').trim();
+  return sid ? `cbt_sync_queue_${sid}` : null;
+}
+
 export function getLocalStorageKey(idSesi) {
-  return 'cbt_progress_' + String(idSesi || APP_STATE.idSesi || '');
+  const sid = String(idSesi || APP_STATE.idSesi || '').trim();
+  return sid ? 'cbt_progress_' + sid : null;
 }
 
 export function saveProgressToLocal() {
-  if (!APP_STATE.idSesi) return;
+  const key = getLocalStorageKey(APP_STATE.idSesi);
+  if (!key) return;
   flushCurrentQuestionTime();
+  progressMutationSeq++;
   try {
     const payload = {
+      idSesi: APP_STATE.idSesi,
       answers: APP_STATE.answers,
       doubtful: APP_STATE.doubtful,
       waktuPerSoal: APP_STATE.waktuPerSoal || {},
       currentIndex: APP_STATE.currentIndex,
       updatedAt: Date.now()
     };
-    localStorage.setItem(getLocalStorageKey(APP_STATE.idSesi), JSON.stringify(payload));
+    localStorage.setItem(key, JSON.stringify(payload));
     APP_STATE.isDirty = true;
     saveLocalExamBackup();
     if (!navigator.onLine) {
@@ -127,55 +162,93 @@ export function saveProgressToLocal() {
 }
 
 export function restoreExamProgress(serverSaved) {
-  const mergedAnswers = Object.assign({}, (serverSaved && serverSaved.answers) || {});
-  let mergedDoubtful = Array.isArray(serverSaved && serverSaved.doubtful) ? [...serverSaved.doubtful] : [];
-  const mergedWaktu = Object.assign({}, (serverSaved && serverSaved.waktuPerSoal) || {});
+  const hasQuestions = Array.isArray(APP_STATE.questions) && APP_STATE.questions.length > 0;
+  const validQuestionIds = hasQuestions
+    ? new Set(APP_STATE.questions.map(q => String(q?.idSoal ?? '').trim()).filter(Boolean))
+    : null;
+
+  const mergedAnswers = {};
+  const mergedDoubtfulSet = new Set();
+  const mergedWaktu = {};
   let savedIndex = 0;
 
+  const mergeSource = (src) => {
+    if (!isPlainObject(src)) return;
+
+    if (isPlainObject(src.answers)) {
+      Object.entries(src.answers).forEach(([k, v]) => {
+        const key = String(k || '').trim();
+        if (!key || !isSafeKey(key)) return;
+        if (validQuestionIds && !validQuestionIds.has(key)) return;
+        if (v === undefined || v === null || typeof v === 'function') return;
+        mergedAnswers[key] = v;
+      });
+    }
+
+    if (Array.isArray(src.doubtful)) {
+      src.doubtful.forEach(item => {
+        const id = String(item ?? '').trim();
+        if (!id || !isSafeKey(id)) return;
+        if (validQuestionIds && !validQuestionIds.has(id)) return;
+        mergedDoubtfulSet.add(id);
+      });
+    }
+
+    if (isPlainObject(src.waktuPerSoal)) {
+      Object.entries(src.waktuPerSoal).forEach(([k, v]) => {
+        const key = String(k || '').trim();
+        if (!key || !isSafeKey(key)) return;
+        if (validQuestionIds && !validQuestionIds.has(key)) return;
+        const sec = Number(v);
+        if (!Number.isFinite(sec)) return;
+        const clamped = Math.min(86400, Math.max(0, Math.round(sec)));
+        mergedWaktu[key] = Math.max(Number(mergedWaktu[key]) || 0, clamped);
+      });
+    }
+
+    if (
+      Number.isInteger(src.currentIndex) &&
+      src.currentIndex >= 0 &&
+      hasQuestions &&
+      src.currentIndex < APP_STATE.questions.length
+    ) {
+      savedIndex = src.currentIndex;
+    }
+  };
+
+  mergeSource(serverSaved);
+
   try {
-    const rawLocal = localStorage.getItem(getLocalStorageKey(APP_STATE.idSesi));
-    if (rawLocal) {
-      const parsed = JSON.parse(rawLocal);
-      if (parsed && typeof parsed === 'object') {
-        if (parsed.answers && typeof parsed.answers === 'object') {
-          Object.assign(mergedAnswers, parsed.answers);
-        }
-        if (Array.isArray(parsed.doubtful)) {
-          mergedDoubtful = Array.from(new Set([...mergedDoubtful, ...parsed.doubtful]));
-        }
-        if (parsed.waktuPerSoal && typeof parsed.waktuPerSoal === 'object') {
-          Object.entries(parsed.waktuPerSoal).forEach(([k, v]) => {
-            mergedWaktu[k] = Math.max(Number(mergedWaktu[k]) || 0, Number(v) || 0);
-          });
-        }
-        if (typeof parsed.currentIndex === 'number' && parsed.currentIndex >= 0 && parsed.currentIndex < APP_STATE.questions.length) {
-          savedIndex = parsed.currentIndex;
+    const sid = String(APP_STATE.idSesi || '').trim();
+    const localCandidates = [];
+
+    const progressKey = getLocalStorageKey(sid);
+    if (progressKey) {
+      const rawLocal = localStorage.getItem(progressKey);
+      if (rawLocal) {
+        const parsed = JSON.parse(rawLocal);
+        if (isPlainObject(parsed) && (parsed.idSesi === undefined || parsed.idSesi === null || String(parsed.idSesi).trim() === sid)) {
+          localCandidates.push({ src: parsed, ts: Number(parsed.updatedAt) || 0, order: 1 });
         }
       }
     }
 
-    const localBackup = loadLocalExamBackup(APP_STATE.idSesi);
-    if (localBackup && typeof localBackup === 'object') {
-      if (localBackup.answers && typeof localBackup.answers === 'object') {
-        Object.assign(mergedAnswers, localBackup.answers);
-      }
-      if (Array.isArray(localBackup.doubtful)) {
-        mergedDoubtful = Array.from(new Set([...mergedDoubtful, ...localBackup.doubtful]));
-      }
-      if (localBackup.waktuPerSoal && typeof localBackup.waktuPerSoal === 'object') {
-        Object.entries(localBackup.waktuPerSoal).forEach(([k, v]) => {
-          mergedWaktu[k] = Math.max(Number(mergedWaktu[k]) || 0, Number(v) || 0);
-        });
-      }
+    const localBackup = loadLocalExamBackup(sid);
+    if (isPlainObject(localBackup)) {
+      localCandidates.push({ src: localBackup, ts: Number(localBackup.updatedAt) || 0, order: 2 });
     }
+
+    localCandidates
+      .sort((a, b) => (a.ts - b.ts) || (a.order - b.order))
+      .forEach(entry => mergeSource(entry.src));
   } catch (e) {}
 
   APP_STATE.answers = mergedAnswers;
-  APP_STATE.doubtful = mergedDoubtful;
+  APP_STATE.doubtful = Array.from(mergedDoubtfulSet);
   APP_STATE.waktuPerSoal = mergedWaktu;
   APP_STATE.currentIndex = savedIndex;
 
-  const activeQ = Array.isArray(APP_STATE.questions) ? APP_STATE.questions[savedIndex] : null;
+  const activeQ = hasQuestions ? APP_STATE.questions[savedIndex] : null;
   if (activeQ && activeQ.idSoal) {
     APP_STATE.activeQuestionId = String(activeQ.idSoal);
     APP_STATE.activeQuestionEnteredAt = Date.now();
@@ -187,19 +260,33 @@ export function restoreExamProgress(serverSaved) {
 
 export function clearLocalExamStorage(idSesi) {
   try {
-    if (idSesi) {
-      localStorage.removeItem(getLocalStorageKey(idSesi));
-    }
-    clearLocalExamBackup(idSesi);
+    const sid = String(idSesi || APP_STATE.idSesi || '').trim();
+    if (!sid) return;
+    const progressKey = getLocalStorageKey(sid);
+    if (progressKey) localStorage.removeItem(progressKey);
+    clearLocalExamBackup(sid);
+    const queueKey = getSyncQueueKey(sid);
+    if (queueKey) localStorage.removeItem(queueKey);
   } catch (e) {}
 }
 
 export async function syncProgressToServer(forceSync = false) {
   const preStartModal = document.getElementById('modal-exam-start');
   const isWaitingPreStart = preStartModal && !preStartModal.classList.contains('hidden');
-  if (APP_STATE.role !== 'student' || !APP_STATE.token || APP_STATE.isSubmitting || isWaitingPreStart) {
+  if (
+    APP_STATE.role !== 'student' ||
+    !APP_STATE.token ||
+    !APP_STATE.idSesi ||
+    APP_STATE.isSubmitting ||
+    isWaitingPreStart
+  ) {
     return;
   }
+
+  const reqToken = APP_STATE.token;
+  const reqSessionId = APP_STATE.idSesi;
+  const reqSyncSeq = ++syncFetchSeq;
+  const reqMutationSeq = progressMutationSeq;
 
   flushCurrentQuestionTime();
   saveLocalExamBackup();
@@ -212,23 +299,38 @@ export async function syncProgressToServer(forceSync = false) {
   try {
     const res = await runServer(
       'syncStudentProgress',
-      APP_STATE.token,
+      reqToken,
       APP_STATE.answers,
       APP_STATE.doubtful,
       APP_STATE.waktuPerSoal
     );
 
+    const isSameActiveSession =
+      APP_STATE.role === 'student' &&
+      APP_STATE.token === reqToken &&
+      APP_STATE.idSesi === reqSessionId &&
+      !APP_STATE.isSubmitting;
+    if (!isSameActiveSession) {
+      return;
+    }
+
     if (res && (res.sessionKicked || res.sessionReset)) {
-      clearLocalExamStorage(APP_STATE.idSesi);
+      clearLocalExamStorage(reqSessionId);
       forceLogoutKickedSession(res.message);
       return;
     }
 
+    if (reqSyncSeq !== syncFetchSeq) {
+      return;
+    }
+
     if (res && res.success) {
-      APP_STATE.isDirty = false;
+      if (reqMutationSeq === progressMutationSeq) {
+        APP_STATE.isDirty = false;
+      }
       updateExamSyncStatus('synced');
-      if (typeof res.sisaDetik === 'number') {
-        APP_STATE.serverDeadlineMs = Date.now() + res.sisaDetik * 1000;
+      if (typeof res.sisaDetik === 'number' && Number.isFinite(res.sisaDetik)) {
+        APP_STATE.serverDeadlineMs = Date.now() + Math.max(0, res.sisaDetik) * 1000;
       }
       const ind = document.getElementById('exam-sync-indicator');
       if (ind) {
@@ -240,6 +342,12 @@ export async function syncProgressToServer(forceSync = false) {
       executeExamSubmission(true);
     }
   } catch (e) {
+    const isSameActiveSession =
+      APP_STATE.role === 'student' &&
+      APP_STATE.token === reqToken &&
+      APP_STATE.idSesi === reqSessionId &&
+      !APP_STATE.isSubmitting;
+    if (!isSameActiveSession) return;
     APP_STATE.isDirty = true;
     updateExamSyncStatus('offline');
   }
@@ -249,20 +357,27 @@ export function sanitizeGuideHtml(dirtyHtml) {
   const allowedTags = new Set([
     'H2', 'H3', 'P', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'SPAN', 'BR', 'DIV'
   ]);
+  const blockedDropTags = new Set([
+    'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'NOSCRIPT', 'TEMPLATE',
+    'SVG', 'MATH', 'HEAD', 'TITLE', 'TEXTAREA', 'SELECT', 'OPTION'
+  ]);
   const allowedSizes = new Set(['12px', '13px', '14px', '15px', '16px', '18px']);
 
-  const temp = document.createElement('div');
-  temp.innerHTML = String(dirtyHtml || '');
+  const parser = new DOMParser();
+  const parsedDoc = parser.parseFromString(String(dirtyHtml || ''), 'text/html');
 
   const cleanNode = (node) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      return node.cloneNode(true);
+      return document.createTextNode(node.nodeValue || '');
     }
     if (node.nodeType !== Node.ELEMENT_NODE) {
       return document.createDocumentFragment();
     }
 
     const tag = node.tagName.toUpperCase();
+    if (blockedDropTags.has(tag)) {
+      return document.createDocumentFragment();
+    }
     if (!allowedTags.has(tag)) {
       const frag = document.createDocumentFragment();
       Array.from(node.childNodes).forEach(child => frag.appendChild(cleanNode(child)));
@@ -271,8 +386,9 @@ export function sanitizeGuideHtml(dirtyHtml) {
 
     const targetTag = tag === 'B' ? 'STRONG' : (tag === 'I' ? 'EM' : tag);
     const el = document.createElement(targetTag);
+    if (targetTag === 'BR') return el;
 
-    const fontSize = node.style && node.style.fontSize ? node.style.fontSize.trim() : '';
+    const fontSize = node.style && node.style.fontSize ? node.style.fontSize.trim().toLowerCase() : '';
     if (allowedSizes.has(fontSize)) {
       el.style.fontSize = fontSize;
     }
@@ -282,6 +398,8 @@ export function sanitizeGuideHtml(dirtyHtml) {
   };
 
   const output = document.createElement('div');
-  Array.from(temp.childNodes).forEach(child => output.appendChild(cleanNode(child)));
+  if (parsedDoc && parsedDoc.body) {
+    Array.from(parsedDoc.body.childNodes).forEach(child => output.appendChild(cleanNode(child)));
+  }
   return output.innerHTML.trim();
 }
