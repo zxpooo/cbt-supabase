@@ -1080,6 +1080,9 @@ module.exports = async function handler(req, res) {
       case 'verifyStudentLogin':
         result = await verifyStudentLogin(supabase, args[0], args[1], args[2], clientIp);
         break;
+      case 'startStudentExam':
+        result = await startStudentExam(supabase, args[0]);
+      break;
       case 'getQuestionsForStudent':
         result = await getQuestionsForStudent(supabase, args[0]);
         break;
@@ -1282,46 +1285,159 @@ async function getActiveExamsPublic(supabase) {
 // =========================================================================
 // 2. LOGIN & ALUR UJIAN MAHASISWA (WHITELIST KELAS + SINGLE-DEVICE + STATUS LOCK)
 // =========================================================================
-async function handleExistingActiveSession(supabase, sess, student, examInfo) {
-  const startMs = new Date(sess.waktu_mulai).getTime();
-  const durationMs = (Number(sess.durasi_menit) || examInfo.durasiMenit) * 60 * 1000;
-  const sisaDetik = Math.floor((startMs + durationMs - Date.now()) / 1000);
+async function getExpectedQuestionCount(supabase, examInfo) {
+  if (!examInfo || !examInfo.idUjian) return 0;
+  const { data: soalRows, error } = await fetchMasterSoalRows(
+    supabase,
+    examInfo.idUjian,
+    'id_soal, nomor_soal'
+  );
+  if (error || !Array.isArray(soalRows)) return null;
 
-  if (sisaDetik <= 0) {
-    const autoRes = await finalizeSessionSubmission(supabase, sess, examInfo, {}, true);
-    return {
-      success: true,
-      alreadySubmitted: true,
-      idSesi: sess.id_sesi,
-      student,
-      examInfo,
-      resultSummary: autoRes
-    };
+  const activeRows = soalRows.filter(r => r.aktif !== false);
+  let candidateCount = activeRows.length;
+
+  if (examInfo.gunakanKelompokSoal) {
+    const groupSet = new Set();
+    let standaloneCount = 0;
+    activeRows.forEach(r => {
+      const grpKey = String(r.kelompok_soal || '').trim().toLowerCase();
+      if (grpKey) groupSet.add(grpKey);
+      else standaloneCount += 1;
+    });
+    candidateCount = groupSet.size + standaloneCount;
   }
 
+  const poolLimit = Math.max(0, Number(examInfo.jumlahSoalTampil) || 0);
+  return poolLimit > 0 ? Math.min(poolLimit, candidateCount) : candidateCount;
+}
+
+function applyExamSessionFlags(examInfo, pelanggaranTab) {
+  examInfo.pelanggaranTab = Number(pelanggaranTab) || 0;
+  examInfo.maxPelanggaranTab = Number(examInfo.maxPelanggaranTab) || 0;
+  examInfo.aksiPelanggaranTab = examInfo.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN';
+  examInfo.wajibFullscreen = Boolean(examInfo.wajibFullscreen);
+  examInfo.modePenilaianPgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
+}
+
+async function findActiveStudentSession(supabase, idUjian, student) {
+  const [runningRes, waitingRes] = await Promise.all([
+    fetchRowsByStudentIdentity(
+      supabase,
+      'log_sesi_ujian',
+      '*',
+      idUjian,
+      student,
+      { status: 'BERLANGSUNG', orderDescCol: 'waktu_mulai', limit: 5 }
+    ),
+    fetchRowsByStudentIdentity(
+      supabase,
+      'log_sesi_ujian',
+      '*',
+      idUjian,
+      student,
+      { status: 'MENUNGGU_MULAI', orderDescCol: 'waktu_mulai', limit: 5 }
+    )
+  ]);
+
+  const err = runningRes.error || waitingRes.error;
+  if (err) {
+    return { session: null, error: err };
+  }
+
+  const runningSess = (runningRes.data || []).find(s => isSameStudentRecord(s, student));
+  const waitingSess = (waitingRes.data || []).find(s => isSameStudentRecord(s, student));
+  return { session: runningSess || waitingSess || null, error: null };
+}
+
+async function handleExistingActiveSession(supabase, sess, student, examInfo) {
   const rotatedToken = createSessionToken(sess.id_sesi);
   const nowIso = new Date().toISOString();
 
-  await supabase
+  const { data: rotRows, error: rotErr } = await supabase
     .from('log_sesi_ujian')
     .update({
       token: rotatedToken,
       active_token: rotatedToken,
       last_ping_at: nowIso
     })
-    .eq('id_sesi', sess.id_sesi);
+    .eq('id_sesi', sess.id_sesi)
+    .in('status', ['MENUNGGU_MULAI', 'BERLANGSUNG'])
+    .select('*')
+    .limit(1);
 
-  examInfo.pelanggaranTab = Number(sess.pelanggaran_tab) || 0;
-  examInfo.maxPelanggaranTab = Number(examInfo.maxPelanggaranTab) || 0;
-  examInfo.aksiPelanggaranTab = examInfo.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN';
-  examInfo.wajibFullscreen = Boolean(examInfo.wajibFullscreen);
-  examInfo.modePenilaianPgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
+  if (rotErr) {
+    return { success: false, message: 'Gagal memperbarui token sesi: ' + rotErr.message };
+  }
+
+  if (!Array.isArray(rotRows) || rotRows.length === 0) {
+    const { data: checkRows } = await supabase
+      .from('log_sesi_ujian')
+      .select('*')
+      .eq('id_sesi', sess.id_sesi)
+      .limit(1);
+    if (checkRows && checkRows[0] && checkRows[0].status === 'SELESAI') {
+      const autoRes = await finalizeSessionSubmission(supabase, checkRows[0], examInfo, {}, true);
+      return {
+        success: true,
+        alreadySubmitted: true,
+        idSesi: checkRows[0].id_sesi,
+        student,
+        examInfo,
+        resultSummary: autoRes
+      };
+    }
+    return {
+      success: false,
+      message: 'Sesi ujian Anda telah direset atau berakhir. Silakan login kembali.'
+    };
+  }
+
+  const activeSess = rotRows[0];
+
+  if (activeSess.status === 'BERLANGSUNG') {
+    const startMs = new Date(activeSess.waktu_mulai).getTime();
+    const durationMs = (Number(activeSess.durasi_menit) || examInfo.durasiMenit) * 60 * 1000;
+    const sisaDetik = Math.floor((startMs + durationMs - Date.now()) / 1000);
+
+    if (sisaDetik <= 0) {
+      const autoRes = await finalizeSessionSubmission(supabase, activeSess, examInfo, {}, true);
+      return {
+        success: true,
+        alreadySubmitted: true,
+        idSesi: activeSess.id_sesi,
+        student,
+        examInfo,
+        resultSummary: autoRes
+      };
+    }
+
+    applyExamSessionFlags(examInfo, activeSess.pelanggaran_tab);
+    return {
+      success: true,
+      alreadySubmitted: false,
+      needsStartConfirmation: false,
+      sessionStatus: 'BERLANGSUNG',
+      message: `Melanjutkan sesi ujian ${examInfo.namaMapel} (${examInfo.kodeUjian})...`,
+      token: rotatedToken,
+      idSesi: activeSess.id_sesi,
+      student,
+      examInfo
+    };
+  }
+
+  const jumlahSoal = await getExpectedQuestionCount(supabase, examInfo);
+  examInfo.jumlahSoal = jumlahSoal !== null ? jumlahSoal : 0;
+  applyExamSessionFlags(examInfo, activeSess.pelanggaran_tab);
   return {
     success: true,
     alreadySubmitted: false,
-    message: `Melanjutkan sesi ujian ${examInfo.namaMapel} (${examInfo.kodeUjian})...`,
+    needsStartConfirmation: true,
+    sessionStatus: 'MENUNGGU_MULAI',
+    totalQuestions: examInfo.jumlahSoal,
+    message: `Silakan periksa detail ujian ${examInfo.namaMapel} (${examInfo.kodeUjian}) sebelum memulai.`,
     token: rotatedToken,
-    idSesi: sess.id_sesi,
+    idSesi: activeSess.id_sesi,
     student,
     examInfo
   };
@@ -1498,22 +1614,17 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     };
   }
 
-  // 6. Cek apakah sudah ada sesi BERLANGSUNG -> Single-Device Lock (Last-Login Wins)
-  const { data: activeSessions } = await fetchRowsByStudentIdentity(
-    supabase,
-    'log_sesi_ujian',
-    '*',
-    examInfo.idUjian,
-    student,
-    { status: 'BERLANGSUNG', orderDescCol: 'waktu_mulai', limit: 5 }
-  );
-  const sess = (activeSessions || []).find(s => isSameStudentRecord(s, student));
+  // 6. Cek apakah sudah ada sesi BERLANGSUNG atau MENUNGGU_MULAI -> Single-Device Lock
+  const { session: sess, error: activeSessErr } = await findActiveStudentSession(supabase, examInfo.idUjian, student);
+  if (activeSessErr) {
+    return { success: false, message: 'Gagal memeriksa sesi aktif: ' + activeSessErr.message };
+  }
 
   if (sess) {
     return await handleExistingActiveSession(supabase, sess, student, examInfo);
   }
 
-  // 7. Buat sesi ujian baru pada log_sesi_ujian dengan active_token tunggal
+  // 7. Buat sesi ujian baru berstatus MENUNGGU_MULAI (timer baru aktif saat klik "Mulai Sekarang")
   const newIdSesi = generateRandomId('SESI');
   const newToken = createSessionToken(newIdSesi);
   const nowIso = new Date().toISOString();
@@ -1527,10 +1638,10 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     kelas: student.kelas,
     token: newToken,
     active_token: newToken,
-    waktu_mulai: nowIso,
+    waktu_mulai: nowIso, // Diperbarui ulang saat startStudentExam dipanggil
     last_ping_at: nowIso,
     durasi_menit: examInfo.durasiMenit,
-    status: 'BERLANGSUNG',
+    status: 'MENUNGGU_MULAI',
     jawaban_sementara: {},
     ragu_ragu: [],
     waktu_per_soal: {},
@@ -1541,15 +1652,7 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
   if (insErr) {
     // Tangani race condition login paralel (unique index violation 23505)
     if (String(insErr.code || '') === '23505') {
-      const { data: retrySessions } = await fetchRowsByStudentIdentity(
-        supabase,
-        'log_sesi_ujian',
-        '*',
-        examInfo.idUjian,
-        student,
-        { status: 'BERLANGSUNG', orderDescCol: 'waktu_mulai', limit: 5 }
-      );
-      const winningSess = (retrySessions || []).find(s => isSameStudentRecord(s, student));
+      const { session: winningSess } = await findActiveStudentSession(supabase, examInfo.idUjian, student);
       if (winningSess) {
         return await handleExistingActiveSession(supabase, winningSess, student, examInfo);
       }
@@ -1561,15 +1664,16 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     return { success: false, message: 'Gagal membuat sesi ujian: ' + insErr.message };
   }
 
-  examInfo.pelanggaranTab = 0;
-  examInfo.maxPelanggaranTab = Number(examInfo.maxPelanggaranTab) || 0;
-  examInfo.aksiPelanggaranTab = examInfo.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN';
-  examInfo.wajibFullscreen = Boolean(examInfo.wajibFullscreen);
-  examInfo.modePenilaianPgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
+  const jumlahSoal = await getExpectedQuestionCount(supabase, examInfo);
+  examInfo.jumlahSoal = jumlahSoal !== null ? jumlahSoal : 0;
+  applyExamSessionFlags(examInfo, 0);
   return {
     success: true,
     alreadySubmitted: false,
-    message: `Berhasil masuk ke ujian ${examInfo.namaMapel} (${examInfo.kodeUjian}).`,
+    needsStartConfirmation: true,
+    sessionStatus: 'MENUNGGU_MULAI',
+    totalQuestions: examInfo.jumlahSoal,
+    message: `Silakan periksa detail ujian ${examInfo.namaMapel} (${examInfo.kodeUjian}) sebelum memulai.`,
     token: newToken,
     idSesi: newIdSesi,
     student,
@@ -1640,10 +1744,11 @@ async function getSessionAndExamByToken(supabase, token) {
   const session = sessions[0];
   const currentActiveToken = session.active_token || session.token;
   const sessionKicked = Boolean(
-    session.status === 'BERLANGSUNG' &&
+    (session.status === 'BERLANGSUNG' || session.status === 'MENUNGGU_MULAI') &&
     currentActiveToken &&
     currentActiveToken !== token
   );
+
 
   const { data: exams } = await supabase
     .from('daftar_ujian')
@@ -1675,6 +1780,173 @@ async function getSessionAndExamByToken(supabase, token) {
   return { session, examInfo, sessionKicked, sessionReset: false };
 }
 
+async function startStudentExam(supabase, token) {
+  const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
+
+  if (sessionReset) {
+    return { success: false, sessionReset: true, message };
+  }
+
+  if (sessionKicked) {
+    return {
+      success: false,
+      sessionKicked: true,
+      message: 'Sesi Anda dihentikan karena akun ini login di perangkat lain.'
+    };
+  }
+
+  if (session.status === 'SELESAI') {
+    const summary = await finalizeSessionSubmission(supabase, session, examInfo, {}, true);
+    return {
+      success: true,
+      alreadySubmitted: true,
+      timeExpired: true,
+      resultSummary: summary
+    };
+  }
+
+  // Idempoten: bila sudah BERLANGSUNG (mis. double-click), jangan reset waktu_mulai
+  if (session.status === 'BERLANGSUNG') {
+    if (examInfo.statusManual === 'DITUTUP') {
+      const summary = await finalizeSessionSubmission(
+        supabase,
+        session,
+        examInfo,
+        {},
+        true,
+        'Otomatis (Ujian Ditutup Pengawas)'
+      );
+      return {
+        success: true,
+        timeExpired: true,
+        examClosed: true,
+        message: 'Ujian telah ditutup oleh pengawas.',
+        resultSummary: summary
+      };
+    }
+
+    const startMs = new Date(session.waktu_mulai).getTime();
+    const durationMs = (Number(session.durasi_menit) || examInfo.durasiMenit) * 60 * 1000;
+    const sisaDetik = Math.floor((startMs + durationMs - Date.now()) / 1000);
+    if (sisaDetik <= 0) {
+      const summary = await finalizeSessionSubmission(supabase, session, examInfo, {}, true);
+      return {
+        success: true,
+        timeExpired: true,
+        resultSummary: summary
+      };
+    }
+
+    applyExamSessionFlags(examInfo, session.pelanggaran_tab);
+    return {
+      success: true,
+      sessionStatus: 'BERLANGSUNG',
+      idSesi: session.id_sesi,
+      waktuMulai: session.waktu_mulai,
+      durasiMenit: Number(session.durasi_menit) || examInfo.durasiMenit,
+      sisaDetik,
+      examInfo
+    };
+  }
+
+  // Validasi ulang jadwal & status tepat saat "Mulai Sekarang" ditekan
+  if (examInfo.statusUjian === 'BELUM_DIBUKA') {
+    return {
+      success: false,
+      waitingStart: true,
+      message: `Ujian "${examInfo.namaMapel}" (${examInfo.kodeUjian}) belum dibuka. Jadwal mulai: ${formatDateTimeId(examInfo.waktuBuka)}.`
+    };
+  }
+
+  if (examInfo.statusUjian !== 'AKTIF') {
+    const tutupNote = examInfo.waktuTutup && Date.now() > new Date(examInfo.waktuTutup).getTime()
+      ? ` pada ${formatDateTimeId(examInfo.waktuTutup)}`
+      : '';
+    return {
+      success: false,
+      waitingStart: true,
+      examClosed: true,
+      message: `Akses ujian "${examInfo.namaMapel}" (${examInfo.kodeUjian}) telah DITUTUP${tutupNote}.`
+    };
+  }
+
+  const jumlahSoal = await getExpectedQuestionCount(supabase, examInfo);
+  if (jumlahSoal === 0) {
+    return {
+      success: false,
+      waitingStart: true,
+      message: `Belum ada soal aktif pada mata kuliah "${examInfo.namaMapel}". Silakan hubungi pengawas ujian.`
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: startedRows, error: startErr } = await supabase
+    .from('log_sesi_ujian')
+    .update({
+      status: 'BERLANGSUNG',
+      waktu_mulai: nowIso,
+      last_ping_at: nowIso,
+      durasi_menit: examInfo.durasiMenit
+    })
+    .eq('id_sesi', session.id_sesi)
+    .eq('status', 'MENUNGGU_MULAI')
+    .eq('active_token', token)
+    .select('*')
+    .limit(1);
+
+  if (startErr) {
+    return { success: false, message: 'Gagal memulai sesi ujian: ' + startErr.message };
+  }
+
+  if (!Array.isArray(startedRows) || startedRows.length === 0) {
+    const latest = await getSessionAndExamByToken(supabase, token);
+    if (latest.sessionReset) {
+      return { success: false, sessionReset: true, message: latest.message };
+    }
+    if (latest.sessionKicked) {
+      return {
+        success: false,
+        sessionKicked: true,
+        message: 'Sesi Anda dihentikan karena akun ini login di perangkat lain.'
+      };
+    }
+    if (latest.session && latest.session.status === 'BERLANGSUNG') {
+      const s = latest.session;
+      const startMs = new Date(s.waktu_mulai).getTime();
+      const durationMs = (Number(s.durasi_menit) || examInfo.durasiMenit) * 60 * 1000;
+      const sisaDetik = Math.max(0, Math.floor((startMs + durationMs - Date.now()) / 1000));
+      applyExamSessionFlags(examInfo, s.pelanggaran_tab);
+      return {
+        success: true,
+        sessionStatus: 'BERLANGSUNG',
+        idSesi: s.id_sesi,
+        waktuMulai: s.waktu_mulai,
+        durasiMenit: Number(s.durasi_menit) || examInfo.durasiMenit,
+        sisaDetik,
+        examInfo
+      };
+    }
+    return { success: false, message: 'Status sesi berubah saat mencoba memulai ujian. Silakan login kembali.' };
+  }
+
+  const activeRow = startedRows[0];
+  const durasiMenit = Number(activeRow.durasi_menit) || examInfo.durasiMenit;
+  const startMs = new Date(activeRow.waktu_mulai).getTime();
+  const sisaDetik = Math.max(1, Math.floor((startMs + durasiMenit * 60 * 1000 - Date.now()) / 1000));
+
+  examInfo.jumlahSoal = jumlahSoal !== null ? jumlahSoal : 0;
+  applyExamSessionFlags(examInfo, activeRow.pelanggaran_tab);
+  return {
+    success: true,
+    sessionStatus: 'BERLANGSUNG',
+    idSesi: activeRow.id_sesi,
+    waktuMulai: activeRow.waktu_mulai,
+    durasiMenit,
+    sisaDetik,
+    examInfo
+  };
+}
+
 async function getQuestionsForStudent(supabase, token) {
   const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
 
@@ -1687,6 +1959,15 @@ async function getQuestionsForStudent(supabase, token) {
       success: false,
       sessionKicked: true,
       message: 'Sesi Anda dihentikan karena akun ini login di perangkat lain.'
+    };
+  }
+
+  if (session.status === 'MENUNGGU_MULAI') {
+    return {
+      success: false,
+      waitingStart: true,
+      sessionStatus: 'MENUNGGU_MULAI',
+      message: 'Sesi ujian belum dimulai. Silakan klik "Mulai Sekarang" pada layar konfirmasi.'
     };
   }
 
@@ -1819,6 +2100,15 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
     };
   }
 
+  if (session.status === 'MENUNGGU_MULAI') {
+    return {
+      success: false,
+      waitingStart: true,
+      sessionStatus: 'MENUNGGU_MULAI',
+      message: 'Sesi ujian belum dimulai.'
+    };
+  }
+
   const cleanAnswers = answersObj && typeof answersObj === 'object' ? answersObj : {};
   const existingSnapshot = parseJsonSafe(session.assigned_question_ids, null);
   const allowedIds = Array.isArray(existingSnapshot) && existingSnapshot.length > 0 ? existingSnapshot : null;
@@ -1915,9 +2205,10 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
     };
   }
 
-  if (session.status === 'SELESAI' || examInfo.statusManual === 'DITUTUP') {
+  if (session.status === 'MENUNGGU_MULAI' || session.status === 'SELESAI' || examInfo.statusManual === 'DITUTUP') {
     return {
       success: true,
+      waitingStart: session.status === 'MENUNGGU_MULAI',
       examClosed: examInfo.statusManual === 'DITUTUP',
       pelanggaranTab: Number(session.pelanggaran_tab) || 0
     };
@@ -1952,7 +2243,7 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
         };
       }
       currRow = freshRows[0];
-      if (currRow.status === 'SELESAI') {
+      if (currRow.status !== 'BERLANGSUNG') {
         return {
           success: true,
           pelanggaranTab: Number(currRow.pelanggaran_tab) || 0,
@@ -2026,6 +2317,15 @@ async function submitStudentExam(supabase, token, finalAnswersObj, isAutoSubmit,
       success: false,
       sessionKicked: true,
       message: 'Sesi Anda telah dialihkan ke perangkat lain. Pengumpulan dari perangkat lama dibatalkan.'
+    };
+  }
+
+  if (session.status === 'MENUNGGU_MULAI') {
+    return {
+      success: false,
+      waitingStart: true,
+      sessionStatus: 'MENUNGGU_MULAI',
+      message: 'Ujian belum dimulai sehingga jawaban belum dapat dikumpulkan.'
     };
   }
 
@@ -4209,7 +4509,7 @@ async function resetStudentSession(supabase, token, idSesi) {
     .from('log_sesi_ujian')
     .delete()
     .eq('id_sesi', cleanId)
-    .eq('status', 'BERLANGSUNG')
+    .in('status', ['BERLANGSUNG', 'MENUNGGU_MULAI'])
     .select('id_sesi');
 
   if (delErr) {
@@ -4244,6 +4544,12 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
 
   const sess = sessions[0];
   assertExamAccess(staffCtx, sess.id_ujian);
+  if (sess.status === 'MENUNGGU_MULAI') {
+    return {
+      success: false,
+      message: 'Peserta belum memulai ujian. Gunakan Reset Sesi jika ingin menghapus sesi menunggu ini.'
+    };
+  }
   const { data: exams } = await supabase
     .from('daftar_ujian')
     .select('*')
