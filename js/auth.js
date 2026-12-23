@@ -1,7 +1,18 @@
 import { APP_STATE, DEFAULT_CBT_GUIDE_HTML } from './state.js';
 import { showLoader, hideLoader, showToast, escapeHtml, runServer, switchView } from './api.js';
 import { restoreExamProgress, clearLocalExamStorage, updateExamSyncStatus, sanitizeGuideHtml } from './storage.js';
-import { startStudentExamSession, renderStudentResultView } from './exam-student.js';
+import {
+  startStudentExamSession,
+  renderStudentResultView,
+  openExamPreStartModal,
+  closeExamPreStartModal,
+  openFullscreenResumeModal,
+  closeFullscreenResumeModal,
+  isFullscreenRequired,
+  isFullscreenApiSupported,
+  getFullscreenElement,
+  exitExamFullscreenSafe
+} from './exam-student.js';
 import { loadAdminDashboard, switchAdminTab } from './admin-core.js';
 
 // =========================================================================
@@ -20,6 +31,14 @@ function formatJadwalLokal(isoStr) {
     hour: '2-digit',
     minute: '2-digit'
   }) + ' WIB';
+}
+
+let hasInitializedApp = false;
+
+export function initApp() {
+  if (hasInitializedApp) return;
+  hasInitializedApp = true;
+  loadPublicExamList();
 }
 
 export async function loadPublicExamList() {
@@ -191,9 +210,45 @@ export async function handleStudentLogin(e) {
 
     APP_STATE.token = res.token;
     APP_STATE.idSesi = res.idSesi;
-    APP_STATE.violationCount = res.examInfo.pelanggaranTab || 0;
+    APP_STATE.violationCount = Number(res.examInfo?.pelanggaranTab || 0) || 0;
+    APP_STATE.isSimulation = false;
+    APP_STATE.fullscreenUnsupportedNotified = false;
 
-    // Ambil soal khusus mata kuliah tersebut dari server (tanpa kunci jawaban)
+    const statusSesi = String(
+      res.statusSesi ||
+      res.examInfo?.statusSesi ||
+      (res.needsStartGate ? 'MENUNGGU_MULAI' : 'BERLANGSUNG')
+    ).toUpperCase();
+
+    if (statusSesi === 'MENUNGGU_MULAI') {
+      hideLoader();
+      APP_STATE.isExamStarted = false;
+      APP_STATE.fullscreenResumeRequired = false;
+      APP_STATE.questions = [];
+      APP_STATE.answers = {};
+      APP_STATE.doubtful = [];
+      APP_STATE.waktuPerSoal = {};
+      APP_STATE.currentIndex = 0;
+      APP_STATE.serverDeadlineMs = 0;
+      APP_STATE.preStartInfo = {
+        kodeUjian: res.examInfo?.kodeUjian || kodeUjian,
+        namaMapel: res.examInfo?.namaMapel || '-',
+        jenisUjian: res.examInfo?.jenisUjian || 'Ujian',
+        namaUniversitas: res.examInfo?.namaUniversitas || '',
+        durasiMenit: Number(res.examInfo?.durasiMenit) || 0,
+        jumlahSoal: Number(res.jumlahSoal ?? res.examInfo?.jumlahSoal ?? 0) || 0,
+        maxPelanggaranTab: Number(res.examInfo?.maxPelanggaranTab || 0) || 0,
+        aksiPelanggaranTab: String(res.examInfo?.aksiPelanggaranTab || 'PERINGATAN').toUpperCase(),
+        wajibFullscreen: isFullscreenRequired(),
+        nama: res.student?.nama || nama,
+        nim: res.student?.nim || '',
+        kelas: res.student?.kelas || ''
+      };
+      openExamPreStartModal(APP_STATE.preStartInfo);
+      return;
+    }
+
+    // Sesi sudah BERLANGSUNG (misal peserta refresh di tengah ujian)
     const qRes = await runServer('getQuestionsForStudent', APP_STATE.token);
     hideLoader();
 
@@ -218,6 +273,7 @@ export async function handleStudentLogin(e) {
       return;
     }
 
+    APP_STATE.currentIndex = 0;
     restoreExamProgress(qRes.savedProgress);
 
     APP_STATE.serverDeadlineMs = Date.now() + (qRes.sisaDetik * 1000);
@@ -226,8 +282,23 @@ export async function handleStudentLogin(e) {
       (APP_STATE.examInfo && APP_STATE.examInfo.pelanggaranTab) ??
       0
     ) || 0;
+    APP_STATE.isExamStarted = true;
+    APP_STATE.preStartInfo = null;
+    closeExamPreStartModal();
+
+    const needResumeFullscreen =
+      isFullscreenRequired() &&
+      isFullscreenApiSupported() &&
+      !getFullscreenElement();
+    APP_STATE.fullscreenResumeRequired = needResumeFullscreen;
 
     startStudentExamSession();
+    if (needResumeFullscreen) {
+      openFullscreenResumeModal();
+    } else if (isFullscreenRequired() && !isFullscreenApiSupported()) {
+      APP_STATE.fullscreenUnsupportedNotified = true;
+      showToast('Browser perangkat ini tidak mendukung mode layar penuh. Pengawasan pindah tab tetap aktif.', 'warning');
+    }
     showToast(res.message, 'success');
   } catch (err) {
     hideLoader();
@@ -305,7 +376,27 @@ export function resetToLogin() {
     clearInterval(APP_STATE.syncIntervalId);
     APP_STATE.syncIntervalId = null;
   }
+  if (APP_STATE.fullscreenReenterTimerId) {
+    clearTimeout(APP_STATE.fullscreenReenterTimerId);
+    APP_STATE.fullscreenReenterTimerId = null;
+  }
+  closeExamPreStartModal();
+  closeFullscreenResumeModal();
+  const modalViolation = document.getElementById('modal-violation');
+  const modalSubmit = document.getElementById('modal-confirm-submit');
+  if (modalViolation) modalViolation.classList.add('hidden');
+  if (modalSubmit) modalSubmit.classList.add('hidden');
+  exitExamFullscreenSafe();
+
   APP_STATE.isSimulation = false;
+  APP_STATE.isExamStarted = false;
+  APP_STATE.preStartInfo = null;
+  APP_STATE.fullscreenResumeRequired = false;
+  APP_STATE.isReenteringFullscreen = false;
+  APP_STATE.fullscreenUnsupportedNotified = false;
+  APP_STATE.currentIndex = 0;
+  APP_STATE.lastViolationTimestamp = 0;
+  APP_STATE.serverDeadlineMs = 0;
   APP_STATE.waktuPerSoal = {};
   APP_STATE.violationCount = 0;
   APP_STATE.role = null;
@@ -315,6 +406,7 @@ export function resetToLogin() {
   APP_STATE.idSesi = null;
   APP_STATE.selectedExamId = null;
   APP_STATE.student = null;
+  APP_STATE.examInfo = null;
   APP_STATE.questions = [];
   APP_STATE.answers = {};
   APP_STATE.doubtful = [];
