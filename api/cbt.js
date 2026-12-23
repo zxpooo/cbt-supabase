@@ -1065,6 +1065,7 @@ module.exports = async function handler(req, res) {
 
     const supabase = getSupabaseClient();
     const clientIp = getClientIp(req);
+    const userAgent = String((req && req.headers && req.headers['user-agent']) || '').trim();
     let result;
 
     switch (action) {
@@ -1078,13 +1079,13 @@ module.exports = async function handler(req, res) {
 
       // --- SESI & UJIAN MAHASISWA ---
       case 'verifyStudentLogin':
-        result = await verifyStudentLogin(supabase, args[0], args[1], args[2], clientIp);
+        result = await verifyStudentLogin(supabase, args[0], args[1], args[2], clientIp, args[3], userAgent);
         break;
       case 'startStudentExam':
-        result = await startStudentExam(supabase, args[0]);
-      break;
+        result = await startStudentExam(supabase, args[0], args[1], userAgent);
+        break;
       case 'getQuestionsForStudent':
-        result = await getQuestionsForStudent(supabase, args[0]);
+        result = await getQuestionsForStudent(supabase, args[0], args[1], userAgent);
         break;
       case 'syncStudentProgress':
         result = await syncStudentProgress(supabase, args[0], args[1], args[2], args[3]);
@@ -1443,7 +1444,25 @@ async function handleExistingActiveSession(supabase, sess, student, examInfo) {
   };
 }
 
-async function verifyStudentLogin(supabase, identifierInput, passwordInput, kodeUjianInput, clientIp = 'unknown') {
+const NON_FULLSCREEN_BLOCK_MESSAGE =
+  'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.';
+
+function isClientFullscreenBlocked(examInfo, clientMeta, userAgent = '') {
+  if (!examInfo || !examInfo.wajibFullscreen) return false;
+  const hasExplicitFlag =
+    clientMeta &&
+    typeof clientMeta === 'object' &&
+    typeof clientMeta.fullscreenSupported === 'boolean';
+
+  if (hasExplicitFlag) {
+    return clientMeta.fullscreenSupported === false;
+  }
+
+  // Fallback defensif bila request berasal dari klien/cache lama tanpa clientMeta
+  return /\b(iPhone|iPod)\b/i.test(String(userAgent || ''));
+}
+
+async function verifyStudentLogin(supabase, identifierInput, passwordInput, kodeUjianInput, clientIp = 'unknown', clientMeta = null, userAgent = '') {
   const identifierClean = String(identifierInput || '').trim();
   const passClean = String(passwordInput || '');
   const kodeClean = String(kodeUjianInput || '').trim().toUpperCase();
@@ -1614,6 +1633,15 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     };
   }
 
+  // 5b. Kebijakan blokir perangkat non-fullscreen (tidak menendang sesi aktif & tidak membuat MENUNGGU_MULAI)
+  if (isClientFullscreenBlocked(examInfo, clientMeta, userAgent)) {
+    return {
+      success: false,
+      fullscreenBlocked: true,
+      message: NON_FULLSCREEN_BLOCK_MESSAGE
+    };
+  }
+
   // 6. Cek apakah sudah ada sesi BERLANGSUNG atau MENUNGGU_MULAI -> Single-Device Lock
   const { session: sess, error: activeSessErr } = await findActiveStudentSession(supabase, examInfo.idUjian, student);
   if (activeSessErr) {
@@ -1780,7 +1808,7 @@ async function getSessionAndExamByToken(supabase, token) {
   return { session, examInfo, sessionKicked, sessionReset: false };
 }
 
-async function startStudentExam(supabase, token) {
+async function startStudentExam(supabase, token, clientMeta = null, userAgent = '') {
   const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
 
   if (sessionReset) {
@@ -1837,6 +1865,14 @@ async function startStudentExam(supabase, token) {
       };
     }
 
+    if (isClientFullscreenBlocked(examInfo, clientMeta, userAgent)) {
+      return {
+        success: false,
+        fullscreenBlocked: true,
+        message: NON_FULLSCREEN_BLOCK_MESSAGE
+      };
+    }
+
     applyExamSessionFlags(examInfo, session.pelanggaran_tab);
     return {
       success: true,
@@ -1876,6 +1912,15 @@ async function startStudentExam(supabase, token) {
       success: false,
       waitingStart: true,
       message: `Belum ada soal aktif pada mata kuliah "${examInfo.namaMapel}". Silakan hubungi pengawas ujian.`
+    };
+  }
+
+  if (isClientFullscreenBlocked(examInfo, clientMeta, userAgent)) {
+    return {
+      success: false,
+      fullscreenBlocked: true,
+      waitingStart: true,
+      message: NON_FULLSCREEN_BLOCK_MESSAGE
     };
   }
 
@@ -1947,7 +1992,7 @@ async function startStudentExam(supabase, token) {
   };
 }
 
-async function getQuestionsForStudent(supabase, token) {
+async function getQuestionsForStudent(supabase, token, clientMeta = null, userAgent = '') {
   const { session, examInfo, sessionKicked, sessionReset, message } = await getSessionAndExamByToken(supabase, token);
 
   if (sessionReset) {
@@ -1999,6 +2044,14 @@ async function getQuestionsForStudent(supabase, token) {
       success: true,
       timeExpired: true,
       resultSummary: summary
+    };
+  }
+
+  if (isClientFullscreenBlocked(examInfo, clientMeta, userAgent)) {
+    return {
+      success: false,
+      fullscreenBlocked: true,
+      message: NON_FULLSCREEN_BLOCK_MESSAGE
     };
   }
 
@@ -3084,6 +3137,32 @@ async function fetchAllMasterSoalMeta(supabase, filterExamId = null) {
   return primary;
 }
 
+function buildWaitingSessionDto(sess, examMap, questionCountMap) {
+  const examObj = examMap[sess.id_ujian] || {};
+  const loginMs = new Date(sess.waktu_mulai).getTime();
+  const waitingSeconds = !Number.isNaN(loginMs)
+    ? Math.max(0, Math.floor((Date.now() - loginMs) / 1000))
+    : 0;
+  const bankCount = Number(questionCountMap[sess.id_ujian] || 0);
+  const poolLimit = Number(examObj.jumlahSoalTampil || 0);
+  const totalQuestions = poolLimit > 0 && bankCount > 0 ? Math.min(poolLimit, bankCount) : bankCount;
+
+  return {
+    sessionId: String(sess.id_sesi || ''),
+    studentName: sess.nama_mahasiswa || '-',
+    studentNim: sess.nim || '',
+    studentClass: sess.kelas || '-',
+    examId: String(sess.id_ujian || ''),
+    examCode: examObj.kodeUjian || sess.id_ujian || '-',
+    examMapel: examObj.namaMapel || 'Mata Kuliah',
+    status: 'MENUNGGU_MULAI',
+    loginAt: sess.waktu_mulai || null,
+    lastHeartbeatAt: sess.last_ping_at || sess.waktu_mulai || null,
+    waitingSeconds,
+    totalQuestions
+  };
+}
+
 function buildProctoringSessionDto(sess, examMap, questionCountMap, questionMetaMap = {}) {
   const examObj = examMap[sess.id_ujian] || {};
   const startMs = new Date(sess.waktu_mulai).getTime();
@@ -3185,7 +3264,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   const targetExam = exams.find(e => e.idUjian === selectedIdUjian) || exams[0] || null;
   const activeExamId = targetExam ? targetExam.idUjian : '__NO_ASSIGNED_EXAM__';
 
-  const [soalRes, allSoalMetaRes, mhsRes, runningRes, hasilRes, cbtGuideHtml, dosenList] = await Promise.all([
+  const [soalRes, allSoalMetaRes, mhsRes, runningRes, hasilRes, cbtGuideHtml, dosenList, waitingRes] = await Promise.all([
     fetchMasterSoalRows(
       supabase,
       activeExamId,
@@ -3215,7 +3294,15 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
         .order('id', { ascending: true })
     ),
     getGlobalCbtGuideHtml(supabase),
-    staffCtx.isSuperAdmin ? fetchDosenListArray(supabase).catch(() => []) : Promise.resolve([])
+    staffCtx.isSuperAdmin ? fetchDosenListArray(supabase).catch(() => []) : Promise.resolve([]),
+    fetchAllRows(() =>
+      supabase
+        .from('log_sesi_ujian')
+        .select('id_sesi, id_ujian, mahasiswa_id, nim, nama_mahasiswa, kelas, waktu_mulai, last_ping_at, durasi_menit, status')
+        .eq('status', 'MENUNGGU_MULAI')
+        .order('waktu_mulai', { ascending: false })
+        .order('id_sesi', { ascending: true })
+    )
   ]);
 
   if (soalRes.error) {
@@ -3383,6 +3470,18 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     buildProctoringSessionDto(sess, examMap, questionCountMap, questionMetaMap)
   );
 
+  if (waitingRes.error) {
+    console.error('[ADMIN WAITING SESSIONS ERROR]:', waitingRes.error.message);
+  }
+  const waitingRawRows = waitingRes.error
+    ? []
+    : (staffCtx.isSuperAdmin
+        ? (waitingRes.data || [])
+        : (waitingRes.data || []).filter(s => allowedExamIdSet.has(s.id_ujian)));
+  const waitingSessions = waitingRawRows.map(sess =>
+    buildWaitingSessionDto(sess, examMap, questionCountMap)
+  );
+
   const analysis = computeItemAnalysis(questions, sortedResRows);
 
   return {
@@ -3405,6 +3504,8 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     hasNimColumn,
     results,
     proctoringSessions,
+    waitingSessions,
+    waitingCount: waitingSessions.length,
     analysis
   };
 }
@@ -3419,7 +3520,7 @@ async function getLiveProctoringSessions(supabase, token, idUjianFilter) {
     assertExamAccess(staffCtx, cleanExamFilter);
   }
 
-  const [examsRes, soalMetaRes, sessionsRes] = await Promise.all([
+  const [examsRes, soalMetaRes, sessionsRes, waitingRes] = await Promise.all([
     supabase
       .from('daftar_ujian')
       .select('id_ujian, kode_ujian, nama_mapel, durasi_menit, jumlah_soal_tampil')
@@ -3434,6 +3535,16 @@ async function getLiveProctoringSessions(supabase, token, idUjianFilter) {
         q = q.eq('id_ujian', cleanExamFilter);
       }
       return q.order('waktu_mulai', { ascending: false }).order('id_sesi', { ascending: true });
+    }),
+    fetchAllRows(() => {
+      let q = supabase
+        .from('log_sesi_ujian')
+        .select('id_sesi, id_ujian, mahasiswa_id, nim, nama_mahasiswa, kelas, waktu_mulai, last_ping_at, durasi_menit, status')
+        .eq('status', 'MENUNGGU_MULAI');
+      if (cleanExamFilter) {
+        q = q.eq('id_ujian', cleanExamFilter);
+      }
+      return q.order('waktu_mulai', { ascending: false }).order('id_sesi', { ascending: true });
     })
   ]);
 
@@ -3441,8 +3552,14 @@ async function getLiveProctoringSessions(supabase, token, idUjianFilter) {
     return {
       success: false,
       message: 'Gagal memuat sesi aktif peserta: ' + sessionsRes.error.message,
-      sessions: []
+      sessions: [],
+      waitingSessions: [],
+      waitingCount: 0
     };
+  }
+
+  if (waitingRes.error) {
+    console.error('[PROCTORING WAITING ERROR]:', waitingRes.error.message);
   }
 
   const examMap = {};
@@ -3475,13 +3592,25 @@ async function getLiveProctoringSessions(supabase, token, idUjianFilter) {
     ? (sessionsRes.data || [])
     : (sessionsRes.data || []).filter(s => staffCtx.assignedExamIds.includes(String(s.id_ujian || '')));
 
+  const scopedWaiting = waitingRes.error
+    ? []
+    : (staffCtx.isSuperAdmin
+        ? (waitingRes.data || [])
+        : (waitingRes.data || []).filter(s => staffCtx.assignedExamIds.includes(String(s.id_ujian || ''))));
+
   const sessions = scopedSessions.map(sess =>
     buildProctoringSessionDto(sess, examMap, questionCountMap, questionMetaMap)
+  );
+
+  const waitingSessions = scopedWaiting.map(sess =>
+    buildWaitingSessionDto(sess, examMap, questionCountMap)
   );
 
   return {
     success: true,
     sessions,
+    waitingSessions,
+    waitingCount: waitingSessions.length,
     serverTime: new Date().toISOString()
   };
 }
