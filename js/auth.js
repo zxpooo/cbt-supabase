@@ -190,7 +190,10 @@ export async function handleStudentLogin(e) {
 
   showLoader('Memverifikasi akun dan kode mata kuliah...');
   try {
-    const res = await runServer('verifyStudentLogin', nama, pass, kodeUjian);
+    const clientMeta = {
+      fullscreenSupported: isFullscreenApiSupported()
+    };
+    const res = await runServer('verifyStudentLogin', nama, pass, kodeUjian, clientMeta);
     if (!res.success) {
       hideLoader();
       showLoginAlert(res.message, true);
@@ -269,12 +272,23 @@ export async function handleStudentLogin(e) {
 
     if (statusSesi === 'MENUNGGU_MULAI') {
       hideLoader();
+      if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
+        APP_STATE.role = null;
+        APP_STATE.token = null;
+        APP_STATE.idSesi = null;
+        APP_STATE.isExamStarted = false;
+        showLoginAlert(
+          'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
+          true
+        );
+        return;
+      }
       showPreStartGate();
       return;
     }
 
     // Sesi sudah BERLANGSUNG (misal peserta refresh di tengah ujian)
-    const qRes = await runServer('getQuestionsForStudent', APP_STATE.token);
+    const qRes = await runServer('getQuestionsForStudent', APP_STATE.token, clientMeta);
     hideLoader();
 
     if (!qRes || !qRes.success) {
@@ -283,9 +297,24 @@ export async function handleStudentLogin(e) {
         if (qRes.examInfo && typeof qRes.examInfo === 'object') {
           APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, qRes.examInfo);
         }
+        if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
+          APP_STATE.role = null;
+          APP_STATE.token = null;
+          APP_STATE.idSesi = null;
+          APP_STATE.isExamStarted = false;
+          showLoginAlert(
+            'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
+            true
+          );
+          return;
+        }
         showPreStartGate(qRes.jumlahSoal ?? qRes.examInfo?.jumlahSoal);
         return;
       }
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.isExamStarted = false;
       showLoginAlert((qRes && qRes.message) || 'Gagal memuat soal ujian.', true);
       return;
     }
@@ -319,13 +348,24 @@ export async function handleStudentLogin(e) {
       !getFullscreenElement();
     APP_STATE.fullscreenResumeRequired = needResumeFullscreen;
 
+    if (isFullscreenRequired() && !isFullscreenApiSupported()) {
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.isExamStarted = false;
+      APP_STATE.fullscreenResumeRequired = false;
+      showLoginAlert(
+        'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
+        true
+      );
+      return;
+    }
+
     startStudentExamSession();
     if (needResumeFullscreen) {
       openFullscreenResumeModal();
-    } else if (isFullscreenRequired() && !isFullscreenApiSupported()) {
-      APP_STATE.fullscreenUnsupportedNotified = true;
-      showToast('Browser perangkat ini tidak mendukung mode layar penuh. Pengawasan pindah tab tetap aktif.', 'warning');
     }
+
     showToast(res.message, 'success');
   } catch (err) {
     hideLoader();
