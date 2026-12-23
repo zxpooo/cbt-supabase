@@ -1172,7 +1172,7 @@ export function exportResultsToPdf() {
 window.exportResultsToPdf = exportResultsToPdf;
 
 export async function handleBatchDeleteResults(deleteAll) {
-  const totalCount = APP_STATE.adminData.results.length;
+  const totalCount = Array.isArray(APP_STATE.adminData?.results) ? APP_STATE.adminData.results.length : 0;
   if (totalCount === 0) {
     showToast('Tidak ada rekap hasil ujian untuk dihapus.', 'info');
     return;
@@ -1210,6 +1210,9 @@ export async function handleBatchDeleteResults(deleteAll) {
     await loadAdminDashboard(false);
     hideLoader();
     showToast(res.message, 'success');
+  } catch (err) {
+    hideLoader();
+    showToast('Gagal menghapus rekap hasil ujian: ' + (err?.message || String(err)), 'error');
   }
 }
 
