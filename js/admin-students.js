@@ -239,8 +239,8 @@ export async function handleSaveStudent(e) {
     password: (getStudentFieldEl('mhs-password', 's-password')?.value || '').trim()
   };
 
-  if (!payload.nama || !payload.kelas) {
-    showToast('Nama mahasiswa dan kelas wajib diisi.', 'warning');
+  if (!payload.idMahasiswa && !payload.password) {
+    showToast('Password wajib diisi untuk akun mahasiswa baru.', 'warning');
     return;
   }
 
@@ -297,29 +297,31 @@ export async function handleResetStudentSession(idMahasiswa) {
     showLoader('Mereset sesi ujian mahasiswa...');
     try {
       const res = await runServer('resetStudentSession', APP_STATE.token, idMahasiswa);
-      hideLoader();
       if (!res || !res.success) {
+        hideLoader();
         showToast((res && res.message) || 'Gagal mereset sesi.', 'error');
         return;
       }
-      showToast(res.message || 'Sesi ujian berhasil direset.', 'success');
-    } catch (err) {
+      await refreshAdminData();
       hideLoader();
-      showToast('Gagal mereset sesi: ' + err.message, 'error');
+      showToast(res.message || 'Sesi ujian berhasil direset.', 'success');
     }
   });
 }
 
 export async function handleBatchDeleteStudents(deleteAll) {
-  const students = APP_STATE.adminData?.students || [];
-  const ids = deleteAll ? students.map(s => s.idMahasiswa) : getCheckedValues('s-row-checkbox');
+  const students = (APP_STATE.adminData?.students || []).map(normalizeStudentItem).filter(Boolean);
+  const ids = deleteAll ? students.map(s => s.idMahasiswa).filter(hasValidStudentId) : getCheckedValues('s-row-checkbox');
 
   if (!ids.length) {
     showToast('Pilih minimal satu mahasiswa terlebih dahulu.', 'warning');
     return;
   }
-  if (!confirmDestructiveAction(deleteAll, 'akun mahasiswa', students.length)) return;
-  if (!deleteAll && !confirm(`Hapus ${ids.length} akun mahasiswa terpilih secara permanen?`)) return;
+  if (deleteAll) {
+    if (!confirmDestructiveAction(true, 'akun mahasiswa', students.length)) return;
+  } else if (!confirm(`Hapus ${ids.length} akun mahasiswa terpilih secara permanen?`)) {
+    return;
+  }
 
   await runStudentMutationGuard(deleteAll ? 'deleteAllStudents' : 'deleteSelectedStudents', null, async () => {
     showLoader(deleteAll ? 'Menghapus seluruh akun mahasiswa...' : `Menghapus ${ids.length} akun terpilih...`);
@@ -355,7 +357,7 @@ function normalizeStudentItem(raw) {
       String(raw.status ?? raw.connectionStatus ?? raw.sessionStatus ?? '').trim().toLowerCase()
     );
   const hasActiveSession = Boolean(
-    raw.hasActiveSession ?? raw.has_active_session ?? activeIdSesi ?? isOnline
+    raw.hasActiveSession ?? raw.has_active_session ?? (activeIdSesi || isOnline)
   );
 
   return {
@@ -477,20 +479,25 @@ export function exportStudentsToExcel() {
     showToast('Pustaka Excel (SheetJS) belum termuat.', 'error');
     return;
   }
-  const students = APP_STATE.adminData?.students || [];
+  const students = (APP_STATE.adminData?.students || []).map(normalizeStudentItem).filter(Boolean);
   if (!students.length) {
     showToast('Tidak ada data mahasiswa untuk diekspor.', 'warning');
     return;
   }
+  const safeCell = val => {
+    if (val === null || val === undefined) return '';
+    const s = String(val);
+    return /^\s*[=+\-@\t\r\n]/.test(s) && s.trim() !== '-' ? `'${s}` : s;
+  };
   const hasNim = Boolean(APP_STATE.adminData?.hasNimColumn);
   const rows = students.map(s => {
     const row = {
-      ID_Mahasiswa: s.idMahasiswa,
-      Nama_Mahasiswa: s.nama,
-      Kelas: s.kelas
+      ID_Mahasiswa: safeCell(s.idMahasiswa),
+      Nama_Mahasiswa: safeCell(s.nama),
+      Kelas: safeCell(s.kelas)
     };
-    if (hasNim) row.NIM = s.nim || '';
-    row.Status_Password = s.passwordMasked || 'Tersimpan';
+    if (hasNim) row.NIM = safeCell(s.nim || '');
+    row.Status_Password = safeCell(s.passwordMasked || 'Tersimpan');
     return row;
   });
   const ws = XLSX.utils.json_to_sheet(rows);
