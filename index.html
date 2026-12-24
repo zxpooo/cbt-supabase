@@ -567,12 +567,12 @@
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex items-center gap-2.5 flex-wrap">
               <span id="exam-header-code" class="px-3 py-0.5 rounded-full bg-white text-[#213183] text-[11.5px] font-bold tracking-wider uppercase">MK-01</span>
-              <span id="exam-header-title" class="typo-h3 text-white truncate">[JENIS_UJIAN]</span>
+              <span id="exam-header-title" class="typo-h3 text-white truncate">Ujian</span>
               <span class="hidden sm:inline text-white/40">•</span>
-              <span id="exam-header-univ" class="text-[13px] text-white/80 truncate">[NAMA_UNIVERSITAS]</span>
+              <span id="exam-header-univ" class="text-[13px] text-white/80 truncate">-</span>
             </div>
             <div class="flex items-center gap-2 text-[13.5px] text-white/85 flex-wrap">
-              <strong id="exam-header-mapel" class="font-semibold text-white">[NAMA_MAPEL]</strong>
+              <strong id="exam-header-mapel" class="font-semibold text-white">Mata Kuliah</strong>
               <span class="text-white/40">·</span>
               <span id="exam-header-student">-</span>
               <span class="text-white/40">·</span>
@@ -1167,7 +1167,7 @@
           <div class="notion-card overflow-hidden">
             <div class="p-5 sm:p-6 border-b border-[#efefef] flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                <input type="text" id="filter-result-search" oninput="renderResultsTable()" placeholder="Cari nama mahasiswa..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-52" />
+                <input type="text" id="filter-result-search" oninput="renderResultsTable()" placeholder="Cari nama, NIM, kelas..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-56" />
                 <select id="filter-result-class" onchange="renderResultsTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]"><option value="">Semua Kelas</option></select>
                 <select id="filter-result-sort" onchange="renderResultsTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
                   <option value="newest">Terbaru</option><option value="score_desc">Nilai Tertinggi</option><option value="score_asc">Nilai Terendah</option><option value="name_asc">Nama A-Z</option><option value="violation_desc">Pelanggaran Terbanyak</option>
@@ -1501,8 +1501,8 @@
         </div>
         <div class="flex items-center gap-1.5" id="detail-modal-filter-group">
           <button type="button" data-filter="all" onclick="filterStudentResultDetailItems('all')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-[#0075de] text-white transition-colors">Semua</button>
-          <button type="button" data-filter="correct" onclick="filterStudentResultDetailItems('correct')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">Benar</button>
-          <button type="button" data-filter="wrong" onclick="filterStudentResultDetailItems('wrong')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">Salah</button>
+          <button type="button" data-filter="correct" onclick="filterStudentResultDetailItems('correct')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-normal bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">Benar</button>
+          <button type="button" data-filter="wrong" onclick="filterStudentResultDetailItems('wrong')" class="detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-normal bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors">Salah</button>
         </div>
       </div>
       <div id="detail-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-4 flex-1 bg-white"></div>
@@ -1775,6 +1775,7 @@
      const trigger = document.getElementById('btn-admin-exam-more');
      if (!menu || !trigger) return;
      const willOpen = menu.classList.contains('hidden');
+     if (willOpen && typeof window.closeAllBatchDeleteDropdowns === 'function') window.closeAllBatchDeleteDropdowns();
      menu.classList.toggle('hidden', !willOpen);
      trigger.setAttribute('aria-expanded', String(willOpen));
    };
@@ -1819,7 +1820,7 @@
        }
   
        // Hapus status di akhir agar tidak ganda dengan badge status di atas judul
-       const cleaned = raw.replace(/\s*\((AKTIF|DITUTUP|NONAKTIF)\)\s*$/i, '').trim();
+       const cleaned = raw.replace(/\s*\((AKTIF|DITUTUP|NONAKTIF|BELUM[_\s]DIBUKA|TERJADWAL)\)\s*$/i, '').trim();
        const codeMatch = cleaned.match(/^\[([^\]]+)\]\s*(.+)$/);
        const code = codeMatch ? codeMatch[1].trim() : '';
        const body = codeMatch ? codeMatch[2].trim() : cleaned;
