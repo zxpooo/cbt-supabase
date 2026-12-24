@@ -206,6 +206,10 @@ function isProctoringPanelVisible() {
   return true;
 }
 
+function hasActiveStaffSession() {
+  return Boolean(APP_STATE.token) && APP_STATE.role !== 'student' && !APP_STATE.isSimulation;
+}
+
 function normalizeDosenRecord(raw = {}) {
   const assignedExamIds = parseAssignedExamIds(
     raw.assignedExamIds ??
@@ -1333,10 +1337,10 @@ function syncProctoringAutoRefreshUI() {
 
 function startProctoringAutoRefresh() {
   stopProctoringAutoRefreshOnly();
-  if (!APP_STATE.proctoringAutoRefresh || !APP_STATE.token) return;
+  if (!APP_STATE.proctoringAutoRefresh || !hasActiveStaffSession()) return;
 
   proctorPollTimerId = setInterval(() => {
-    if (!APP_STATE.token) {
+    if (!hasActiveStaffSession()) {
       stopProctoringTimers();
       return;
     }
@@ -1363,7 +1367,7 @@ function startProctoringLocalTicker() {
     clearInterval(proctorCountdownTimerId);
   }
   proctorCountdownTimerId = setInterval(() => {
-    if (!APP_STATE.token) {
+    if (!hasActiveStaffSession()) {
       stopProctoringTimers();
       return;
     }
@@ -1378,6 +1382,7 @@ export function stopProctoringTimers() {
     clearInterval(proctorCountdownTimerId);
     proctorCountdownTimerId = null;
   }
+  invalidateInFlightProctorFetch();
 }
 
 export function toggleProctoringAutoRefresh() {
@@ -1396,7 +1401,7 @@ export function toggleProctoringAutoRefresh() {
 export async function refreshProctoringDataNow(silent = false, force = false) {
   ensureAdminStateDefaults();
   const shouldForce = force || !silent;
-  if ((!shouldForce && isProctorFetching) || !APP_STATE.token) return;
+  if ((!shouldForce && isProctorFetching) || !hasActiveStaffSession()) return;
   isProctorFetching = true;
   const currentFetchSeq = ++proctorFetchSeq;
 
@@ -2351,6 +2356,10 @@ export function openProctorViolationLogModal(sessionId) {
   document.getElementById('modal-violation-log')?.classList.remove('hidden');
 }
 
+export function closeViolationLogModal() {
+  document.getElementById('modal-violation-log')?.classList.add('hidden');
+}
+
 export function openProctorItemTimingModal(sessionId) {
   const session = (APP_STATE.proctoringSessions || []).find(s => s.sessionId === String(sessionId));
   if (!session) {
@@ -2945,6 +2954,7 @@ const windowAdminCoreBindings = {
   handleForceFinishSession,
   handleResetStudentSessionFromProctor,
   openProctorViolationLogModal,
+  closeViolationLogModal,
   openProctorItemTimingModal,
   closeProctorItemTimingModal,
   populateAdminConfigForm,
@@ -2969,7 +2979,7 @@ if (!window.__adminCoreGlobalListenersBound) {
   document.addEventListener('visibilitychange', () => {
     if (
       !document.hidden &&
-      APP_STATE.token &&
+      hasActiveStaffSession() &&
       APP_STATE.activeAdminTab === 'proctoring' &&
       APP_STATE.proctoringAutoRefresh &&
       isProctoringPanelVisible()
@@ -2979,15 +2989,37 @@ if (!window.__adminCoreGlobalListenersBound) {
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      closeAddExtraTimeModal();
-      closeNewExamModal();
-      closeDosenAccountModal();
-      closeProctorItemTimingModal();
-      document.getElementById('modal-violation-log')?.classList.add('hidden');
-      if (typeof window.toggleAdminMobileSidebar === 'function') {
-        window.toggleAdminMobileSidebar(false);
+    if (e.key !== 'Escape') return;
+
+    const closeModalIfOpen = (modalId, closeFn) => {
+      const el = document.getElementById(modalId);
+      if (!el || el.classList.contains('hidden')) return;
+      if (typeof closeFn === 'function') {
+        closeFn();
+      } else {
+        el.classList.add('hidden');
       }
+    };
+
+    closeModalIfOpen('modal-add-extra-time', closeAddExtraTimeModal);
+    closeModalIfOpen('modal-new-exam', closeNewExamModal);
+    closeModalIfOpen('modal-dosen-account', closeDosenAccountModal);
+    closeModalIfOpen('modal-proctor-item-timing', closeProctorItemTimingModal);
+    closeModalIfOpen('modal-violation-log', window.closeViolationLogModal);
+    closeModalIfOpen('modal-result-detail', window.closeStudentResultDetailModal);
+    closeModalIfOpen('modal-item-analysis-chart', window.closeItemAnalysisChartModal);
+    closeModalIfOpen('modal-student-account', window.closeStudentAccountModal);
+    closeModalIfOpen('modal-print-qbank', window.closePrintQuestionBankModal);
+    closeModalIfOpen('modal-print-exam-report', window.closeExamReportPrintModal);
+
+    const sidebar = document.getElementById('admin-sidebar');
+    if (
+      sidebar &&
+      !sidebar.classList.contains('-translate-x-full') &&
+      typeof window.toggleAdminMobileSidebar === 'function'
+    ) {
+      window.toggleAdminMobileSidebar(false);
     }
   });
 }
+
