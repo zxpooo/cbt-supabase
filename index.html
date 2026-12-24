@@ -492,8 +492,9 @@
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
                 </button>
               </div>
-
-              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[16px] p-3.5 text-[13px] text-[#31302e] space-y-1">
+              
+              <!-- Hapus seluruh blok ini sebelum produksi resmi (disarankan) -->
+              <div class="hidden bg-[#f6f5f4] border border-[#e6e6e6] rounded-[16px] p-3.5 text-[13px] text-[#31302e] space-y-1">
                 <p class="font-semibold text-[#000000] flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-[#2a9d99] inline-block"></span>
                   <span>Akun Uji Coba Bawaan:</span>
@@ -1429,9 +1430,9 @@
   </section>
 
   <!-- MODAL TAMBAH MATA KULIAH BARU -->
-  <div id="modal-new-exam" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+  <div id="modal-new-exam" role="dialog" aria-modal="true" onclick="if(event.target === this) closeNewExamModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-lg w-full p-6 sm:p-8 space-y-5">
-      <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5"><h3 class="typo-h3 text-black">Tambah Mata Kuliah Baru</h3><button type="button" onclick="closeNewExamModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
+      <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5"><h3 class="typo-h3 text-black">Tambah Mata Kuliah Baru</h3><button type="button" onclick="closeNewExamModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <form id="form-new-exam" onsubmit="handleCreateNewExam(event)" class="space-y-3.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Kode MK *</label><input type="text" id="new-exam-code" required placeholder="MK-03" class="notion-input w-full px-3.5 py-2 uppercase" /></div>
@@ -1461,7 +1462,7 @@
   <!-- MODAL TAMBAH WAKTU EKSTRA -->
   <div id="modal-add-extra-time" role="dialog" aria-modal="true" onclick="if(event.target === this) closeAddExtraTimeModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5 bg-white">
-      <div class="flex items-start justify-between border-b border-[#efefef] pb-3.5"><h3 class="typo-h3 text-black">Tambah Waktu Ekstra</h3><button type="button" onclick="closeAddExtraTimeModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
+      <div class="flex items-start justify-between border-b border-[#efefef] pb-3.5"><h3 class="typo-h3 text-black">Tambah Waktu Ekstra</h3><button type="button" onclick="closeAddExtraTimeModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <div class="bg-[#f6f5f4] rounded-[16px] p-3.5 space-y-1 text-[13.5px]">
         <div class="font-semibold text-black" id="extra-time-student-name">-</div>
         <div class="text-[#615d59]" id="extra-time-student-meta">-</div>
@@ -1490,7 +1491,7 @@
           <div class="flex items-center gap-2 flex-wrap"><h3 id="detail-modal-student-name" class="typo-h3 text-black">Detail Jawaban</h3><span id="detail-modal-student-class" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#31302e]">-</span><span id="detail-modal-student-nim" class="hidden notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] tabular">-</span></div>
           <p id="detail-modal-subtitle" class="text-[13px] text-[#615d59] mt-1">-</p>
         </div>
-        <button type="button" onclick="closeStudentResultDetailModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
+        <button type="button" onclick="closeStudentResultDetailModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
       </div>
       <div class="px-6 py-3.5 bg-[#faf9f7] border-b border-[#efefef] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div class="flex flex-wrap items-center gap-2 text-[13px]">
@@ -1514,9 +1515,9 @@
   </div>
 
   <!-- MODAL TAMBAH/EDIT AKUN MAHASISWA -->
-  <div id="modal-student-account" onclick="if(event.target === this) closeStudentAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+  <div id="modal-student-account" role="dialog" aria-modal="true" onclick="if(event.target === this) closeStudentAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
-      <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5"><h3 id="student-modal-title" class="typo-h3 text-black">Tambah Akun Mahasiswa</h3><button type="button" onclick="closeStudentAccountModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
+      <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5"><h3 id="student-modal-title" class="typo-h3 text-black">Tambah Akun Mahasiswa</h3><button type="button" onclick="closeStudentAccountModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <form id="form-student-account-modal" onsubmit="handleSaveStudent(event)" class="space-y-3.5">
         <input type="hidden" id="mhs-original-nama" value="" />
         <div><label for="mhs-nama" class="block typo-eyebrow text-[#31302e] mb-1.5">Nama Lengkap *</label><input type="text" id="mhs-nama" required class="notion-input w-full px-3.5 py-2" /></div>
@@ -1529,9 +1530,9 @@
   </div>
 
   <!-- MODAL TAMBAH/EDIT AKUN DOSEN -->
-  <div id="modal-dosen-account" onclick="if(event.target === this) closeDosenAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+  <div id="modal-dosen-account" role="dialog" aria-modal="true" onclick="if(event.target === this) closeDosenAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
-      <div class="px-6 py-4 bg-white border-b border-[#efefef] flex items-center justify-between shrink-0"><h3 id="dosen-modal-title" class="typo-h3 text-black">Tambah Akun Dosen</h3><button type="button" onclick="closeDosenAccountModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
+      <div class="px-6 py-4 bg-white border-b border-[#efefef] flex items-center justify-between shrink-0"><h3 id="dosen-modal-title" class="typo-h3 text-black">Tambah Akun Dosen</h3><button type="button" onclick="closeDosenAccountModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <form id="form-dosen-account-modal" onsubmit="handleSaveDosenAccount(event)" class="p-6 overflow-y-auto custom-scroll space-y-4 bg-white">
         <input type="hidden" id="dosen-edit-id" value="" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1551,7 +1552,7 @@
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 bg-white border-b border-[#efefef] flex items-start justify-between gap-4 shrink-0">
         <div><div class="flex items-center gap-2"><h3 class="typo-h3 text-black">Rincian Waktu per Soal</h3><span id="item-timing-speed-badge" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4]">Normal</span></div><p id="item-timing-student-info" class="text-[13px] text-[#615d59] mt-1">-</p></div>
-        <button type="button" onclick="closeProctorItemTimingModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
+        <button type="button" onclick="closeProctorItemTimingModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
       </div>
       <div id="item-timing-summary-bar" class="px-6 py-3 bg-[#faf9f7] border-b border-[#efefef] flex flex-wrap gap-2.5 text-[13px] shrink-0"></div>
       <div id="item-timing-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-2.5 flex-1 bg-white"></div>
@@ -1564,7 +1565,7 @@
     <div class="notion-modal max-w-md w-full p-6 sm:p-7 space-y-5 bg-white">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5">
         <h3 class="typo-h3 text-black">Cetak Bank Soal</h3>
-        <button type="button" onclick="closePrintQuestionBankModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
+        <button type="button" onclick="closePrintQuestionBankModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
       </div>
       <p id="print-qbank-exam-info" class="text-[13.5px] text-[#615d59]">-</p>
       <div class="space-y-2.5 text-[14px] text-[#31302e]">
@@ -1593,7 +1594,7 @@
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 bg-white border-b border-[#efefef] flex items-start justify-between gap-4 shrink-0">
         <div><div class="flex items-center gap-2"><h3 class="typo-h3 text-black">Audit Log Pelanggaran</h3><span id="vlog-modal-total-badge" class="notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400]">0x</span></div><p id="vlog-modal-student-info" class="text-[13px] text-[#615d59] mt-1">-</p></div>
-        <button type="button" onclick="closeViolationLogModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
+        <button type="button" onclick="closeViolationLogModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
       </div>
       <div id="vlog-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-3 flex-1 bg-white"></div>
       <div class="px-6 py-3.5 bg-[#faf9f7] border-t border-[#efefef] flex justify-end shrink-0"><button type="button" onclick="closeViolationLogModal()" class="notion-btn-secondary py-1.5 px-5 text-[14px]">Tutup</button></div>
@@ -1605,7 +1606,7 @@
     <div class="notion-modal max-w-xl w-full p-6 sm:p-7 space-y-5 bg-white">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5">
         <h3 class="typo-h3 text-black">Cetak Berita Acara Pelaksanaan Ujian (A4)</h3>
-        <button type="button" onclick="closeExamReportPrintModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
+        <button type="button" onclick="closeExamReportPrintModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
       </div>
       <form onsubmit="executePrintExamReport(event)" class="space-y-3.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
