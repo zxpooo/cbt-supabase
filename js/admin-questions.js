@@ -41,6 +41,17 @@ async function runQuestionMutationGuard(key, submitBtn, taskFn) {
   }
 }
 
+function isComplexQuestionType(val) {
+  return String(val || '').trim().toLowerCase() === 'pilihan ganda kompleks';
+}
+
+function getQuestionThresholdVal(q) {
+  const num = Number(
+    q?.ambangWaktuDetik ?? q?.ambangWaktu ?? q?.ambang_waktu_detik ?? q?.ambang_waktu ?? 0
+  );
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+}
+
 function normalizeQuestionKeys(rawKeys) {
   return Array.from(
     new Set(
@@ -74,7 +85,7 @@ export function onQuestionTypeChange() {
   const jenisEl = document.getElementById('q-jenis');
   const jenis = jenisEl ? jenisEl.value : 'Pilihan Ganda';
   const hint = document.getElementById('kunci-helper-text');
-  const isComplex = jenis === 'Pilihan Ganda Kompleks';
+  const isComplex = isComplexQuestionType(jenis);
   if (hint) {
     hint.textContent = isComplex ? '(Centang 2 atau lebih kunci benar)' : '(Pilih 1 jawaban benar)';
   }
@@ -255,7 +266,7 @@ export function editQuestionInForm(idSoal) {
   setVal('q-nomor', q.nomorSoal || '');
   setVal('q-jenis', q.jenisSoal || 'Pilihan Ganda');
   setVal('q-bobot', q.bobot || 10);
-  setVal('q-ambang-waktu', q.ambangWaktuDetik || 0);
+  setVal('q-ambang-waktu', getQuestionThresholdVal(q));
   setVal('q-stimulus-text', q.teksStimulus || '');
   setVal('q-stimulus-img', q.gambarStimulusUrl || '');
   setVal('q-teks-soal', q.teksSoal || '');
@@ -296,7 +307,7 @@ export async function handleSaveQuestion(e) {
     .filter(k => ['A', 'B', 'C', 'D', 'E'].includes(k));
 
   let kunciJawaban = '';
-  if (jenisSoal === 'Pilihan Ganda Kompleks') {
+  if (isComplexQuestionType(jenisSoal)) {
     if (checkedKeys.length < 2) {
       showToast('Untuk Pilihan Ganda Kompleks, centang minimal 2 kunci jawaban benar.', 'warning');
       return;
@@ -410,8 +421,11 @@ export async function handleBatchDeleteQuestions(deleteAll) {
     showToast('Pilih minimal satu soal terlebih dahulu.', 'warning');
     return;
   }
-  if (!confirmDestructiveAction(deleteAll, 'soal', questions.length)) return;
-  if (!deleteAll && !confirm(`Hapus ${ids.length} soal terpilih secara permanen?`)) return;
+  if (deleteAll) {
+    if (!confirmDestructiveAction(true, 'soal', questions.length)) return;
+  } else if (!confirm(`Hapus ${ids.length} soal terpilih secara permanen?`)) {
+    return;
+  }
 
   await runQuestionMutationGuard(deleteAll ? 'deleteAllQuestions' : 'deleteSelectedQuestions', null, async () => {
     showLoader(deleteAll ? 'Menghapus seluruh soal...' : `Menghapus ${ids.length} soal terpilih...`);
@@ -457,7 +471,7 @@ export function renderAdminQuestionsTable() {
 
   tbody.innerHTML = questions
     .map(q => {
-      const isComplex = q.jenisSoal === 'Pilihan Ganda Kompleks';
+      const isComplex = isComplexQuestionType(q.jenisSoal);
       const badgeClass = isComplex
         ? 'bg-[#62aef0]/15 text-[#0075de] border border-[#62aef0]/40'
         : 'bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]';
@@ -498,7 +512,7 @@ export function renderAdminQuestionsTable() {
           </td>
           <td class="py-3 px-3 font-semibold text-[#0075de] whitespace-nowrap">${escapeHtml(q.kunciJawaban)}</td>
           <td class="py-3 px-3 font-semibold text-[#000000] whitespace-nowrap">${escapeHtml(q.bobot ?? 0)}</td>
-          <td class="py-3 px-3 text-[#615d59] whitespace-nowrap">${Number(q.ambangWaktuDetik) > 0 ? `${escapeHtml(q.ambangWaktuDetik)} dtk` : '-'}</td>
+          <td class="py-3 px-3 text-[#615d59] whitespace-nowrap">${getQuestionThresholdVal(q) > 0 ? escapeHtml(getQuestionThresholdVal(q)) + ' dtk' : '-'}</td>
           <td class="py-3 px-3 text-right whitespace-nowrap">
             <button type="button" data-action="edit-question" data-id="${qIdSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] mr-1">Edit</button>
             <button type="button" data-action="delete-question" data-id="${qIdSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] text-[#793400] hover:bg-[#dd5b00]/10">Hapus</button>
@@ -520,22 +534,29 @@ export function exportQuestionsToExcel() {
     return;
   }
   const cfg = APP_STATE.adminData?.config || {};
+  const safeCell = val => {
+    if (val === null || val === undefined) return '';
+    if (typeof val === 'number' || typeof val === 'boolean') return val;
+    const s = String(val);
+    return /^\s*[=+\-@\t\r\n]/.test(s) && s.trim() !== '-' ? `'${s}` : s;
+  };
   const rows = questions.map(q => ({
-    ID_Soal: q.idSoal,
+    ID_Soal: safeCell(q.idSoal),
     Nomor_Soal: q.nomorSoal,
-    Jenis_Soal: q.jenisSoal,
-    Teks_Stimulus: q.teksStimulus || '',
-    Gambar_Stimulus_URL: q.gambarStimulusUrl || '',
-    Teks_Soal: q.teksSoal,
-    Gambar_Soal_URL: q.gambarSoalUrl || '',
-    Pilihan_A: q.opsiA,
-    Pilihan_B: q.opsiB,
-    Pilihan_C: q.opsiC,
-    Pilihan_D: q.opsiD,
-    Pilihan_E: q.opsiE,
-    Kunci_Jawaban: q.kunciJawaban,
-    Pembahasan: q.pembahasan || '',
-    Bobot: q.bobot
+    Jenis_Soal: safeCell(q.jenisSoal),
+    Teks_Stimulus: safeCell(q.teksStimulus || ''),
+    Gambar_Stimulus_URL: safeCell(q.gambarStimulusUrl || ''),
+    Teks_Soal: safeCell(q.teksSoal),
+    Gambar_Soal_URL: safeCell(q.gambarSoalUrl || ''),
+    Pilihan_A: safeCell(q.pilihanA ?? q.opsiA ?? ''),
+    Pilihan_B: safeCell(q.pilihanB ?? q.opsiB ?? ''),
+    Pilihan_C: safeCell(q.pilihanC ?? q.opsiC ?? ''),
+    Pilihan_D: safeCell(q.pilihanD ?? q.opsiD ?? ''),
+    Pilihan_E: safeCell(q.pilihanE ?? q.opsiE ?? ''),
+    Kunci_Jawaban: safeCell(q.kunciJawaban),
+    Pembahasan: safeCell(q.pembahasan || ''),
+    Bobot: q.bobot,
+    Ambang_Waktu_Detik: getQuestionThresholdVal(q)
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -581,11 +602,11 @@ export function executePrintQuestionBank() {
   const questionsHtml = questions
     .map((q, idx) => {
       const options = [
-        ['A', q.opsiA],
-        ['B', q.opsiB],
-        ['C', q.opsiC],
-        ['D', q.opsiD],
-        ['E', q.opsiE]
+        ['A', q.pilihanA ?? q.opsiA],
+        ['B', q.pilihanB ?? q.opsiB],
+        ['C', q.pilihanC ?? q.opsiC],
+        ['D', q.pilihanD ?? q.opsiD],
+        ['E', q.pilihanE ?? q.opsiE]
       ].filter(([, val]) => val !== undefined && val !== null && String(val).trim() !== '');
 
       const optionsHtml = options
@@ -660,12 +681,12 @@ export function executePrintQuestionBank() {
     .q-meta { font-size: 11.5px; color: #52525b; }
     .q-stimulus { background: #f8fafc; border-left: 3px solid #0075de; padding: 10px 12px; margin-bottom: 10px; border-radius: 4px; }
     .q-stim-label { font-size: 10.5px; font-weight: 700; color: #0075de; letter-spacing: 0.05em; margin-bottom: 4px; }
-    .q-text { font-weight: 600; margin-bottom: 8px; }
+    .q-text { font-weight: 600; margin-bottom: 8px; white-space: pre-line; }
     .q-img img, .q-stimulus img { max-width: 340px; max-height: 220px; border: 1px solid #e4e4e7; border-radius: 4px; margin-top: 6px; display: block; }
     .q-opts { margin-left: 6px; }
     .q-opt { margin: 3px 0; }
     .q-key { margin-top: 10px; padding: 6px 10px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 4px; color: #065f46; font-size: 12px; }
-    .q-exp { margin-top: 6px; padding: 8px 10px; background: #f4f4f5; border-radius: 4px; font-size: 12px; color: #27272a; }
+    .q-exp { margin-top: 6px; padding: 8px 10px; background: #f4f4f5; border-radius: 4px; font-size: 12px; color: #27272a; white-space: pre-line; }
     @media print { body { margin: 12px; } }
   </style>
 </head>
@@ -685,6 +706,7 @@ export function executePrintQuestionBank() {
 </body>
 </html>`;
 
+  try { printWin.opener = null; } catch (_) {}
   printWin.document.open();
   printWin.document.write(docHtml);
   printWin.document.close();
