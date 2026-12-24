@@ -98,6 +98,23 @@ function attachGlobalExamListeners() {
       e.returnValue = '';
     }
   });
+  // 5. Tombol Escape menutup satu modal admin teratas yang sedang terbuka
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const modalActions = [
+      ['modal-item-analysis-chart', AdminResultsModule.closeItemAnalysisChartModal],
+      ['modal-violation-log', AdminResultsModule.closeViolationLogModal],
+      ['modal-result-detail', AdminResultsModule.closeStudentResultDetailModal],
+      ['modal-print-exam-report', AdminResultsModule.closeExamReportPrintModal]
+    ];
+    for (const [modalId, closeFn] of modalActions) {
+      const el = document.getElementById(modalId);
+      if (el && !el.classList.contains('hidden') && typeof closeFn === 'function') {
+        closeFn();
+        return;
+      }
+    }
+  });
 }
 
 attachGlobalExamListeners();
