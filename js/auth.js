@@ -335,21 +335,15 @@ export async function handleStudentLogin(e) {
         if (qRes.examInfo && typeof qRes.examInfo === 'object') {
           APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, qRes.examInfo);
         }
-        if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
-          APP_STATE.role = null;
-          APP_STATE.token = null;
-          APP_STATE.idSesi = null;
-          APP_STATE.student = null;
-          APP_STATE.examInfo = null;
-          APP_STATE.isExamStarted = false;
-          updateExamSyncStatus('done');
-          clearFailedStudentLoginState();
-          showLoginAlert(
-            'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
-            true
-          );
-          return;
-        }
+      if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
+        clearFailedStudentLoginState();
+        showLoginAlert(
+          'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
+          true
+        );
+        return;
+      }
+
         showPreStartGate(qRes.jumlahSoal ?? qRes.examInfo?.jumlahSoal);
         return;
       }
@@ -562,6 +556,8 @@ export function resetToLogin() {
   APP_STATE.role = null;
   APP_STATE.staffProfile = null;
   APP_STATE.dosenList = [];
+  APP_STATE.adminUser = null;
+  APP_STATE.adminRole = null;
   APP_STATE.proctoringSessions = [];
   APP_STATE.proctoringWaitingSessions = [];
   APP_STATE.proctoringWaitingCount = 0;
@@ -574,6 +570,8 @@ export function resetToLogin() {
       results: [],
       students: [],
       exams: [],
+      allExams: [],
+      dosenList: [],
       analysis: null,
       hasNimColumn: false
     };
