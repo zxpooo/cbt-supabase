@@ -26,6 +26,7 @@ function formatJadwalLokal(isoStr) {
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -46,7 +47,11 @@ export async function loadPublicExamList() {
   try {
     const res = await runServer('getActiveExamsPublic');
     const container = document.getElementById('public-exams-chips');
-    if (!res || !res.success || !Array.isArray(res.exams)) return;
+    if (!res || !res.success || !Array.isArray(res.exams)) {
+      if (!APP_STATE.cbtGuideHtml) APP_STATE.cbtGuideHtml = DEFAULT_CBT_GUIDE_HTML;
+      renderLoginCbtGuide();
+      return;
+    }
     const rawGuide = res.cbtGuideHtml || APP_STATE.cbtGuideHtml || '';
     const cleanGuide = sanitizeGuideHtml(rawGuide);
     APP_STATE.cbtGuideHtml = cleanGuide || DEFAULT_CBT_GUIDE_HTML;
@@ -58,6 +63,7 @@ export async function loadPublicExamList() {
     const visibleExams = res.exams.filter(ex => ex.statusUjian !== 'DITUTUP');
     if (visibleExams.length === 0) {
       container.classList.add('hidden');
+      container.innerHTML = '';
       return;
     }
 
@@ -87,7 +93,10 @@ export async function loadPublicExamList() {
         </button>
       `;
     }).join('');
-  } catch (e) {}
+  } catch (e) {
+    if (!APP_STATE.cbtGuideHtml) APP_STATE.cbtGuideHtml = DEFAULT_CBT_GUIDE_HTML;
+    renderLoginCbtGuide();
+  }
 }
 
 export function renderLoginCbtGuide() {
@@ -123,14 +132,14 @@ export function switchLoginRole(role) {
   hideLoginAlert();
 
   if (role === 'student') {
-    tabStudent.className = 'min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
-    tabAdmin.className = 'min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
+    tabStudent.className = 'min-h-[50px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
+    tabAdmin.className = 'min-h-[50px] py-3 px-4 text-[14px] font-normal border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
     formStudent.classList.remove('hidden');
     formAdmin.classList.add('hidden');
     if (guideCard) guideCard.classList.remove('hidden');
   } else {
-    tabAdmin.className = 'min-h-[44px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
-    tabStudent.className = 'min-h-[44px] py-3 px-4 text-[14px] font-medium border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
+    tabAdmin.className = 'min-h-[50px] py-3 px-4 text-[14px] font-semibold border-b-2 border-[#0075de] text-[#0075de] bg-white transition-colors flex items-center justify-center gap-2';
+    tabStudent.className = 'min-h-[50px] py-3 px-4 text-[14px] font-normal border-b-2 border-transparent text-[#615d59] hover:text-[#000000] transition-colors flex items-center justify-center gap-2';
     formAdmin.classList.remove('hidden');
     formStudent.classList.add('hidden');
     if (guideCard) guideCard.classList.add('hidden');
@@ -140,8 +149,8 @@ export function switchLoginRole(role) {
 export function showLoginAlert(message, isError) {
   const box = document.getElementById('login-alert');
   box.className = isError
-    ? 'mb-4 p-3 rounded-[8px] text-[14px] border bg-[#f6f5f4] border-[#dd5b00]/40 text-[#793400]'
-    : 'mb-4 p-3 rounded-[8px] text-[14px] border bg-[#f6f5f4] border-[#1aae39]/40 text-[#000000]';
+    ? 'mb-4 p-3 rounded-[14px] text-[14px] border bg-[#f6f5f4] border-[#dd5b00]/40 text-[#793400]'
+    : 'mb-4 p-3 rounded-[14px] text-[14px] border bg-[#f6f5f4] border-[#1aae39]/40 text-[#000000]';
   box.textContent = message;
   box.classList.remove('hidden');
 }
@@ -196,9 +205,9 @@ export async function handleStudentLogin(e) {
       fullscreenSupported: isFullscreenApiSupported()
     };
     const res = await runServer('verifyStudentLogin', nama, pass, kodeUjian, clientMeta);
-    if (!res.success) {
+    if (!res || !res.success) {
       hideLoader();
-      showLoginAlert(res.message, true);
+      showLoginAlert((res && res.message) || 'Login gagal. Periksa kembali data Anda.', true);
       return;
     }
 
@@ -208,6 +217,7 @@ export async function handleStudentLogin(e) {
 
     if (res.alreadySubmitted) {
       hideLoader();
+      clearPersistedSyncQueue(res.idSesi);
       clearLocalExamStorage(res.idSesi);
       APP_STATE.role = null;
       APP_STATE.token = null;
@@ -251,6 +261,21 @@ export async function handleStudentLogin(e) {
       };
     };
 
+    const clearFailedStudentLoginState = () => {
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.student = null;
+      APP_STATE.examInfo = null;
+      APP_STATE.questions = [];
+      APP_STATE.isExamStarted = false;
+      APP_STATE.preStartInfo = null;
+      APP_STATE.fullscreenResumeRequired = false;
+      APP_STATE.violationCount = 0;
+      APP_STATE.serverDeadlineMs = 0;
+      updateExamSyncStatus('done');
+    };
+
     const showPreStartGate = (jumlahSoalHint) => {
       APP_STATE.isExamStarted = false;
       APP_STATE.fullscreenResumeRequired = false;
@@ -288,6 +313,7 @@ export async function handleStudentLogin(e) {
         APP_STATE.examInfo = null;
         APP_STATE.isExamStarted = false;
         updateExamSyncStatus('done');
+        clearFailedStudentLoginState();
         showLoginAlert(
           'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
           true
@@ -316,6 +342,7 @@ export async function handleStudentLogin(e) {
           APP_STATE.examInfo = null;
           APP_STATE.isExamStarted = false;
           updateExamSyncStatus('done');
+          clearFailedStudentLoginState();
           showLoginAlert(
             'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
             true
@@ -326,13 +353,7 @@ export async function handleStudentLogin(e) {
         return;
       }
 
-      APP_STATE.role = null;
-      APP_STATE.token = null;
-      APP_STATE.idSesi = null;
-      APP_STATE.isExamStarted = false;
-      APP_STATE.student = null;
-      APP_STATE.examInfo = null;
-      updateExamSyncStatus('done');
+      clearFailedStudentLoginState();
       showLoginAlert((qRes && qRes.message) || 'Gagal memuat soal ujian.', true);
       return;
     }
@@ -364,27 +385,13 @@ export async function handleStudentLogin(e) {
 
     APP_STATE.questions = qRes.questions || [];
     if (APP_STATE.questions.length === 0) {
-      APP_STATE.role = null;
-      APP_STATE.token = null;
-      APP_STATE.idSesi = null;
-      APP_STATE.student = null;
-      APP_STATE.examInfo = null;
-      APP_STATE.isExamStarted = false;
-      updateExamSyncStatus('done');
+      clearFailedStudentLoginState();
       showLoginAlert('Belum ada soal tersedia pada mata kuliah ini. Hubungi pengawas.', true);
       return;
     }
 
     if (isFullscreenRequired() && !isFullscreenApiSupported()) {
-      APP_STATE.role = null;
-      APP_STATE.token = null;
-      APP_STATE.idSesi = null;
-      APP_STATE.student = null;
-      APP_STATE.examInfo = null;
-      APP_STATE.questions = [];
-      APP_STATE.isExamStarted = false;
-      APP_STATE.fullscreenResumeRequired = false;
-      updateExamSyncStatus('done');
+      clearFailedStudentLoginState();
       showLoginAlert(
         'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
         true
@@ -395,7 +402,8 @@ export async function handleStudentLogin(e) {
     APP_STATE.currentIndex = 0;
     restoreExamProgress(qRes.savedProgress);
 
-    const sisaDetikNum = Number(qRes.sisaDetik);
+    const hasSisaDetik = qRes.sisaDetik !== null && qRes.sisaDetik !== undefined && String(qRes.sisaDetik).trim() !== '';
+    const sisaDetikNum = hasSisaDetik ? Number(qRes.sisaDetik) : NaN;
     APP_STATE.serverDeadlineMs = Number.isFinite(sisaDetikNum)
       ? Date.now() + Math.max(0, sisaDetikNum) * 1000
       : 0;
@@ -444,7 +452,8 @@ export async function handleAdminLogin(e) {
     }
 
     const rawProfile = res.staffProfile || {};
-    const isSuperAdmin = rawProfile.isSuperAdmin !== false && rawProfile.role !== 'dosen';
+    const rawRole = String(rawProfile.role || '').trim().toLowerCase();
+    const isSuperAdmin = rawProfile.isSuperAdmin !== false && rawRole !== 'dosen';
     const staffProfile = {
       role: isSuperAdmin ? 'superadmin' : 'dosen',
       isSuperAdmin,
@@ -508,10 +517,28 @@ export function resetToLogin() {
   hideLoader();
   closeExamPreStartModal();
   closeFullscreenResumeModal();
-  const modalViolation = document.getElementById('modal-violation');
-  const modalSubmit = document.getElementById('modal-confirm-submit');
-  if (modalViolation) modalViolation.classList.add('hidden');
-  if (modalSubmit) modalSubmit.classList.add('hidden');
+  [
+    'modal-violation',
+    'modal-confirm-submit',
+    'modal-new-exam',
+    'modal-add-extra-time',
+    'modal-result-detail',
+    'modal-student-account',
+    'modal-dosen-account',
+    'modal-proctor-item-timing',
+    'modal-print-qbank',
+    'modal-violation-log',
+    'modal-print-exam-report',
+    'modal-item-analysis-chart',
+    'sim-tour-overlay'
+  ].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+  if (typeof window.closeAdminExamMoreMenu === 'function') window.closeAdminExamMoreMenu();
+  if (typeof window.closeAllBatchDeleteDropdowns === 'function') window.closeAllBatchDeleteDropdowns();
+  if (typeof window.toggleAdminMobileSidebar === 'function') window.toggleAdminMobileSidebar(false);
+  document.body.classList.remove('overflow-hidden');
   exitExamFullscreenSafe();
 
   APP_STATE.isSimulation = false;
