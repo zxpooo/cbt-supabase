@@ -495,6 +495,11 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
     }
 
     SYNC_QUEUE_RUNTIME.syncedRev = Math.max(SYNC_QUEUE_RUNTIME.syncedRev, targetRev);
+    Object.keys(sentClearedSnapshot).forEach(idSoal => {
+      if (SYNC_QUEUE_RUNTIME.clearedAnswers[idSoal] === sentClearedSnapshot[idSoal]) {
+        delete SYNC_QUEUE_RUNTIME.clearedAnswers[idSoal];
+      }
+    });
     SYNC_QUEUE_RUNTIME.retryAttempt = 0;
     writePersistedSyncQueue();
 
@@ -1222,8 +1227,11 @@ export function renderCurrentQuestion() {
 export function selectAnswerOption(idSoal, optionKey, isKompleks) {
   if (SYNC_QUEUE_RUNTIME.pendingSubmit) return;
 
+  const nowMs = Date.now();
+  ensureAnswerSyncMeta();
+
   if (isKompleks) {
-    const current = APP_STATE.answers[idSoal] ? APP_STATE.answers[idSoal].split(',') : [];
+    const current = APP_STATE.answers[idSoal] ? APP_STATE.answers[idSoal].split(',').filter(Boolean) : [];
     const idx = current.indexOf(optionKey);
     if (idx === -1) {
       current.push(optionKey);
@@ -1233,14 +1241,20 @@ export function selectAnswerOption(idSoal, optionKey, isKompleks) {
     current.sort();
     if (current.length > 0) {
       APP_STATE.answers[idSoal] = current.join(',');
+      delete SYNC_QUEUE_RUNTIME.clearedAnswers[idSoal];
     } else {
       delete APP_STATE.answers[idSoal];
+      if (!APP_STATE.isSimulation) {
+        SYNC_QUEUE_RUNTIME.clearedAnswers[idSoal] = nowMs;
+      }
     }
   } else {
     APP_STATE.answers[idSoal] = optionKey;
+    delete SYNC_QUEUE_RUNTIME.clearedAnswers[idSoal];
   }
 
   if (!APP_STATE.isSimulation) {
+    SYNC_QUEUE_RUNTIME.answerUpdatedAt[idSoal] = nowMs;
     enqueueExamStateChange();
   }
   renderCurrentQuestion();
@@ -1532,11 +1546,10 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     renderQueueStatusIndicator('syncing', 0);
   }
 
-  try {
     const res = await runServer(
       'submitStudentExam',
       APP_STATE.token,
-      APP_STATE.answers,
+      buildSyncAnswersPayload(),
       Boolean(isAutoSubmit),
       APP_STATE.waktuPerSoal || {}
     );
