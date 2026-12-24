@@ -2042,10 +2042,16 @@ async function getQuestionsForStudent(supabase, token, clientMeta = null, userAg
   }
 
   if (session.status === 'MENUNGGU_MULAI') {
+    const jumlahSoal = await getExpectedQuestionCount(supabase, examInfo);
+    examInfo.jumlahSoal = jumlahSoal !== null ? jumlahSoal : 0;
+    applyExamSessionFlags(examInfo, session.pelanggaran_tab);
     return {
       success: false,
       waitingStart: true,
       sessionStatus: 'MENUNGGU_MULAI',
+      jumlahSoal: examInfo.jumlahSoal,
+      totalQuestions: examInfo.jumlahSoal,
+      examInfo,
       message: 'Sesi ujian belum dimulai. Silakan klik "Mulai Sekarang" pada layar konfirmasi.'
     };
   }
@@ -3677,6 +3683,13 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
   assertExamAccess(staffCtx, sess.id_ujian);
   if (sess.status === 'SELESAI') {
     return { success: false, message: 'Sesi ujian ini sudah selesai dan dikumpulkan.' };
+  }
+
+  if (sess.status === 'MENUNGGU_MULAI') {
+    return {
+      success: false,
+      message: 'Peserta belum memulai ujian. Waktu ekstra hanya dapat ditambahkan setelah ujian berlangsung.'
+    };
   }
 
   const { data: examRows } = await supabase
