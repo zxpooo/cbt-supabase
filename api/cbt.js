@@ -546,6 +546,21 @@ function parseJsonSafe(val, fallback) {
   }
 }
 
+function ensurePlainObject(val) {
+  return val && typeof val === 'object' && !Array.isArray(val) ? val : {};
+}
+
+function normalizeWaktuPerSoalMap(rawVal) {
+  const src = ensurePlainObject(parseJsonSafe(rawVal, {}));
+  const clean = {};
+  Object.entries(src).forEach(([idSoal, secVal]) => {
+    const cleanKey = String(idSoal || '').trim();
+    if (!cleanKey) return;
+    clean[cleanKey] = Math.min(86400, Math.max(0, Math.round(Number(secVal) || 0)));
+  });
+  return clean;
+}
+
 function sanitizeCbtGuideHtmlServer(dirtyHtml) {
   const raw = String(dirtyHtml || '');
   if (!raw.trim()) return '';
@@ -2625,7 +2640,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
 }
 
 async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
-  const detailJawaban = parseJsonSafe(resRow.detail_jawaban, {});
+  const detailJawaban = ensurePlainObject(parseJsonSafe(resRow.detail_jawaban, {}));
   const kkmValue = normalizeKkmValue(examInfo.kkm, 70);
   let reviewSoal = [];
 
@@ -3354,6 +3369,12 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   if (hasilRes.error) {
     return { success: false, message: 'Gagal memuat rekap hasil ujian: ' + hasilRes.error.message };
   }
+  if (allSoalMetaRes.error) {
+    console.error('[ADMIN SOAL META ERROR]:', allSoalMetaRes.error.message);
+  }
+  if (runningRes.error) {
+    console.error('[ADMIN RUNNING SESSIONS ERROR]:', runningRes.error.message);
+  }
 
   const soalRows = soalRes.data || [];
   const allowedExamIdSet = new Set(exams.map(e => e.idUjian));
@@ -3501,8 +3522,8 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       pelanggaranTab: Number(r.pelanggaran_tab) || 0,
       logPelanggaran: Array.isArray(rawLogs) ? rawLogs : [],
       statusPengumpulan: r.status_pengumpulan || 'Selesai',
-      detailJawaban: parseJsonSafe(r.detail_jawaban, {}),
-      waktuPerSoal: parseJsonSafe(r.waktu_per_soal, {})
+      detailJawaban: ensurePlainObject(parseJsonSafe(r.detail_jawaban, {})),
+      waktuPerSoal: normalizeWaktuPerSoalMap(r.waktu_per_soal)
     };
   });
 
@@ -4894,7 +4915,7 @@ function computeItemAnalysis(questions, resultRows) {
   }
 
   const parsedParticipants = resultRows.map(r => {
-    const det = parseJsonSafe(r.detail_jawaban, {});
+    const det = ensurePlainObject(parseJsonSafe(r.detail_jawaban, {}));
     const itemScores = questions.map(q => (det[q.idSoal] && det[q.idSoal].benar ? 1 : 0));
     const totalRawCorrect = itemScores.reduce((acc, v) => acc + v, 0);
     return {
@@ -4939,7 +4960,7 @@ function computeItemAnalysis(questions, resultRows) {
 
     parsedParticipants.forEach(pt => {
       if (pt.itemScores[j] === 1) correctCount++;
-      const ansStr = (pt.detail[q.idSoal] && pt.detail[q.idSoal].jawaban) || '';
+      const ansStr = String((pt.detail[q.idSoal] && pt.detail[q.idSoal].jawaban) || '');
       ansStr.split(',').forEach(opt => {
         const k = opt.trim();
         if (counts[k] !== undefined) counts[k]++;
