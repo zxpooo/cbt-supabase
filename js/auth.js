@@ -11,7 +11,8 @@ import {
   isFullscreenRequired,
   isFullscreenApiSupported,
   getFullscreenElement,
-  exitExamFullscreenSafe
+  exitExamFullscreenSafe,
+  clearPersistedSyncQueue
 } from './exam-student.js';
 import { loadAdminDashboard, switchAdminTab } from './admin-core.js';
 
@@ -208,6 +209,7 @@ export async function handleStudentLogin(e) {
     if (res.alreadySubmitted) {
       hideLoader();
       clearLocalExamStorage(res.idSesi);
+      APP_STATE.role = null;
       APP_STATE.token = null;
       APP_STATE.idSesi = null;
       APP_STATE.isExamStarted = false;
@@ -234,6 +236,7 @@ export async function handleStudentLogin(e) {
         jumlahSoal: Number(
           jumlahSoalHint ??
           res.jumlahSoal ??
+          res.totalQuestions ??
           ex.jumlahSoal ??
           res.totalSoal ??
           ex.totalSoal ??
@@ -278,7 +281,6 @@ export async function handleStudentLogin(e) {
     if (statusSesi === 'MENUNGGU_MULAI') {
       hideLoader();
       if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
-        const discardToken = APP_STATE.token;
         APP_STATE.role = null;
         APP_STATE.token = null;
         APP_STATE.idSesi = null;
@@ -286,9 +288,6 @@ export async function handleStudentLogin(e) {
         APP_STATE.examInfo = null;
         APP_STATE.isExamStarted = false;
         updateExamSyncStatus('done');
-        if (discardToken) {
-          Promise.resolve(runServer('logoutSession', discardToken)).catch(() => {});
-        }
         showLoginAlert(
           'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
           true
@@ -310,7 +309,6 @@ export async function handleStudentLogin(e) {
           APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, qRes.examInfo);
         }
         if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
-          const discardToken = APP_STATE.token;
           APP_STATE.role = null;
           APP_STATE.token = null;
           APP_STATE.idSesi = null;
@@ -318,9 +316,6 @@ export async function handleStudentLogin(e) {
           APP_STATE.examInfo = null;
           APP_STATE.isExamStarted = false;
           updateExamSyncStatus('done');
-          if (discardToken) {
-            Promise.resolve(runServer('logoutSession', discardToken)).catch(() => {});
-          }
           showLoginAlert(
             'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
             true
@@ -342,6 +337,27 @@ export async function handleStudentLogin(e) {
       return;
     }
 
+    if (qRes.timeExpired) {
+      const expiredSessionId = APP_STATE.idSesi;
+      clearPersistedSyncQueue(expiredSessionId);
+      clearLocalExamStorage(expiredSessionId);
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.isExamStarted = false;
+      APP_STATE.fullscreenResumeRequired = false;
+      updateExamSyncStatus('done');
+      if (qRes.message) {
+        showToast(qRes.message, 'warning');
+      }
+      if (qRes.resultSummary) {
+        renderStudentResultView(qRes.resultSummary);
+      } else {
+        showLoginAlert(qRes.message || 'Waktu ujian telah habis.', true);
+      }
+      return;
+    }
+
     if (qRes.examInfo && typeof qRes.examInfo === 'object') {
       APP_STATE.examInfo = Object.assign({}, APP_STATE.examInfo || {}, qRes.examInfo);
     }
@@ -360,7 +376,6 @@ export async function handleStudentLogin(e) {
     }
 
     if (isFullscreenRequired() && !isFullscreenApiSupported()) {
-      const discardToken = APP_STATE.token;
       APP_STATE.role = null;
       APP_STATE.token = null;
       APP_STATE.idSesi = null;
@@ -370,9 +385,6 @@ export async function handleStudentLogin(e) {
       APP_STATE.isExamStarted = false;
       APP_STATE.fullscreenResumeRequired = false;
       updateExamSyncStatus('done');
-      if (discardToken) {
-        Promise.resolve(runServer('logoutSession', discardToken)).catch(() => {});
-      }
       showLoginAlert(
         'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
         true
@@ -492,6 +504,7 @@ export function resetToLogin() {
     clearTimeout(APP_STATE.fullscreenReenterTimerId);
     APP_STATE.fullscreenReenterTimerId = null;
   }
+  clearPersistedSyncQueue(APP_STATE.idSesi);
   hideLoader();
   closeExamPreStartModal();
   closeFullscreenResumeModal();
