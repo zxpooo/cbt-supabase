@@ -2160,6 +2160,8 @@ export async function handleAddExtraTimeSubmit(e) {
             (Array.isArray(serverViolLogs) && serverViolLogs.length === 0 && Array.isArray(cur.violationLogs) && cur.violationLogs.length > 0)
           ) {
             merged.violationLogs = cur.violationLogs;
+          } else {
+            merged.violationLogs = serverViolLogs;
           }
           if (
             serverWaktu === undefined ||
@@ -2167,15 +2169,19 @@ export async function handleAddExtraTimeSubmit(e) {
             (typeof serverWaktu === 'object' && !Array.isArray(serverWaktu) && Object.keys(serverWaktu).length === 0 && cur.waktuPerSoal && Object.keys(cur.waktuPerSoal).length > 0)
           ) {
             merged.waktuPerSoal = cur.waktuPerSoal;
+          } else {
+            merged.waktuPerSoal = serverWaktu;
           }
+          const parsedServerItemTimings = parseJsonSafe(serverItemTimings, null);
           if (
-            (!Array.isArray(serverItemTimings) || serverItemTimings.length === 0) &&
+            (!Array.isArray(parsedServerItemTimings) || parsedServerItemTimings.length === 0) &&
             Array.isArray(cur.itemTimings) &&
             cur.itemTimings.length > 0
           ) {
             merged.itemTimings = cur.itemTimings;
+          } else if (Array.isArray(parsedServerItemTimings)) {
+            merged.itemTimings = parsedServerItemTimings;
           }
-          APP_STATE.proctoringSessions[idx] = normalizeProctorSession(merged, nowMs);
         } else {
           const currentRemainingSec = computeSessionRemainingSeconds(cur);
           const updatedRemainingSec = currentRemainingSec + extraMinutes * 60;
