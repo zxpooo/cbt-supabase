@@ -2749,6 +2749,26 @@ async function getStoredAdminPassword(supabase) {
   return { value: '', isHashed: false, source: 'none' };
 }
 
+function verifyStoredAdminPassword(plainPassword, storedMeta) {
+  if (!storedMeta || !storedMeta.value) return false;
+  const input = String(plainPassword || '');
+  const stored = String(storedMeta.value);
+  if (!input) return false;
+
+  if (storedMeta.isHashed || /^[0-9a-f]{64}$/i.test(stored)) {
+    return verifyPassword(input, stored);
+  }
+
+  // Izinkan plaintext hanya untuk env ADMIN_PASSWORD atau seed warisan DB ADMIN_PASSWORD_PLAIN
+  if (storedMeta.source === 'env' || storedMeta.source === 'db_plain') {
+    const inputDigest = crypto.createHash('sha256').update(input, 'utf8').digest();
+    const storedDigest = crypto.createHash('sha256').update(stored, 'utf8').digest();
+    return crypto.timingSafeEqual(inputDigest, storedDigest);
+  }
+
+  return false;
+}
+
 async function verifyStaffLogin(supabase, identifierInput, passwordInput, clientIp = 'unknown') {
   const idClean = String(identifierInput || '').trim();
   const passClean = String(passwordInput || '');
@@ -2778,7 +2798,7 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput, client
       };
     }
 
-    if (!verifyPassword(passClean, storedMeta.value)) {
+    if (!verifyStoredAdminPassword(passClean, storedMeta)) {
       const failInfo = await recordFailedLoginAttempt(supabase, adminRateKey);
       const suffix = failInfo.locked
         ? ' Akses login admin dikunci selama 5 menit karena 5 kali percobaan gagal.'
@@ -2943,7 +2963,7 @@ async function changeStaffPassword(supabase, token, oldPass, newPass) {
   if (storedMeta.source === 'none' || !storedMeta.value) {
     return { success: false, message: 'Password Super Administrator belum dikonfigurasi di sistem.' };
   }
-  if (!verifyPassword(String(oldPass || ''), storedMeta.value)) {
+  if (!verifyStoredAdminPassword(String(oldPass || ''), storedMeta)) {
     return { success: false, message: 'Password lama Super Administrator tidak cocok.' };
   }
 
@@ -3014,7 +3034,8 @@ async function saveDosenAccount(supabase, token, payload) {
   const targetId = String(p.id || '').trim();
   const nidn = String(p.nidn || '').trim();
   const namaDosen = String(p.namaDosen || '').trim();
-  const email = String(p.email || '').trim();
+  const hasEmailField = Object.prototype.hasOwnProperty.call(p, 'email');
+  const email = hasEmailField ? String(p.email || '').trim() : '';
   const password = String(p.password || '').trim();
   const isActive = p.isActive !== false;
   const assignedExamIds = Array.isArray(p.assignedExamIds)
@@ -3067,11 +3088,13 @@ async function saveDosenAccount(supabase, token, payload) {
     const updateObj = {
       nidn,
       nama_dosen: namaDosen,
-      email: email || null,
       assigned_exam_ids: assignedExamIds,
       is_active: isActive,
       updated_at: nowIso
     };
+    if (hasEmailField) {
+      updateObj.email = email || null;
+    }
     if (password) {
       if (password.length < 6) {
         return { success: false, message: 'Password baru minimal 6 karakter.' };
@@ -3182,11 +3205,13 @@ async function fetchAllMasterSoalMeta(supabase, filterExamId = null) {
     return q.order('id_soal', { ascending: true });
   };
 
-  const primary = await fetchAllRows(() => buildQuery('id_soal, id_ujian, nomor_soal, jenis_soal, aktif'));
+  const primary = await fetchAllRows(() => buildQuery('id_soal, id_ujian, nomor_soal, jenis_soal, aktif, ambang_waktu_detik'));
   if (!primary.error) return primary;
 
   const msg = String(primary.error.message || '').toLowerCase();
-  if (msg.includes('aktif') || msg.includes('column')) {
+  if (msg.includes('aktif') || msg.includes('ambang_waktu_detik') || msg.includes('column')) {
+    const fallbackNoAktif = await fetchAllRows(() => buildQuery('id_soal, id_ujian, nomor_soal, jenis_soal, ambang_waktu_detik'));
+    if (!fallbackNoAktif.error) return fallbackNoAktif;
     return await fetchAllRows(() => buildQuery('id_soal, id_ujian, nomor_soal, jenis_soal'));
   }
   return primary;
@@ -3253,6 +3278,7 @@ function buildProctoringSessionDto(sess, examMap, questionCountMap, questionMeta
         idSoal,
         nomorSoal: Number(meta.nomorSoal) || idx + 1,
         jenisSoal: meta.jenisSoal || 'Pilihan Ganda',
+        ambangWaktuDetik: Math.max(0, Number(meta.ambangWaktuDetik) || 0),
         detik: Number(waktuPerSoal[idSoal]) || 0,
         dijawab: isAnswered,
         jawaban: isAnswered ? String(ansVal) : ''
@@ -3396,7 +3422,8 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     if (row.id_soal) {
       questionMetaMap[row.id_soal] = {
         nomorSoal: Number(row.nomor_soal) || 0,
-        jenisSoal: row.jenis_soal || 'Pilihan Ganda'
+        jenisSoal: row.jenis_soal || 'Pilihan Ganda',
+        ambangWaktuDetik: Math.max(0, Number(row.ambang_waktu_detik) || 0)
       };
     }
   });
@@ -3789,7 +3816,8 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
     if (r.id_soal) {
       questionMetaMap[r.id_soal] = {
         nomorSoal: Number(r.nomor_soal) || 0,
-        jenisSoal: r.jenis_soal || 'Pilihan Ganda'
+        jenisSoal: r.jenis_soal || 'Pilihan Ganda',
+        ambangWaktuDetik: Math.max(0, Number(r.ambang_waktu_detik) || 0)
       };
     }
   });
