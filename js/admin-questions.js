@@ -81,6 +81,27 @@ function bindQuestionsTableActions(tbody) {
   });
 }
 
+export function insertSampleTableToStimulus() {
+  const el = document.getElementById('q-stimulus-text');
+  if (!el) return;
+  const sampleTable = [
+    '<table>',
+    '  <thead>',
+    '    <tr><th>Variabel</th><th>Kelompok A</th><th>Kelompok B</th></tr>',
+    '  </thead>',
+    '  <tbody>',
+    '    <tr><td>Parameter 1</td><td>Nilai</td><td>Nilai</td></tr>',
+    '    <tr><td>Parameter 2</td><td>Nilai</td><td>Nilai</td></tr>',
+    '  </tbody>',
+    '</table>'
+  ].join('\n');
+  const sep = el.value.trim() ? '\n\n' : '';
+  el.value = el.value.trimEnd() + sep + sampleTable;
+  updateLivePreview();
+  el.focus();
+  showToast('Contoh tabel HTML berhasil disisipkan ke stimulus.', 'success');
+}
+
 export function onQuestionTypeChange() {
   const jenisEl = document.getElementById('q-jenis');
   const jenis = jenisEl ? jenisEl.value : 'Pilihan Ganda';
@@ -89,8 +110,13 @@ export function onQuestionTypeChange() {
   if (hint) {
     hint.textContent = isComplex ? '(Centang 2 atau lebih kunci benar)' : '(Pilih 1 jawaban benar)';
   }
+  let hasCheckedSingle = false;
   document.querySelectorAll('input[name="kunci_opt"]').forEach(inp => {
     inp.type = isComplex ? 'checkbox' : 'radio';
+    if (!isComplex && inp.checked) {
+      if (!hasCheckedSingle) hasCheckedSingle = true;
+      else inp.checked = false;
+    }
   });
 }
 
@@ -714,6 +740,7 @@ export function executePrintQuestionBank() {
 }
 
 const windowAdminQuestionBindings = {
+  insertSampleTableToStimulus,
   onQuestionTypeChange,
   toggleQuestionFormCard,
   previewStimulusImageInput,
