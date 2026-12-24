@@ -305,6 +305,9 @@ export async function handleResetStudentSession(idMahasiswa) {
       await refreshAdminData();
       hideLoader();
       showToast(res.message || 'Sesi ujian berhasil direset.', 'success');
+    } catch (err) {
+      hideLoader();
+      showToast('Gagal mereset sesi: ' + (err?.message || String(err)), 'error');
     }
   });
 }
