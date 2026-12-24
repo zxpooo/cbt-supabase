@@ -197,7 +197,7 @@ export function renderResultsTable() {
     const passPct = ((passedCount / allResults.length) * 100).toFixed(1);
 
     if (kpiAvg) {
-      kpiAvg.innerHTML = `${(sumScore / allResults.length).toFixed(2)} <span class="block text-[12px] font-medium text-[#1aae39] mt-0.5">Lulus KKM ${kkmValue}: ${passedCount}/${allResults.length} (${passPct}%)</span>`;
+      kpiAvg.innerHTML = `${(sumScore / allResults.length).toFixed(2)} <span class="block text-[12px] font-semibold tracking-normal leading-normal text-[#1aae39] mt-0.5">Lulus KKM ${kkmValue}: ${passedCount}/${allResults.length} (${passPct}%)</span>`;
     }
     if (kpiMax) kpiMax.textContent = maxScore;
     if (kpiViol) kpiViol.textContent = sumViol;
@@ -561,7 +561,7 @@ export function filterStudentResultDetailItems(filterMode) {
     const isSelected = btn.dataset.filter === filterMode;
     btn.className = isSelected
       ? 'detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold bg-[#0075de] text-white transition-colors'
-      : 'detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-medium bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors';
+      : 'detail-filter-btn min-h-[36px] px-3 py-1 rounded-full text-[13px] font-normal bg-white text-[#31302e] border border-[#e6e6e6] hover:bg-[#f6f5f4] transition-colors';
   });
 
   renderStudentResultDetailBody();
@@ -574,7 +574,7 @@ export function renderStudentResultDetailBody() {
   const record = UI_STATE.activeDetailResult;
   if (!record) return;
 
-  const questions = (APP_STATE.adminData.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
+  const questions = (APP_STATE.adminData?.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
   const detailMap = record.detailJawaban && typeof record.detailJawaban === 'object' ? record.detailJawaban : {};
   const waktuMap = normalizeResultWaktuPerSoal(record);
 
@@ -714,8 +714,8 @@ export function renderStudentResultDetailBody() {
         </div>`
       : '';
 
-    const studentChoices = studentAns ? studentAns.split(',').map(s => s.trim()) : [];
-    const keyChoices = q.kunciJawaban ? String(q.kunciJawaban).split(',').map(s => s.trim()) : [];
+    const studentChoices = studentAns ? studentAns.split(',').map(s => s.trim().toUpperCase()) : [];
+    const keyChoices = q.kunciJawaban ? String(q.kunciJawaban).split(',').map(s => s.trim().toUpperCase()) : [];
 
     const optionKeys = ['A', 'B', 'C', 'D', 'E'].filter(k => {
       if (k === 'E') return Boolean(q['pilihan' + k] && String(q['pilihan' + k]).trim());
@@ -1074,7 +1074,11 @@ export async function exportResultsToExcel() {
     const ws3 = wb.addWorksheet('Analisis Butir Soal', {
       views: [{ state: 'frozen', ySplit: 6 }]
     });
-    ws3.addRow([sanitizeSpreadsheetCell(`LAPORAN ANALISIS KUALITAS BUTIR SOAL — [${kodeUjian}] ${cfg.namaMapel || ''}`)]).font = { bold: true, size: 12 };
+    const isResultFiltered = Boolean(
+      (document.getElementById('filter-result-search')?.value || '').trim() ||
+      (document.getElementById('filter-result-class')?.value || '').trim()
+    );
+    ws3.addRow([sanitizeSpreadsheetCell(`LAPORAN ANALISIS KUALITAS BUTIR SOAL — [${kodeUjian}] ${cfg.namaMapel || ''}${isResultFiltered ? ' (Data Global Seluruh Peserta)' : ''}`)]).font = { bold: true, size: 12 };
     ws3.addRow(['Jumlah Responden Nyata (N)', analysis ? analysis.jumlahPeserta : rows.length, 'Reliabilitas (Cronbach Alpha)', analysis && isValidNum(analysis.reliabilitasAlpha) ? Number(analysis.reliabilitasAlpha.toFixed(3)) : 'Belum Cukup Data']);
     ws3.addRow(['Jumlah Butir Soal (K)', analysis ? analysis.jumlahSoal : questions.length, 'Kategori Reliabilitas', sanitizeSpreadsheetCell(analysis ? (analysis.kategoriReliabilitas || '-') : '-')]);
     ws3.addRow(['Metode Daya Pembeda', sanitizeSpreadsheetCell(analysis ? (analysis.metodeDayaPembeda || '-') : '-'), 'Catatan Statistik', sanitizeSpreadsheetCell(analysis && analysis.catatanStatistik ? analysis.catatanStatistik : 'Memenuhi syarat analisis')]);
@@ -1274,8 +1278,9 @@ function parseOptionDistributionString(distStr) {
 }
 
 function getQuestionMetaById(idSoal) {
-  const questions = APP_STATE.adminData.questions || [];
-  return questions.find(q => q.idSoal === idSoal) || null;
+  const key = String(idSoal ?? '').trim();
+  const questions = Array.isArray(APP_STATE.adminData?.questions) ? APP_STATE.adminData.questions : [];
+  return questions.find(q => String(q?.idSoal ?? '').trim() === key) || null;
 }
 
 function extractKeyList(item, questionMeta) {
@@ -1497,6 +1502,7 @@ function ensureItemAnalysisEnhancementsUi() {
             <option value="ditolak">Ditolak</option>
           </select>
           <button type="button" onclick="exportResultsToExcel()"
+            title="Mengekspor laporan multi-sheet (Sheet 1–3 mengikuti filter di tab Rekap Hasil Ujian, Sheet 4 global seluruh peserta)"
             class="notion-btn-utility min-h-[38px] py-1.5 px-3 text-[13px] text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1] inline-flex items-center gap-1.5">
             <span>Ekspor Excel (.xlsx)</span>
           </button>
@@ -1515,7 +1521,7 @@ function ensureItemAnalysisEnhancementsUi() {
     const modalWrap = document.createElement('div');
     modalWrap.innerHTML = `
       <div id="modal-item-analysis-chart" onclick="if(event.target === this) closeItemAnalysisChartModal()"
-        class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
         <div class="notion-modal max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden bg-white">
           <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
             <div>
@@ -1676,10 +1682,11 @@ export function renderItemAnalysisTable() {
       : `<span class="text-[#615d59] text-[13px]">${escapeHtml(item.kategoriValiditas || 'Belum Cukup Data')}</span>`;
 
     const statusText = String(item.statusButir || 'Menunggu Data');
+    const statusLower = statusText.toLowerCase();
     let dotColor = 'bg-[#a39e98]';
-    if (statusText.includes('Diterima')) dotColor = 'bg-[#1aae39]';
-    else if (statusText.includes('Ditolak')) dotColor = 'bg-[#ff64c8]';
-    else if (statusText.includes('Revisi') || statusText.includes('Indikatif')) dotColor = 'bg-[#dd5b00]';
+    if (statusLower.includes('diterima')) dotColor = 'bg-[#1aae39]';
+    else if (statusLower.includes('ditolak')) dotColor = 'bg-[#ff64c8]';
+    else if (statusLower.includes('revisi') || statusLower.includes('indikatif')) dotColor = 'bg-[#dd5b00]';
 
     const stemPreview = qMeta && qMeta.teksSoal
       ? `<p class="text-[12px] text-[#615d59] line-clamp-2">${escapeHtml(qMeta.teksSoal)}</p>`
@@ -2432,6 +2439,7 @@ function ensureResultsBatchDeleteDropdownUi() {
     window.toggleBatchDeleteDropdown = function(scopeKey) {
       const targetMenu = document.getElementById(`menu-batch-delete-dd-${scopeKey}`);
       const willOpen = targetMenu ? targetMenu.classList.contains('hidden') : false;
+      if (willOpen && typeof window.closeAdminExamMoreMenu === 'function') window.closeAdminExamMoreMenu();
       document.querySelectorAll('[id^="menu-batch-delete-dd-"]').forEach(el => el.classList.add('hidden'));
       if (targetMenu && willOpen) targetMenu.classList.remove('hidden');
     };
