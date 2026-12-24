@@ -466,7 +466,14 @@ function normalizeResultWaktuPerSoal(record) {
 }
 
 function getQuestionSpeedThresholdSec(qMeta) {
-  const custom = Number(qMeta?.ambangWaktu ?? qMeta?.ambang_waktu ?? qMeta?.speedThreshold ?? 0);
+  const custom = Number(
+    qMeta?.ambangWaktuDetik ??
+    qMeta?.ambang_waktu_detik ??
+    qMeta?.ambangWaktu ??
+    qMeta?.ambang_waktu ??
+    qMeta?.speedThreshold ??
+    0
+  );
   if (Number.isFinite(custom) && custom > 0) return custom;
   return SPEEDING_FAST_ITEM_SEC;
 }
@@ -756,7 +763,7 @@ export function renderStudentResultDetailBody() {
     const optionsHtml = optionKeys.map(k => {
       const isPicked = studentChoices.includes(k);
       const isKey = keyChoices.includes(k);
-      const optText = q['pilihan' + k] || '';
+      const optText = q['pilihan' + k] ?? q['opsi' + k] ?? '';
 
       let rowStyle = 'border-[#e6e6e6] bg-white text-[#31302e]';
       let tagsHtml = '';
@@ -1065,7 +1072,7 @@ export async function exportResultsToExcel() {
       });
       applyExcelDataBorders(ws2.addRow([...idPrefix, ...choiceCells, Number(r.pelanggaranTab) || 0]));
     });
-    autoFitExcelJsColumns(ws2, 8, 32, [1, 2, 4]);
+    autoFitExcelJsColumns(ws2, 8, 32, [1, 2, 4, 8 + rows.length]);
 
     // SHEET 3: MATRIKS JAWABAN & DURASI PER SOAL (#14)
     const wsDurasi = wb.addWorksheet('Jawaban & Durasi per Soal', {
@@ -1420,7 +1427,8 @@ function computeDetailedDistractorMetrics(item, questionMeta, totalParticipantsF
 
   const visibleOptionKeys = ['A', 'B', 'C', 'D', 'E'].filter(k => {
     if (k !== 'E') return true;
-    const hasOptText = Boolean(questionMeta && questionMeta.pilihanE && String(questionMeta.pilihanE).trim());
+    const optEVal = questionMeta ? (questionMeta.pilihanE ?? questionMeta.opsiE ?? '') : '';
+    const hasOptText = Boolean(optEVal && String(optEVal).trim());
     return hasOptText || counts.E > 0 || keys.includes('E');
   });
 
@@ -1430,7 +1438,7 @@ function computeDetailedDistractorMetrics(item, questionMeta, totalParticipantsF
     const isKey = keys.includes(k);
     const isDeadDistractor = !isKey && denom >= 5 && pct < 5;
     const isMisleadingUpper = !isKey && denom >= 6 && upperCounts[k] > lowerCounts[k] && count >= 2;
-    const optText = questionMeta ? (questionMeta['pilihan' + k] || '') : '';
+    const optText = questionMeta ? (questionMeta['pilihan' + k] ?? questionMeta['opsi' + k] ?? '') : '';
 
     return {
       key: k,
@@ -1820,8 +1828,8 @@ export function openItemAnalysisChartModal(itemIdx) {
         <h4 class="notion-eyebrow uppercase text-[#31302e]">Distribusi Jawaban &amp; Efektivitas Pengecoh</h4>
         ${metrics.hasUpperLowerData ? `
           <div class="flex items-center gap-3 text-[12px] text-[#615d59]">
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#0075de]"></span> Kelompok Atas</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#a39e98]"></span> Kelompok Bawah</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-[2px] bg-[#0075de]"></span> Kelompok Atas</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-[2px] bg-[#a39e98]"></span> Kelompok Bawah</span>
           </div>
         ` : ''}
       </div>
