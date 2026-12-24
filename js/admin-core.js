@@ -72,8 +72,8 @@ function validateScheduleAndDuration(
   waktuBukaRaw = '',
   waktuTutupRaw = ''
 ) {
-  if (!Number.isFinite(durasiMenit) || durasiMenit < 1) {
-    return 'Durasi ujian harus berupa angka minimal 1 menit.';
+  if (!Number.isFinite(durasiMenit) || durasiMenit < 1 || durasiMenit > 600) {
+    return 'Durasi ujian harus berupa angka antara 1 hingga 600 menit.';
   }
   if (String(waktuBukaRaw || '').trim() && !waktuBukaIso) {
     return 'Format waktu buka ujian tidak valid.';
@@ -649,6 +649,7 @@ export async function handleCreateNewExam(e) {
       }
       closeNewExamModal();
       APP_STATE.selectedExamId = hasValidId(res.exam?.idUjian) ? String(res.exam.idUjian) : null;
+      resetQuestionForm();
       await refreshDashboardAfterMutation(res.message || 'Paket mata kuliah baru berhasil dibuat.');
     } catch (err) {
       hideLoader();
@@ -1530,7 +1531,10 @@ function getSessionItemTimings(session) {
       if (hasValidId(q.idSoal)) {
         questionLookup[String(q.idSoal)] = {
           nomorSoal: Number(q.nomorSoal) || 0,
-          jenisSoal: q.jenisSoal || 'Pilihan Ganda'
+          jenisSoal: q.jenisSoal || 'Pilihan Ganda',
+          ambangWaktuDetik: Number(
+            q.ambangWaktuDetik ?? q.ambangWaktu ?? q.ambang_waktu_detik ?? q.ambang_waktu ?? 0
+          ) || 0
         };
       }
     });
@@ -1544,6 +1548,9 @@ function getSessionItemTimings(session) {
           idSoal: String(item.idSoal ?? ''),
           nomorSoal: Number(item.nomorSoal) || localMeta.nomorSoal || idx + 1,
           jenisSoal: item.jenisSoal || localMeta.jenisSoal || 'Pilihan Ganda',
+          ambangWaktuDetik: Number(
+            item.ambangWaktuDetik ?? item.ambangWaktu ?? localMeta.ambangWaktuDetik ?? 0
+          ) || 0,
           detik: Math.max(0, Math.round(Number(item.detik) || 0)),
           dijawab: Boolean(item.dijawab),
           jawaban: item.jawaban || ''
@@ -1560,6 +1567,7 @@ function getSessionItemTimings(session) {
         idSoal: String(idSoal),
         nomorSoal: localMeta.nomorSoal || idx + 1,
         jenisSoal: localMeta.jenisSoal || 'Pilihan Ganda',
+        ambangWaktuDetik: Number(localMeta.ambangWaktuDetik) || 0,
         detik: Math.max(0, Math.round(Number(sec) || 0)),
         dijawab: true,
         jawaban: ''
@@ -1580,7 +1588,10 @@ function evaluateSessionSpeeding(session) {
   const totalTimedSec = timedBaseItems.reduce((sum, it) => sum + it.detik, 0);
 
   const avgSecPerItem = timedCount > 0 ? Math.round((totalTimedSec / timedCount) * 10) / 10 : 0;
-  const fastItemsCount = timedAnsweredItems.filter(it => it.detik <= SPEEDING_FAST_ITEM_SEC).length;
+  const fastItemsCount = timedAnsweredItems.filter(it => {
+    const threshold = Number(it.ambangWaktuDetik) > 0 ? Number(it.ambangWaktuDetik) : SPEEDING_FAST_ITEM_SEC;
+    return it.detik <= threshold;
+  }).length;
 
   let level = 'normal';
   if (timedAnsweredItems.length >= SPEEDING_MIN_ANSWERED && totalTimedSec > 0) {
