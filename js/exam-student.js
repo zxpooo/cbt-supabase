@@ -460,12 +460,14 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       APP_STATE.role = null;
       APP_STATE.token = null;
       updateExamSyncStatus('done');
-      if (res.message) showToast(res.message, 'warning');
       APP_STATE.isExamStarted = false;
       APP_STATE.fullscreenResumeRequired = false;
       exitExamFullscreenSafe();
       if (res.resultSummary) {
+        if (res.message) showToast(res.message, 'warning');
         renderStudentResultView(res.resultSummary);
+      } else {
+        forceLogoutKickedSession(res.message || 'Ujian telah ditutup atau diakhiri oleh pengawas.');
       }
       return;
     }
@@ -1205,9 +1207,9 @@ export function renderCurrentQuestion() {
       : 'bg-[#f6f5f4] text-[#31302e] border-[#e6e6e6]';
 
     return `
-      <label onclick="event.preventDefault(); selectAnswerOption('${q.idSoal}', '${origKey}', ${isKompleks})"
+      <label data-qid="${escapeHtml(q.idSoal)}" data-opt="${escapeHtml(origKey)}" onclick="event.preventDefault(); selectAnswerOption(this.dataset.qid, this.dataset.opt, ${isKompleks})"
         class="min-h-[44px] flex items-center gap-3 p-3.5 rounded-[8px] border cursor-pointer transition-colors select-none ${cardStyle}">
-        <input type="${inputType}" name="opt_${q.idSoal}" value="${origKey}" ${isChecked ? 'checked' : ''}
+        <input type="${inputType}" name="opt_${escapeHtml(q.idSoal)}" value="${escapeHtml(origKey)}" ${isChecked ? 'checked' : ''}
           class="w-4 h-4 accent-[#0075de] pointer-events-none" />
         <span class="w-7 h-7 rounded-[4px] border flex items-center justify-center font-semibold text-[13px] shrink-0 ${keyBadgeStyle}">
           ${displayLetter}
@@ -1230,13 +1232,13 @@ export function renderCurrentQuestion() {
   document.getElementById('btn-prev-question').disabled = APP_STATE.currentIndex === 0;
   const nextBtn = document.getElementById('btn-next-question');
   if (APP_STATE.currentIndex === APP_STATE.questions.length - 1) {
-    nextBtn.innerHTML = 'Selesai <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>';
+    nextBtn.innerHTML = '<span>Selesai</span> <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>';
     nextBtn.onclick = openSubmitConfirmationModal;
-    nextBtn.className = 'notion-btn-primary py-2 px-4 text-[14px] flex items-center gap-1.5';
+    nextBtn.className = 'notion-btn-primary px-3 sm:px-4 text-[13px] sm:text-[13.5px] whitespace-nowrap shrink-0 flex items-center gap-1.5';
   } else {
-    nextBtn.innerHTML = 'Selanjutnya <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>';
+    nextBtn.innerHTML = '<span class="hidden sm:inline">Selanjutnya</span><span class="sm:hidden">Lanjut</span> <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>';
     nextBtn.onclick = () => navigateQuestion(1);
-    nextBtn.className = 'notion-btn-utility flex items-center gap-1.5';
+    nextBtn.className = 'notion-btn-primary px-3 sm:px-4 text-[13px] sm:text-[13.5px] whitespace-nowrap shrink-0 flex items-center gap-1.5';
   }
 
   if (!APP_STATE.isSimulation) saveProgressToLocal();
