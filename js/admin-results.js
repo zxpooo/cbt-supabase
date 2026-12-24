@@ -335,8 +335,12 @@ export function openStudentResultDetailModal(filteredIdx) {
 }
 
 export function closeStudentResultDetailModal() {
-  document.getElementById('modal-result-detail').classList.add('hidden');
+  const modal = document.getElementById('modal-result-detail');
+  if (modal) modal.classList.add('hidden');
+  const body = document.getElementById('detail-modal-body');
+  if (body) body.innerHTML = '';
   UI_STATE.activeDetailResult = null;
+  UI_STATE.activeDetailFilter = 'all';
 }
 
 export function openViolationLogModal(filteredIdx) {
@@ -345,7 +349,7 @@ export function openViolationLogModal(filteredIdx) {
     : UI_STATE.activeDetailResult;
   if (!record) return;
 
-  const cfg = APP_STATE.adminData.config || {};
+  const cfg = APP_STATE.adminData?.config || {};
   const logs = Array.isArray(record.logPelanggaran) ? record.logPelanggaran : [];
 
   const violCount = Number(record.pelanggaranTab) || 0;
@@ -396,7 +400,10 @@ export function openViolationLogModal(filteredIdx) {
 }
 
 export function closeViolationLogModal() {
-  document.getElementById('modal-violation-log').classList.add('hidden');
+  const modal = document.getElementById('modal-violation-log');
+  if (modal) modal.classList.add('hidden');
+  const bodyEl = document.getElementById('vlog-modal-body');
+  if (bodyEl) bodyEl.innerHTML = '';
 }
 
 window.openViolationLogModal = openViolationLogModal;
@@ -415,6 +422,27 @@ function formatCompactSeconds(totalSec) {
   return s > 0 ? `${m} mnt ${s} dtk` : `${m} mnt`;
 }
 
+function normalizeDetailJawabanMap(record) {
+  let raw = record?.detailJawaban ?? record?.detail_jawaban ?? null;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch (_) {
+      raw = null;
+    }
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const clean = {};
+  Object.entries(raw).forEach(([idSoal, detailVal]) => {
+    const key = String(idSoal || '').trim();
+    if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+    clean[key] = detailVal;
+  });
+  return clean;
+}
+
 function normalizeResultWaktuPerSoal(record) {
   let raw = record?.waktuPerSoal ?? record?.waktu_per_soal ?? null;
   if (typeof raw === 'string') {
@@ -430,7 +458,7 @@ function normalizeResultWaktuPerSoal(record) {
   const clean = {};
   Object.entries(raw).forEach(([idSoal, secVal]) => {
     const key = String(idSoal || '').trim();
-    if (!key) return;
+    if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
     const sec = Number(secVal);
     clean[key] = Number.isFinite(sec) ? Math.min(86400, Math.max(0, Math.round(sec))) : 0;
   });
@@ -446,7 +474,7 @@ function getQuestionSpeedThresholdSec(qMeta) {
 function evaluateResultTimingStats(record, itemsWithStatus = null, questionMap = null) {
   const waktuMap = normalizeResultWaktuPerSoal(record);
   const hasAnyTiming = Object.keys(waktuMap).length > 0;
-  const detailMap = record?.detailJawaban && typeof record.detailJawaban === 'object' ? record.detailJawaban : {};
+  const detailMap = normalizeDetailJawabanMap(record);
 
   let answeredTimedCount = 0;
   let totalTimedSec = 0;
@@ -489,7 +517,7 @@ function evaluateResultTimingStats(record, itemsWithStatus = null, questionMap =
     } else {
       const entries = Object.entries(waktuMap);
       const answeredEntries = entries.filter(([idSoal]) => {
-        const ans = detailMap[idSoal]?.jawaban;
+        const ans = Object.prototype.hasOwnProperty.call(detailMap, idSoal) ? detailMap[idSoal]?.jawaban : undefined;
         return ans !== undefined && ans !== null && String(ans).trim() !== '' && String(ans).trim() !== '-';
       });
       const baseEntries = answeredEntries.length > 0 ? answeredEntries : entries;
@@ -572,10 +600,10 @@ window.filterStudentResultDetailItems = filterStudentResultDetailItems;
 export function renderStudentResultDetailBody() {
   const container = document.getElementById('detail-modal-body');
   const record = UI_STATE.activeDetailResult;
-  if (!record) return;
+  if (!container || !record) return;
 
   const questions = (APP_STATE.adminData?.questions || []).slice().sort((a, b) => a.nomorSoal - b.nomorSoal);
-  const detailMap = record.detailJawaban && typeof record.detailJawaban === 'object' ? record.detailJawaban : {};
+  const detailMap = normalizeDetailJawabanMap(record);
   const waktuMap = normalizeResultWaktuPerSoal(record);
 
   if (questions.length === 0) {
@@ -584,13 +612,16 @@ export function renderStudentResultDetailBody() {
   }
 
   const itemsWithStatus = questions.map(q => {
-    const det = detailMap[q.idSoal] || {};
+    const qKey = String(q.idSoal ?? '').trim();
+    const det = Object.prototype.hasOwnProperty.call(detailMap, qKey) && detailMap[qKey] && typeof detailMap[qKey] === 'object'
+      ? detailMap[qKey]
+      : {};
     const studentAns = det.jawaban && det.jawaban !== '-' ? String(det.jawaban) : '';
     const isCorrect = Boolean(det.benar);
     const earnedScore = typeof det.skor === 'number' ? det.skor : (isCorrect ? q.bobot : 0);
 
-    const hasTimingKey = Object.prototype.hasOwnProperty.call(waktuMap, q.idSoal);
-    const itemSeconds = hasTimingKey ? waktuMap[q.idSoal] : null;
+    const hasTimingKey = Object.prototype.hasOwnProperty.call(waktuMap, qKey);
+    const itemSeconds = hasTimingKey ? waktuMap[qKey] : null;
     const itemThreshold = getQuestionSpeedThresholdSec(q);
     const isFastItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > 0 && itemSeconds <= itemThreshold;
     const isWarnItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > itemThreshold && itemSeconds < SPEEDING_WARNING_AVG_SEC;
@@ -665,14 +696,14 @@ export function renderStudentResultDetailBody() {
           ${
             stats.fastestItem
               ? `<span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
-                  Tercepat: <strong class="text-[#000000]">No. ${stats.fastestItem.q.nomorSoal}</strong> (${escapeHtml(formatCompactSeconds(stats.fastestItem.itemSeconds))})
+                  Tercepat: <strong class="text-[#000000]">No. ${escapeHtml(stats.fastestItem.q.nomorSoal)}</strong> (${escapeHtml(formatCompactSeconds(stats.fastestItem.itemSeconds))})
                 </span>`
               : ''
           }
           ${
             stats.slowestItem
               ? `<span class="bg-white border border-[#e6e6e6] px-2.5 py-1 rounded-[8px] text-[#31302e]">
-                  Terlama: <strong class="text-[#000000]">No. ${stats.slowestItem.q.nomorSoal}</strong> (${escapeHtml(formatCompactSeconds(stats.slowestItem.itemSeconds))})
+                  Terlama: <strong class="text-[#000000]">No. ${escapeHtml(stats.slowestItem.q.nomorSoal)}</strong> (${escapeHtml(formatCompactSeconds(stats.slowestItem.itemSeconds))})
                 </span>`
               : ''
           }
@@ -1007,13 +1038,14 @@ export async function exportResultsToExcel() {
     ws2.addRow([...(hasNim ? ['', '', '', ''] : ['', '', '']), ...qKeySubHeaders, '', '']).font = { italic: true, size: 9 };
 
     rows.forEach((r, idx) => {
-      const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
+      const detMap = normalizeDetailJawabanMap(r);
       const idPrefix = hasNim
         ? [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'), sanitizeSpreadsheetCell(r.kelas || '-')]
         : [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-')];
       const itemCells = questions.map(q => {
-        if (!Object.prototype.hasOwnProperty.call(detMap, q.idSoal)) return 'N/A';
-        return detMap[q.idSoal]?.benar ? 1 : 0;
+        const qKey = String(q.idSoal ?? '').trim();
+        if (!Object.prototype.hasOwnProperty.call(detMap, qKey)) return 'N/A';
+        return detMap[qKey]?.benar ? 1 : 0;
       });
       applyExcelDataBorders(ws2.addRow([...idPrefix, ...itemCells, Number(r.totalBenar) || 0, Number(r.nilaiAkhir) || 0]));
     });
@@ -1022,13 +1054,14 @@ export async function exportResultsToExcel() {
     ws2.addRow(['TABEL B: MATRIKS HURUF OPSI JAWABAN DIPILIH (A–E)']).font = { bold: true };
     applyExcelHeaderStyle(ws2.addRow([...idColsHeader, ...qHeaders, 'Pelanggaran Tab']));
     rows.forEach((r, idx) => {
-      const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
+      const detMap = normalizeDetailJawabanMap(r);
       const idPrefix = hasNim
         ? [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'), sanitizeSpreadsheetCell(r.kelas || '-')]
         : [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-')];
       const choiceCells = questions.map(q => {
-        if (!Object.prototype.hasOwnProperty.call(detMap, q.idSoal)) return 'N/A';
-        return sanitizeSpreadsheetCell(detMap[q.idSoal]?.jawaban ? String(detMap[q.idSoal].jawaban).trim() : '-');
+        const qKey = String(q.idSoal ?? '').trim();
+        if (!Object.prototype.hasOwnProperty.call(detMap, qKey)) return 'N/A';
+        return sanitizeSpreadsheetCell(detMap[qKey]?.jawaban ? String(detMap[qKey].jawaban).trim() : '-');
       });
       applyExcelDataBorders(ws2.addRow([...idPrefix, ...choiceCells, Number(r.pelanggaranTab) || 0]));
     });
@@ -1045,7 +1078,7 @@ export async function exportResultsToExcel() {
     applyExcelHeaderStyle(wsDurasi.addRow([...idColsHeader, ...qDurHeaders, 'Total Durasi (dtk)', 'Rata-rata (dtk/soal)']));
 
     rows.forEach((r, idx) => {
-      const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
+      const detMap = normalizeDetailJawabanMap(r);
       const waktuMap = normalizeResultWaktuPerSoal(r);
       const idPrefix = hasNim
         ? [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'), sanitizeSpreadsheetCell(r.kelas || '-')]
@@ -1055,9 +1088,12 @@ export async function exportResultsToExcel() {
       let timedCount = 0;
       const cells = [];
       questions.forEach(q => {
-        const det = detMap[q.idSoal];
+        const qKey = String(q.idSoal ?? '').trim();
+        const det = Object.prototype.hasOwnProperty.call(detMap, qKey) && detMap[qKey] && typeof detMap[qKey] === 'object'
+          ? detMap[qKey]
+          : null;
         const jwb = det ? `${det.jawaban || '-'} (${det.benar ? 'B' : 'S'})` : 'N/A';
-        const sec = Object.prototype.hasOwnProperty.call(waktuMap, q.idSoal) ? waktuMap[q.idSoal] : null;
+        const sec = Object.prototype.hasOwnProperty.call(waktuMap, qKey) ? waktuMap[qKey] : null;
         if (sec !== null) {
           totalSec += sec;
           timedCount += 1;
@@ -1065,7 +1101,7 @@ export async function exportResultsToExcel() {
         cells.push(sanitizeSpreadsheetCell(jwb), sec !== null ? sec : '-');
       });
       const avgSec = timedCount > 0 ? Number((totalSec / timedCount).toFixed(1)) : '-';
-      applyExcelDataBorders(wsDurasi.addRow([...idPrefix, ...cells, totalSec, avgSec]));
+      applyExcelDataBorders(wsDurasi.addRow([...idPrefix, ...cells, timedCount > 0 ? totalSec : '-', avgSec]));
     });
     autoFitExcelJsColumns(wsDurasi, 9, 28, [1, 2]);
 
@@ -1169,8 +1205,18 @@ export function exportResultsToPdf() {
 
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
-  doc.text(`[${kodeUjian}] ${cfg.namaMapel || '-'}  |  ${cfg.jenisUjian || '-'}  |  Peserta: ${rows.length}`, 105, 22, { align: 'center' });
-  doc.text(`Rata-rata: ${meanScore}  |  Tertinggi: ${maxScore}  |  Terendah: ${minScore}  |  Lulus KKM ${kkmValue}: ${passedCount}/${rows.length} (${passPct}%)  |  Dicetak: ${new Date().toLocaleString('id-ID')}`, 105, 27, { align: 'center' });
+  const metaLines = doc.splitTextToSize(
+    `[${kodeUjian}] ${cfg.namaMapel || '-'}  |  ${cfg.jenisUjian || '-'}  |  Peserta: ${rows.length}`,
+    184
+  );
+  doc.text(metaLines, 105, 22, { align: 'center' });
+  const statStartY = 22 + metaLines.length * 4.5;
+  const statLines = doc.splitTextToSize(
+    `Rata-rata: ${meanScore}  |  Tertinggi: ${maxScore}  |  Terendah: ${minScore}  |  Lulus KKM ${kkmValue}: ${passedCount}/${rows.length} (${passPct}%)  |  Dicetak: ${new Date().toLocaleString('id-ID')}`,
+    184
+  );
+  doc.text(statLines, 105, statStartY, { align: 'center' });
+  const tableStartY = statStartY + statLines.length * 4.5 + 2;
 
   const head = [hasNim
     ? ['No', 'Nama Mahasiswa', 'NIM', 'Kelas', 'Nilai', 'KKM', 'Benar/Salah', 'Tab', 'Waktu Kumpul']
@@ -1190,7 +1236,7 @@ export function exportResultsToPdf() {
 
   if (typeof doc.autoTable === 'function') {
     doc.autoTable({
-      startY: 32,
+      startY: tableStartY,
       head,
       body,
       theme: 'grid',
@@ -1266,7 +1312,7 @@ let ANALYSIS_ACTIVE_MODAL_INDEX = 0;
 function parseOptionDistributionString(distStr) {
   const counts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
   const raw = String(distStr || '');
-  const regex = /([A-E])\s*:\s*(\d+)/gi;
+  const regex = /\b([A-E])\s*:\s*(\d+)/gi;
   let match;
   while ((match = regex.exec(raw)) !== null) {
     const key = match[1].toUpperCase();
@@ -2034,7 +2080,6 @@ export function openExamReportPrintModal() {
   const cfg = APP_STATE.adminData?.config || {};
   const results = getFilteredSortedResults();
   const students = APP_STATE.adminData?.students || [];
-  const students = APP_STATE.adminData.students || [];
   const kelasFilter = document.getElementById('filter-result-class')?.value || '';
 
   const now = new Date();
