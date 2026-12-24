@@ -24,6 +24,16 @@ let proctorFetchSeq = 0;
 let dashboardLoadSeq = 0;
 const inFlightMutations = new Set();
 
+function invalidateInFlightProctorFetch() {
+  proctorFetchSeq++;
+  isProctorFetching = false;
+  const syncBtn = document.getElementById('btn-refresh-proctor-now');
+  if (syncBtn) {
+    syncBtn.disabled = false;
+    syncBtn.classList.remove('opacity-70');
+  }
+}
+
 function isMutationLocked(key) {
   return inFlightMutations.has(key);
 }
@@ -300,6 +310,7 @@ function applyRoleBasedAdminUI() {
   const titleEl = document.getElementById('admin-header-title');
   const badgeEl = document.getElementById('admin-role-badge');
   const examCrudActions = document.getElementById('admin-exam-crud-actions');
+  const examMoreMenuWrap = document.getElementById('admin-exam-more-menu-wrap');
   const dosenTabBtn = document.getElementById('admin-tab-btn-dosen');
   const superAdminPassSection = document.getElementById('admin-superadmin-password-section');
   const cbtGuideSection = document.getElementById('admin-cbt-guide-section');
@@ -316,6 +327,7 @@ function applyRoleBasedAdminUI() {
         'notion-pill px-2.5 py-0.5 bg-[#2a9d99]/10 text-[#2a9d99] border border-[#2a9d99]/25 text-[11px] font-semibold';
     }
     examCrudActions?.classList.add('hidden');
+    examMoreMenuWrap?.classList.add('hidden');
     dosenTabBtn?.classList.add('hidden');
     superAdminPassSection?.classList.add('hidden');
     cbtGuideSection?.classList.add('hidden');
@@ -334,6 +346,7 @@ function applyRoleBasedAdminUI() {
         'notion-pill px-2.5 py-0.5 bg-[#0075de]/10 text-[#0075de] border border-[#0075de]/25 text-[11px] font-semibold';
     }
     examCrudActions?.classList.remove('hidden');
+    examMoreMenuWrap?.classList.remove('hidden');
     dosenTabBtn?.classList.remove('hidden');
     superAdminPassSection?.classList.remove('hidden');
     cbtGuideSection?.classList.remove('hidden');
@@ -766,7 +779,7 @@ export async function loadAdminDashboard(resetFormAfter) {
   if (hasProctoringInPayload || hasWaitingInPayload || hasWaitingCountInPayload) {
     const fetchedAt = new Date();
     const fetchedAtMs = fetchedAt.getTime();
-    proctorFetchSeq++;
+    invalidateInFlightProctorFetch();
 
     if (hasProctoringInPayload) {
       APP_STATE.proctoringSessions = res.proctoringSessions.map(s => normalizeProctorSession(s, fetchedAtMs));
@@ -778,7 +791,12 @@ export async function loadAdminDashboard(resetFormAfter) {
         ? toSafeNonNegativeInt(res.waitingCount, APP_STATE.proctoringWaitingSessions.length)
         : APP_STATE.proctoringWaitingSessions.length;
     } else if (hasWaitingCountInPayload) {
-      APP_STATE.proctoringWaitingCount = toSafeNonNegativeInt(res.waitingCount, 0);
+      const nextWaitingCount = toSafeNonNegativeInt(res.waitingCount, 0);
+      APP_STATE.proctoringWaitingCount = nextWaitingCount;
+      APP_STATE.proctoringWaitingLoaded = false;
+      if (nextWaitingCount === 0) {
+        APP_STATE.proctoringWaitingSessions = [];
+      }
     }
 
     APP_STATE.proctoringLastFetchedAt = fetchedAt;
@@ -866,7 +884,7 @@ export async function loadAdminDashboard(resetFormAfter) {
     startProctoringAutoRefresh();
     startProctoringLocalTicker();
     if (!hasProctoringInPayload || !hasWaitingInPayload) {
-      await refreshProctoringDataNow(true);
+      await refreshProctoringDataNow(true, true);
     } else {
       renderLiveProctoringTable();
     }
@@ -1375,9 +1393,10 @@ export function toggleProctoringAutoRefresh() {
   }
 }
 
-export async function refreshProctoringDataNow(silent = false) {
+export async function refreshProctoringDataNow(silent = false, force = false) {
   ensureAdminStateDefaults();
-  if (isProctorFetching || !APP_STATE.token) return;
+  const shouldForce = force || !silent;
+  if ((!shouldForce && isProctorFetching) || !APP_STATE.token) return;
   isProctorFetching = true;
   const currentFetchSeq = ++proctorFetchSeq;
 
@@ -1409,7 +1428,12 @@ export async function refreshProctoringDataNow(silent = false) {
           ? toSafeNonNegativeInt(res.waitingCount, APP_STATE.proctoringWaitingSessions.length)
           : APP_STATE.proctoringWaitingSessions.length;
     } else if (typeof res.waitingCount === 'number' && Number.isFinite(res.waitingCount)) {
-      APP_STATE.proctoringWaitingCount = toSafeNonNegativeInt(res.waitingCount, 0);
+      const nextWaitingCount = toSafeNonNegativeInt(res.waitingCount, 0);
+      APP_STATE.proctoringWaitingCount = nextWaitingCount;
+      APP_STATE.proctoringWaitingLoaded = false;
+      if (nextWaitingCount === 0) {
+        APP_STATE.proctoringWaitingSessions = [];
+      }
     }
 
     APP_STATE.proctoringLastFetchedAt = fetchedAt;
@@ -1433,10 +1457,12 @@ export async function refreshProctoringDataNow(silent = false) {
       }
     }
   } finally {
-    isProctorFetching = false;
-    if (syncBtn) {
-      syncBtn.disabled = false;
-      syncBtn.classList.remove('opacity-70');
+    if (currentFetchSeq === proctorFetchSeq) {
+      isProctorFetching = false;
+      if (syncBtn) {
+        syncBtn.disabled = false;
+        syncBtn.classList.remove('opacity-70');
+      }
     }
   }
 }
@@ -1907,9 +1933,11 @@ export function renderLiveProctoringTable() {
     });
 
     if (filteredWaiting.length === 0) {
-      const emptyMsg = scopedWaiting.length === 0
-        ? 'Tidak ada peserta yang sedang menunggu di gerbang pra-ujian.'
-        : 'Tidak ada peserta menunggu mulai yang cocok dengan kata kunci pencarian.';
+      const emptyMsg = !APP_STATE.proctoringWaitingLoaded && waitingKpiValue > 0
+        ? `Terdapat ${waitingKpiValue} peserta menunggu mulai, tetapi daftar detail belum diterima dari server. Klik Sinkronkan.`
+        : scopedWaiting.length === 0
+          ? 'Tidak ada peserta yang sedang menunggu di gerbang pra-ujian.'
+          : 'Tidak ada peserta menunggu mulai yang cocok dengan kata kunci pencarian.';
       waitingTbody.innerHTML = `
         <tr>
           <td colspan="5" class="py-7 px-4 text-center text-[13.5px] text-[#615d59]">${emptyMsg}</td>
@@ -2088,35 +2116,64 @@ export async function handleAddExtraTimeSubmit(e) {
         return;
       }
 
-      proctorFetchSeq++;
+      invalidateInFlightProctorFetch();
       const nowMs = Date.now();
       const idx = APP_STATE.proctoringSessions.findIndex(s => s.sessionId === String(sessionId));
       if (idx !== -1) {
         const cur = APP_STATE.proctoringSessions[idx];
         if (res.session) {
-          const hasServerExpires = Boolean(
-            res.session.expiresAt || res.session.waktuBerakhir || res.session.expires_at || res.session.end_time
-          );
+          const s = res.session;
+          const serverExpires = s.expiresAt || s.waktuBerakhir || s.expires_at || s.end_time || null;
           const hasServerRem =
-            res.session.remainingSeconds !== undefined && res.session.remainingSeconds !== null
-              ? true
-              : res.session.remaining_seconds !== undefined && res.session.remaining_seconds !== null;
+            (s.remainingSeconds !== undefined && s.remainingSeconds !== null && s.remainingSeconds !== '') ||
+            (s.remaining_seconds !== undefined && s.remaining_seconds !== null && s.remaining_seconds !== '');
+          const serverExtraMins = s.extraMinutes ?? s.tambahanMenit ?? s.extra_minutes;
+          const serverExtraReason = s.extraTimeReason ?? s.alasanTambahanWaktu ?? s.extra_time_reason;
+          const serverViolCount = s.violationCount ?? s.jumlahPelanggaran ?? s.violation_count ?? s.jumlah_pelanggaran;
+          const serverViolLogs = s.violationLogs ?? s.logPelanggaran ?? s.violation_logs ?? s.log_pelanggaran;
+          const serverWaktu = s.waktuPerSoal ?? s.waktu_per_soal;
+          const serverItemTimings = s.itemTimings ?? s.item_timings;
 
-          const merged = { ...cur, ...res.session };
+          const merged = { ...cur, ...s };
+          if (serverExpires) merged.expiresAt = serverExpires;
+          if (hasServerRem) {
+            const newRem = Math.max(0, Number(s.remainingSeconds ?? s.remaining_seconds));
+            if (Number.isFinite(newRem)) {
+              merged.remainingSeconds = newRem;
+              if (!serverExpires) {
+                merged.expiresAt = new Date(nowMs + newRem * 1000).toISOString();
+              }
+            }
+          }
+          if (serverExtraMins !== undefined && serverExtraMins !== null && serverExtraMins !== '') {
+            merged.extraMinutes = serverExtraMins;
+          }
+          if (serverExtraReason !== undefined && serverExtraReason !== null) {
+            merged.extraTimeReason = serverExtraReason;
+          }
+          if (serverViolCount !== undefined && serverViolCount !== null && serverViolCount !== '') {
+            merged.violationCount = serverViolCount;
+          }
           if (
-            (!Array.isArray(res.session.itemTimings) || res.session.itemTimings.length === 0) &&
+            serverViolLogs === undefined ||
+            serverViolLogs === null ||
+            (Array.isArray(serverViolLogs) && serverViolLogs.length === 0 && Array.isArray(cur.violationLogs) && cur.violationLogs.length > 0)
+          ) {
+            merged.violationLogs = cur.violationLogs;
+          }
+          if (
+            serverWaktu === undefined ||
+            serverWaktu === null ||
+            (typeof serverWaktu === 'object' && !Array.isArray(serverWaktu) && Object.keys(serverWaktu).length === 0 && cur.waktuPerSoal && Object.keys(cur.waktuPerSoal).length > 0)
+          ) {
+            merged.waktuPerSoal = cur.waktuPerSoal;
+          }
+          if (
+            (!Array.isArray(serverItemTimings) || serverItemTimings.length === 0) &&
             Array.isArray(cur.itemTimings) &&
             cur.itemTimings.length > 0
           ) {
             merged.itemTimings = cur.itemTimings;
-          }
-
-          if (!hasServerExpires && hasServerRem) {
-            const newRem = Math.max(0, Number(res.session.remainingSeconds ?? res.session.remaining_seconds));
-            if (Number.isFinite(newRem)) {
-              merged.expiresAt = new Date(nowMs + newRem * 1000).toISOString();
-              merged.remainingSeconds = newRem;
-            }
           }
           APP_STATE.proctoringSessions[idx] = normalizeProctorSession(merged, nowMs);
         } else {
@@ -2167,7 +2224,7 @@ export async function handleForceFinishSession(sessionId) {
         return;
       }
 
-      proctorFetchSeq++;
+      invalidateInFlightProctorFetch();
       APP_STATE.proctoringSessions = APP_STATE.proctoringSessions.filter(
         s => s.sessionId !== String(sessionId)
       );
@@ -2212,7 +2269,7 @@ export async function handleResetStudentSessionFromProctor(sessionId) {
         return;
       }
 
-      proctorFetchSeq++;
+      invalidateInFlightProctorFetch();
       APP_STATE.proctoringSessions = (APP_STATE.proctoringSessions || []).filter(s => s.sessionId !== targetId);
       APP_STATE.proctoringWaitingSessions = (APP_STATE.proctoringWaitingSessions || []).filter(s => s.sessionId !== targetId);
       if (isWaiting && typeof APP_STATE.proctoringWaitingCount === 'number') {
@@ -2263,7 +2320,7 @@ export function openProctorViolationLogModal(sessionId) {
               : item && typeof item === 'object'
                 ? item
                 : {};
-          const ts = formatDateTimeWIB(entry.timestamp || entry.waktu || entry.created_at);
+          const ts = formatDateTimeWIB(entry.timestamp || entry.timestampIso || entry.waktu || entry.created_at);
           const reason = entry.reason || entry.jenis || 'Meninggalkan tab / jendela ujian';
           const detail = entry.detail || entry.keterangan || '';
           return `
