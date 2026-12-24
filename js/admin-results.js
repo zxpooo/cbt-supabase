@@ -34,7 +34,7 @@ function sanitizeSpreadsheetCell(val) {
   if (val === null || val === undefined) return '';
   if (typeof val === 'number' || typeof val === 'boolean') return val;
   const s = String(val);
-  if (/^[=+\-@\t\r]/.test(s) && s !== '-') {
+  if (/^\s*[=+\-@\t\r\n]/.test(s) && s.trim() !== '-') {
     return `'${s}`;
   }
   return s;
@@ -1304,10 +1304,12 @@ function extractKeyList(item, questionMeta) {
 function computeItemResponseTimeStats(idSoal) {
   const results = Array.isArray(APP_STATE.adminData?.results) ? APP_STATE.adminData.results : [];
   const durations = [];
+  const key = String(idSoal ?? '').trim();
+  if (!key) return { count: 0, avgSec: null, medianSec: null };
   results.forEach(r => {
     const waktuMap = normalizeResultWaktuPerSoal(r);
-    if (Object.prototype.hasOwnProperty.call(waktuMap, idSoal)) {
-      const sec = Number(waktuMap[idSoal]);
+    if (Object.prototype.hasOwnProperty.call(waktuMap, key)) {
+      const sec = Number(waktuMap[key]);
       if (Number.isFinite(sec) && sec > 0) durations.push(sec);
     }
   });
@@ -1322,7 +1324,7 @@ function computeItemResponseTimeStats(idSoal) {
 }
 
 function computeDetailedDistractorMetrics(item, questionMeta, totalParticipantsFallback) {
-  const results = Array.isArray(APP_STATE.adminData.results) ? APP_STATE.adminData.results : [];
+  const results = Array.isArray(APP_STATE.adminData?.results) ? APP_STATE.adminData.results : [];
   const counts = parseOptionDistributionString(item.distribusiOpsi);
   const keys = extractKeyList(item, questionMeta);
 
@@ -1344,13 +1346,14 @@ function computeDetailedDistractorMetrics(item, questionMeta, totalParticipantsF
     const upperSet = new Set(sorted.slice(0, groupSize));
     const lowerSet = N >= 2 ? new Set(sorted.slice(N - groupSize)) : new Set();
 
+    const itemKey = String(item?.idSoal ?? '').trim();
     results.forEach(r => {
-      const detMap = r.detailJawaban && typeof r.detailJawaban === 'object' ? r.detailJawaban : {};
-      const hasItem = Object.prototype.hasOwnProperty.call(detMap, item.idSoal);
+      const detMap = normalizeDetailJawabanMap(r);
+      const hasItem = Boolean(itemKey) && Object.prototype.hasOwnProperty.call(detMap, itemKey);
       if (!hasItem) return;
 
       itemRespondents += 1;
-      const ansRaw = String((detMap[item.idSoal] && detMap[item.idSoal].jawaban) || '').trim().toUpperCase();
+      const ansRaw = String((detMap[itemKey] && detMap[itemKey].jawaban) || '').trim().toUpperCase();
       if (!ansRaw || ansRaw === '-') {
         blankCount += 1;
         return;
@@ -1571,8 +1574,9 @@ export function filterItemAnalysisList() {
 export function renderItemAnalysisTable() {
   ensureItemAnalysisEnhancementsUi();
 
-  const analysis = APP_STATE.adminData.analysis;
+  const analysis = APP_STATE.adminData?.analysis || null;
   const tbody = document.getElementById('admin-analysis-tbody');
+  if (!tbody) return;
 
   if (!analysis) {
     tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-[#615d59]">Data analisis belum tersedia.</td></tr>`;
@@ -1694,7 +1698,7 @@ export function renderItemAnalysisTable() {
 
     return `
       <tr class="hover:bg-[#f6f5f4]/70 align-top transition-colors">
-        <td class="py-3.5 px-4 font-semibold text-[#000000]">${item.nomorSoal}</td>
+        <td class="py-3.5 px-4 font-semibold text-[#000000]">${escapeHtml(item.nomorSoal)}</td>
         <td class="py-3.5 px-4 space-y-1.5 min-w-[240px] max-w-sm">
           <div class="text-[13px] font-medium text-[#000000]">${escapeHtml(item.analisisKualitatif)}</div>
           ${stemPreview}
@@ -1725,7 +1729,7 @@ export function renderItemAnalysisTable() {
 
 export function openItemAnalysisChartModal(itemIdx) {
   ensureItemAnalysisEnhancementsUi();
-  const analysis = APP_STATE.adminData.analysis;
+  const analysis = APP_STATE.adminData?.analysis;
   if (!analysis || !Array.isArray(analysis.items) || !analysis.items[itemIdx]) return;
 
   ANALYSIS_ACTIVE_MODAL_INDEX = itemIdx;
@@ -1871,7 +1875,7 @@ export function openItemAnalysisChartModal(itemIdx) {
 }
 
 export function navigateItemAnalysisChartModal(delta) {
-  const analysis = APP_STATE.adminData.analysis;
+  const analysis = APP_STATE.adminData?.analysis;
   if (!analysis || !Array.isArray(analysis.items)) return;
   const nextIdx = ANALYSIS_ACTIVE_MODAL_INDEX + delta;
   if (nextIdx >= 0 && nextIdx < analysis.items.length) {
@@ -1882,6 +1886,9 @@ export function navigateItemAnalysisChartModal(delta) {
 export function closeItemAnalysisChartModal() {
   const modal = document.getElementById('modal-item-analysis-chart');
   if (modal) modal.classList.add('hidden');
+  const bodyEl = document.getElementById('ichart-modal-body');
+  if (bodyEl) bodyEl.innerHTML = '';
+  ANALYSIS_ACTIVE_MODAL_INDEX = 0;
 }
 
 window.filterItemAnalysisList = filterItemAnalysisList;
@@ -2024,8 +2031,9 @@ function ensureExamReportPrintUi() {
 export function openExamReportPrintModal() {
   ensureExamReportPrintUi();
 
-  const cfg = APP_STATE.adminData.config || {};
+  const cfg = APP_STATE.adminData?.config || {};
   const results = getFilteredSortedResults();
+  const students = APP_STATE.adminData?.students || [];
   const students = APP_STATE.adminData.students || [];
   const kelasFilter = document.getElementById('filter-result-class')?.value || '';
 
@@ -2068,8 +2076,8 @@ export function closeExamReportPrintModal() {
 export function executePrintExamReport(e) {
   if (e) e.preventDefault();
 
-  const cfg = APP_STATE.adminData.config || {};
-  const questions = APP_STATE.adminData.questions || [];
+  const cfg = APP_STATE.adminData?.config || {};
+  const questions = APP_STATE.adminData?.questions || [];
   const rows = getFilteredSortedResults();
   const nimLookup = buildStudentNimLookup();
   const hasNim = shouldShowNimColumn(rows, nimLookup);
@@ -2126,6 +2134,7 @@ export function executePrintExamReport(e) {
     return;
   }
 
+  try { printWin.opener = null; } catch (_) {}
   printWin.document.open();
   printWin.document.write(`<!DOCTYPE html>
 <html lang="id">
@@ -2243,6 +2252,8 @@ export function executePrintExamReport(e) {
       padding: 2.5mm 3.5mm;
       min-height: 18mm;
       margin: 2mm 0 5mm;
+      white-space: pre-line;
+      word-break: break-word;
     }
     .sign-grid {
       width: 100%;
@@ -2423,7 +2434,6 @@ export function executePrintExamReport(e) {
 </body>
 </html>`);
   printWin.document.close();
-  try { printWin.opener = null; } catch (_) {}
   closeExamReportPrintModal();
 }
 
