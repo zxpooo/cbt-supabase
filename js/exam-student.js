@@ -160,6 +160,7 @@ function writePersistedSyncQueue() {
     };
     localStorage.setItem(key, JSON.stringify(payload));
   } catch (e) {}
+}
 
 export function clearPersistedSyncQueue(idSesi) {
   if (SYNC_QUEUE_RUNTIME.debounceTimerId) {
@@ -1546,6 +1547,7 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     renderQueueStatusIndicator('syncing', 0);
   }
 
+  try {
     const res = await runServer(
       'submitStudentExam',
       APP_STATE.token,
