@@ -163,7 +163,8 @@ export async function triggerInitialSetup() {
   const isSuperAdmin = Boolean(
     APP_STATE.token &&
     APP_STATE.staffProfile &&
-    APP_STATE.staffProfile.isSuperAdmin
+    APP_STATE.staffProfile.isSuperAdmin === true &&
+    String(APP_STATE.staffProfile.role || '').trim().toLowerCase() === 'superadmin'
   );
 
   if (!isSuperAdmin) {
@@ -453,7 +454,7 @@ export async function handleAdminLogin(e) {
 
     const rawProfile = res.staffProfile || {};
     const rawRole = String(rawProfile.role || '').trim().toLowerCase();
-    const isSuperAdmin = rawProfile.isSuperAdmin !== false && rawRole !== 'dosen';
+    const isSuperAdmin = rawProfile.isSuperAdmin === true && rawRole === 'superadmin';
     const staffProfile = {
       role: isSuperAdmin ? 'superadmin' : 'dosen',
       isSuperAdmin,
@@ -513,6 +514,9 @@ export function resetToLogin() {
     clearTimeout(APP_STATE.fullscreenReenterTimerId);
     APP_STATE.fullscreenReenterTimerId = null;
   }
+  if (typeof window.stopProctoringTimers === 'function') {
+    window.stopProctoringTimers();
+  }
   clearPersistedSyncQueue(APP_STATE.idSesi);
   hideLoader();
   closeExamPreStartModal();
@@ -562,6 +566,7 @@ export function resetToLogin() {
   APP_STATE.proctoringWaitingSessions = [];
   APP_STATE.proctoringWaitingCount = 0;
   APP_STATE.proctoringWaitingLoaded = false;
+  APP_STATE.activeAdminTab = 'questions';
   if (APP_STATE.adminData && typeof APP_STATE.adminData === 'object') {
     APP_STATE.adminData = {
       config: {},
