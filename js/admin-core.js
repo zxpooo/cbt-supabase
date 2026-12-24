@@ -1413,7 +1413,7 @@ export async function refreshProctoringDataNow(silent = false, force = false) {
   }
 
   try {
-    const res = await runServer('getLiveProctoringSessions', APP_STATE.token, APP_STATE.selectedExamId);
+    const res = await runServer('getLiveProctoringSessions', APP_STATE.token, '');
     if (currentFetchSeq !== proctorFetchSeq) {
       return;
     }
@@ -2198,6 +2198,7 @@ export async function handleAddExtraTimeSubmit(e) {
           } else if (Array.isArray(parsedServerItemTimings)) {
             merged.itemTimings = parsedServerItemTimings;
           }
+          APP_STATE.proctoringSessions[idx] = normalizeProctorSession(merged, nowMs);
         } else {
           const currentRemainingSec = computeSessionRemainingSeconds(cur);
           const updatedRemainingSec = currentRemainingSec + extraMinutes * 60;
@@ -2401,6 +2402,10 @@ export function openProctorItemTimingModal(sessionId) {
   }
 
   if (summaryEl) {
+    const hasCustomThreshold = (speedInfo.items || []).some(it => Number(it.ambangWaktuDetik) > 0);
+    const fastLabel = hasCustomThreshold
+      ? 'Jawaban Kilat (&le;ambang soal)'
+      : `Jawaban Kilat (&le;${SPEEDING_FAST_ITEM_SEC} dtk)`;
     summaryEl.innerHTML = `
       <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e]">
         Rata-rata: <strong class="text-[#000000]">${speedInfo.hasTimingData ? `${speedInfo.avgSecPerItem} dtk/soal` : '-'}</strong>
@@ -2409,7 +2414,7 @@ export function openProctorItemTimingModal(sessionId) {
         Total Tercatat: <strong class="text-[#000000]">${escapeHtml(formatCompactSeconds(speedInfo.totalTimedSec))}</strong>
       </span>
       <span class="bg-white border border-[#e6e6e6] px-3 py-1 rounded-[8px] text-[#31302e]">
-        Jawaban Kilat (&le;${SPEEDING_FAST_ITEM_SEC} dtk): <strong class="${
+        ${fastLabel}: <strong class="${
           speedInfo.fastItemsCount > 0 ? 'text-[#793400]' : 'text-[#000000]'
         }">${speedInfo.fastItemsCount} butir</strong>
       </span>
@@ -2427,8 +2432,9 @@ export function openProctorItemTimingModal(sessionId) {
       const maxSec = speedInfo.items.reduce((max, it) => Math.max(max, it.detik), 30);
       bodyEl.innerHTML = speedInfo.items
         .map(it => {
-          const isFast = it.dijawab && it.detik > 0 && it.detik <= SPEEDING_FAST_ITEM_SEC;
-          const isWarn = it.dijawab && it.detik > SPEEDING_FAST_ITEM_SEC && it.detik < SPEEDING_WARNING_AVG_SEC;
+          const threshold = Number(it.ambangWaktuDetik) > 0 ? Number(it.ambangWaktuDetik) : SPEEDING_FAST_ITEM_SEC;
+          const isFast = it.dijawab && it.detik > 0 && it.detik <= threshold;
+          const isWarn = it.dijawab && it.detik > threshold && it.detik < SPEEDING_WARNING_AVG_SEC;
           const barPct = Math.min(100, Math.max(4, Math.round((it.detik / maxSec) * 100)));
           const barColor = isFast ? 'bg-[#dd5b00]' : isWarn ? 'bg-[#62aef0]' : 'bg-[#1aae39]';
 
@@ -2676,7 +2682,10 @@ export function downloadExcelTemplate(type) {
         Pilihan_E: 'Pilihan E',
         Kunci_Jawaban: 'A',
         Pembahasan: 'Penjelasan jawaban benar.',
-        Bobot: 10
+        Bobot: 10,
+        Ambang_Waktu_Detik: 0,
+        Aktif: 'YA',
+        Kelompok_Soal: ''
       },
       {
         ID_Soal: '',
@@ -2693,14 +2702,17 @@ export function downloadExcelTemplate(type) {
         Pilihan_E: 'Pernyataan 5',
         Kunci_Jawaban: 'A,C,E',
         Pembahasan: 'Pernyataan 1, 3, dan 5 benar.',
-        Bobot: 15
+        Bobot: 15,
+        Ambang_Waktu_Detik: 0,
+        Aktif: 'YA',
+        Kelompok_Soal: ''
       }
     ];
   } else {
     fileName = 'Template_Akun_Mahasiswa_CBT.xlsx';
     rows = [
-      { Nama_Mahasiswa: 'Contoh Mahasiswa 1', Kelas: 'Kelas A', Password: 'mhs123', NIM: '' },
-      { Nama_Mahasiswa: 'Contoh Mahasiswa 2', Kelas: 'Kelas B', Password: 'mhs123', NIM: '' }
+      { Nama_Mahasiswa: 'Contoh Mahasiswa 1', Kelas: 'Kelas A', Password: 'mhs123', NIM: '2401001' },
+      { Nama_Mahasiswa: 'Contoh Mahasiswa 2', Kelas: 'Kelas B', Password: 'mhs123', NIM: '2401002' }
     ];
   }
 
