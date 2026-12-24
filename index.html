@@ -362,7 +362,7 @@
   <div id="toast-container" class="fixed top-4 right-4 z-[80] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
 
   <!-- LOADING OVERLAY GLOBAL -->
-  <div id="global-loader" class="hidden fixed inset-0 bg-black/30 backdrop-blur-xs z-[90] flex items-center justify-center p-4">
+  <div id="global-loader" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[90] flex items-center justify-center p-4">
     <div class="notion-modal p-6 max-w-xs w-full text-center">
       <div class="w-10 h-10 border-[3px] border-[#e6e6e6] border-t-[#0075de] rounded-full animate-spin mx-auto mb-3"></div>
       <p id="global-loader-text" class="text-[15px] font-semibold text-[#31302e]">Memproses permintaan...</p>
@@ -682,7 +682,7 @@
   </section>
 
   <!-- MODAL PERINGATAN PELANGGARAN TAB -->
-  <div id="modal-violation" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-violation" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 text-center space-y-4">
       <h3 class="typo-h3 text-black">Peringatan Aktivitas Ujian</h3>
       <p id="modal-violation-message" class="text-[15px] text-[#31302e] leading-relaxed">Anda terdeteksi meninggalkan halaman atau berpindah tab/jendela ujian. Aktivitas ini telah dicatat ke server.</p>
@@ -694,7 +694,7 @@
   </div>
 
   <!-- MODAL KONFIRMASI SELESAI & KIRIM UJIAN -->
-  <div id="modal-confirm-submit" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-confirm-submit" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
       <div class="space-y-1.5">
         <span class="typo-eyebrow text-[#0075de]">Konfirmasi Pengumpulan</span>
@@ -726,7 +726,7 @@
   </div>
 
   <!-- MODAL KONFIRMASI SEBELUM MULAI UJIAN (PRE-START GATE) -->
-  <div id="modal-exam-start" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[75] flex items-center justify-center p-4">
+  <div id="modal-exam-start" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[75] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
       <div class="space-y-1.5">
         <div class="flex items-center gap-2 flex-wrap">
@@ -774,7 +774,7 @@
   </div>
 
   <!-- MODAL RESUME 1-KLIK FULLSCREEN (MUNCUL SAAT REFRESH DI TENGAH UJIAN) -->
-  <div id="modal-fullscreen-resume" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[75] flex items-center justify-center p-4">
+  <div id="modal-fullscreen-resume" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-[75] flex items-center justify-center p-4">
     <div class="notion-modal max-w-sm w-full p-6 sm:p-8 space-y-4 text-center">
       <h2 class="typo-h3 text-black">Lanjutkan dalam Layar Penuh</h2>
       <p class="text-[14px] text-[#615d59] leading-relaxed">
@@ -1429,7 +1429,7 @@
   </section>
 
   <!-- MODAL TAMBAH MATA KULIAH BARU -->
-  <div id="modal-new-exam" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-new-exam" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-lg w-full p-6 sm:p-8 space-y-5">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5"><h3 class="typo-h3 text-black">Tambah Mata Kuliah Baru</h3><button type="button" onclick="closeNewExamModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <form id="form-new-exam" onsubmit="handleCreateNewExam(event)" class="space-y-3.5">
@@ -1459,7 +1459,7 @@
   </div>
 
   <!-- MODAL TAMBAH WAKTU EKSTRA -->
-  <div id="modal-add-extra-time" role="dialog" aria-modal="true" onclick="if(event.target === this) closeAddExtraTimeModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-add-extra-time" role="dialog" aria-modal="true" onclick="if(event.target === this) closeAddExtraTimeModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5 bg-white">
       <div class="flex items-start justify-between border-b border-[#efefef] pb-3.5"><h3 class="typo-h3 text-black">Tambah Waktu Ekstra</h3><button type="button" onclick="closeAddExtraTimeModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <div class="bg-[#f6f5f4] rounded-[16px] p-3.5 space-y-1 text-[13.5px]">
@@ -1483,7 +1483,7 @@
   </div>
 
   <!-- MODAL DETAIL JAWABAN PESERTA -->
-  <div id="modal-result-detail" role="dialog" aria-modal="true" onclick="if(event.target === this) closeStudentResultDetailModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-result-detail" role="dialog" aria-modal="true" onclick="if(event.target === this) closeStudentResultDetailModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 bg-white border-b border-[#efefef] flex items-start justify-between gap-4 shrink-0">
         <div>
@@ -1514,7 +1514,7 @@
   </div>
 
   <!-- MODAL TAMBAH/EDIT AKUN MAHASISWA -->
-  <div id="modal-student-account" onclick="if(event.target === this) closeStudentAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-student-account" onclick="if(event.target === this) closeStudentAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5"><h3 id="student-modal-title" class="typo-h3 text-black">Tambah Akun Mahasiswa</h3><button type="button" onclick="closeStudentAccountModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <form id="form-student-account-modal" onsubmit="handleSaveStudent(event)" class="space-y-3.5">
@@ -1529,7 +1529,7 @@
   </div>
 
   <!-- MODAL TAMBAH/EDIT AKUN DOSEN -->
-  <div id="modal-dosen-account" onclick="if(event.target === this) closeDosenAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-dosen-account" onclick="if(event.target === this) closeDosenAccountModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 bg-white border-b border-[#efefef] flex items-center justify-between shrink-0"><h3 id="dosen-modal-title" class="typo-h3 text-black">Tambah Akun Dosen</h3><button type="button" onclick="closeDosenAccountModal()" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <form id="form-dosen-account-modal" onsubmit="handleSaveDosenAccount(event)" class="p-6 overflow-y-auto custom-scroll space-y-4 bg-white">
@@ -1547,7 +1547,7 @@
   </div>
 
   <!-- MODAL RINCIAN WAKTU PER SOAL -->
-  <div id="modal-proctor-item-timing" role="dialog" aria-modal="true" onclick="if(event.target === this) closeProctorItemTimingModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-proctor-item-timing" role="dialog" aria-modal="true" onclick="if(event.target === this) closeProctorItemTimingModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 bg-white border-b border-[#efefef] flex items-start justify-between gap-4 shrink-0">
         <div><div class="flex items-center gap-2"><h3 class="typo-h3 text-black">Rincian Waktu per Soal</h3><span id="item-timing-speed-badge" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4]">Normal</span></div><p id="item-timing-student-info" class="text-[13px] text-[#615d59] mt-1">-</p></div>
@@ -1560,7 +1560,7 @@
   </div>
 
   <!-- MODAL CETAK BANK SOAL -->
-  <div id="modal-print-qbank" role="dialog" aria-modal="true" onclick="if(event.target === this) closePrintQuestionBankModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-print-qbank" role="dialog" aria-modal="true" onclick="if(event.target === this) closePrintQuestionBankModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-7 space-y-5 bg-white">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5">
         <h3 class="typo-h3 text-black">Cetak Bank Soal</h3>
@@ -1589,7 +1589,7 @@
   </div>
 
   <!-- MODAL AUDIT LOG PELANGGARAN -->
-  <div id="modal-violation-log" role="dialog" aria-modal="true" onclick="if(event.target === this) closeViolationLogModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-violation-log" role="dialog" aria-modal="true" onclick="if(event.target === this) closeViolationLogModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 bg-white border-b border-[#efefef] flex items-start justify-between gap-4 shrink-0">
         <div><div class="flex items-center gap-2"><h3 class="typo-h3 text-black">Audit Log Pelanggaran</h3><span id="vlog-modal-total-badge" class="notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400]">0x</span></div><p id="vlog-modal-student-info" class="text-[13px] text-[#615d59] mt-1">-</p></div>
@@ -1601,7 +1601,7 @@
   </div>
 
   <!-- MODAL CETAK BERITA ACARA UJIAN (A4) -->
-  <div id="modal-print-exam-report" role="dialog" aria-modal="true" onclick="if(event.target === this) closeExamReportPrintModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+  <div id="modal-print-exam-report" role="dialog" aria-modal="true" onclick="if(event.target === this) closeExamReportPrintModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-xl w-full p-6 sm:p-7 space-y-5 bg-white">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5">
         <h3 class="typo-h3 text-black">Cetak Berita Acara Pelaksanaan Ujian (A4)</h3>
