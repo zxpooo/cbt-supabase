@@ -421,6 +421,7 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
   const targetRev = SYNC_QUEUE_RUNTIME.rev;
   const pendingDelta = targetRev - SYNC_QUEUE_RUNTIME.syncedRev;
   renderQueueStatusIndicator('syncing', pendingDelta);
+  let hitWaitingStart = false;
 
   try {
     const currentItemTimes = flushActiveItemTimer();
@@ -474,6 +475,11 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       return;
     }
 
+    if (res.waitingStart) {
+      hitWaitingStart = true;
+      return;
+    }
+
     if (!res.success) {
       throw new Error(res.message || 'Sinkronisasi gagal.');
     }
@@ -514,7 +520,7 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
     scheduleQueueRetry();
   } finally {
     SYNC_QUEUE_RUNTIME.isFlushing = false;
-    if (SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev && navigator.onLine !== false) {
+    if (!hitWaitingStart && SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev && navigator.onLine !== false) {
       if (SYNC_QUEUE_RUNTIME.debounceTimerId) clearTimeout(SYNC_QUEUE_RUNTIME.debounceTimerId);
       SYNC_QUEUE_RUNTIME.debounceTimerId = setTimeout(() => {
         SYNC_QUEUE_RUNTIME.debounceTimerId = null;
@@ -953,9 +959,21 @@ export async function confirmStartStudentExam() {
     hideLoader();
 
     if (questionPayload.timeExpired) {
+      const finishedSessionId = APP_STATE.idSesi;
       closeExamPreStartModal();
-      clearLocalExamStorage(APP_STATE.idSesi);
+      clearPersistedSyncQueue(finishedSessionId);
+      clearLocalExamStorage(finishedSessionId);
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.isExamStarted = false;
+      APP_STATE.fullscreenResumeRequired = false;
+      APP_STATE.preStartInfo = null;
+      updateExamSyncStatus('done');
       if (needFs) exitExamFullscreenSafe();
+      if (questionPayload.message) {
+        showToast(questionPayload.message, 'warning');
+      }
       renderStudentResultView(questionPayload.resultSummary);
       return;
     }
