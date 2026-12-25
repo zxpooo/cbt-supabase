@@ -409,7 +409,6 @@ export async function handleSaveQuestion(e) {
         return;
       }
       try {
-      try {
         await loadAdminDashboard(false);
         resetQuestionForm();
         hideLoader();
@@ -418,6 +417,10 @@ export async function handleSaveQuestion(e) {
         hideLoader();
         showToast((res.message || 'Soal berhasil disimpan.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
       }
+    } catch (err) {
+      hideLoader();
+      showToast('Gagal menyimpan soal: ' + err.message, 'error');
+    }
   });
 }
 
@@ -447,6 +450,10 @@ export async function handleDeleteSingleQuestion(idSoal) {
         hideLoader();
         showToast((res.message || 'Soal berhasil dihapus.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
       }
+    } catch (err) {
+      hideLoader();
+      showToast('Gagal menghapus soal: ' + err.message, 'error');
+    }
   });
 }
 
@@ -486,6 +493,10 @@ export async function handleBatchDeleteQuestions(deleteAll) {
         hideLoader();
         showToast((res.message || 'Penghapusan soal berhasil.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
       }
+    } catch (err) {
+      hideLoader();
+      showToast('Gagal menghapus soal: ' + err.message, 'error');
+    }
   });
 }
 
