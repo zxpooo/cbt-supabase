@@ -38,7 +38,6 @@ function ensureAnswerSyncMeta() {
   }
   if (!SYNC_QUEUE_RUNTIME.clearedAnswers || typeof SYNC_QUEUE_RUNTIME.clearedAnswers !== 'object' || Array.isArray(SYNC_QUEUE_RUNTIME.clearedAnswers)) {
     SYNC_QUEUE_RUNTIME.clearedAnswers = {};
-    SYNC_QUEUE_RUNTIME.lastExtraMinutes = null;
   }
 }
 
@@ -181,6 +180,7 @@ export function clearPersistedSyncQueue(idSesi) {
   SYNC_QUEUE_RUNTIME.isAutoSubmit = false;
   SYNC_QUEUE_RUNTIME.answerUpdatedAt = {};
   SYNC_QUEUE_RUNTIME.clearedAnswers = {};
+  SYNC_QUEUE_RUNTIME.lastExtraMinutes = null;
   ITEM_TIMER_RUNTIME.activeIdSoal = null;
   ITEM_TIMER_RUNTIME.activeStartedAtMs = 0;
   ITEM_TIMER_RUNTIME.residualMsByQuestion = {};
@@ -212,6 +212,7 @@ function hydrateExamStateFromLocalQueue() {
     SYNC_QUEUE_RUNTIME.isAutoSubmit = false;
     SYNC_QUEUE_RUNTIME.answerUpdatedAt = {};
     SYNC_QUEUE_RUNTIME.clearedAnswers = {};
+    SYNC_QUEUE_RUNTIME.lastExtraMinutes = null;
     return;
   }
 
@@ -480,6 +481,8 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       APP_STATE.role = null;
       APP_STATE.token = null;
       APP_STATE.idSesi = null;
+      hideLoader();
+      APP_STATE.isSubmitting = false;
       updateExamSyncStatus('done');
       APP_STATE.isExamStarted = false;
       APP_STATE.fullscreenResumeRequired = false;
@@ -551,7 +554,9 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
     renderQueueStatusIndicator('retrying', remainingDelta);
     scheduleQueueRetry();
   } finally {
-    SYNC_QUEUE_RUNTIME.isFlushing = false;
+    if (isStillActiveSession() || !APP_STATE.token) {
+      SYNC_QUEUE_RUNTIME.isFlushing = false;
+    }
     if (isStillActiveSession() && !hitWaitingStart && SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev && navigator.onLine !== false) {
       if (SYNC_QUEUE_RUNTIME.debounceTimerId) clearTimeout(SYNC_QUEUE_RUNTIME.debounceTimerId);
       SYNC_QUEUE_RUNTIME.debounceTimerId = setTimeout(() => {
@@ -995,6 +1000,7 @@ export async function confirmStartStudentExam() {
       closeExamPreStartModal();
       clearPersistedSyncQueue(finishedSessionId);
       clearLocalExamStorage(finishedSessionId);
+      clearLocalExamBackup(finishedSessionId);
       APP_STATE.role = null;
       APP_STATE.token = null;
       APP_STATE.idSesi = null;
@@ -1097,10 +1103,18 @@ export function startExamCountdownTimer() {
   if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
 
   const updateTick = () => {
+    if (!APP_STATE.isSimulation && (APP_STATE.role !== 'student' || !APP_STATE.token || !APP_STATE.idSesi)) {
+      if (APP_STATE.timerIntervalId) {
+        clearInterval(APP_STATE.timerIntervalId);
+        APP_STATE.timerIntervalId = null;
+      }
+      return;
+    }
     const remainingMs = APP_STATE.serverDeadlineMs - Date.now();
     if (remainingMs <= 0) {
       document.getElementById('exam-timer-display').textContent = '00:00:00';
       clearInterval(APP_STATE.timerIntervalId);
+      APP_STATE.timerIntervalId = null;
       if (!APP_STATE.isSubmitting && !SYNC_QUEUE_RUNTIME.pendingSubmit) {
         showToast('Waktu ujian habis! Jawaban dikumpulkan otomatis...', 'warning');
         executeExamSubmission(true);
@@ -1428,7 +1442,8 @@ export function closeMobilePanels() {
 // DETEKSI PERPINDAHAN TAB / JENDELA & PEMBATASAN BROWSER
 // =========================================================================
 export function handleTabOrWindowViolation(reasonOrPayload) {
-  if (!APP_STATE.isSimulation && APP_STATE.role !== 'student') return;
+  if (!APP_STATE.isSimulation && (APP_STATE.role !== 'student' || !APP_STATE.token || !APP_STATE.idSesi)) return;
+  if (!APP_STATE.isSimulation && (APP_STATE.isSubmitting || SYNC_QUEUE_RUNTIME.pendingSubmit)) return;
   if (!APP_STATE.isSimulation && !APP_STATE.isExamStarted) return;
   if (!APP_STATE.isSimulation && (APP_STATE.isReenteringFullscreen || APP_STATE.fullscreenResumeRequired)) return;
   flushActiveItemTimer();
