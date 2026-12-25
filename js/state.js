@@ -30,6 +30,7 @@ export const APP_STATE = {
   activeQuestionId: null,
   activeQuestionEnteredAt: 0,
   violationCount: 0,
+  lastExtraMinutes: null,
   serverDeadlineMs: 0,
   timerIntervalId: null,
   syncIntervalId: null,
