@@ -9,7 +9,7 @@ import {
   runServer
 } from './api.js';
 import {
-  refreshAdminData,
+  loadAdminDashboard,
   toggleSelectAll,
   getCheckedValues,
   confirmDestructiveAction
@@ -347,6 +347,19 @@ export async function handleSaveQuestion(e) {
     }
   }
 
+  const optionValueMap = {
+    A: (document.getElementById('q-opt-a')?.value || '').trim(),
+    B: (document.getElementById('q-opt-b')?.value || '').trim(),
+    C: (document.getElementById('q-opt-c')?.value || '').trim(),
+    D: (document.getElementById('q-opt-d')?.value || '').trim(),
+    E: (document.getElementById('q-opt-e')?.value || '').trim()
+  };
+  const emptyKeyOpts = checkedKeys.filter(k => !optionValueMap[k]);
+  if (emptyKeyOpts.length > 0) {
+    showToast(`Opsi ${emptyKeyOpts.join(', ')} dipilih sebagai kunci tetapi teks jawabannya masih kosong.`, 'warning');
+    return;
+  }
+
   const stimulusImgUrl = (document.getElementById('q-stimulus-img')?.value || '').trim();
   const questionImgUrl = (document.getElementById('q-soal-img')?.value || '').trim();
   if (stimulusImgUrl && !isSafeMediaUrl(stimulusImgUrl)) {
@@ -368,7 +381,7 @@ export async function handleSaveQuestion(e) {
   const payload = {
     idSoal: (document.getElementById('q-id-soal')?.value || '').trim(),
     idUjian: activeExamId,
-    nomorSoal: Number(document.getElementById('q-nomor')?.value) || 1,
+    nomorSoal: Math.max(1, parseInt(document.getElementById('q-nomor')?.value, 10) || 1),
     jenisSoal,
     bobot: Number.isFinite(bobotVal) && bobotVal > 0 ? bobotVal : 10,
     ambangWaktuDetik: Math.max(0, parseInt(document.getElementById('q-ambang-waktu')?.value, 10) || 0),
@@ -395,14 +408,16 @@ export async function handleSaveQuestion(e) {
         showToast((res && res.message) || 'Gagal menyimpan soal.', 'error');
         return;
       }
-      await refreshAdminData();
-      resetQuestionForm();
-      hideLoader();
-      showToast(res.message || 'Soal berhasil disimpan.', 'success');
-    } catch (err) {
-      hideLoader();
-      showToast('Gagal menyimpan soal: ' + err.message, 'error');
-    }
+      try {
+      try {
+        await loadAdminDashboard(false);
+        resetQuestionForm();
+        hideLoader();
+        showToast(res.message || 'Soal berhasil disimpan.', 'success');
+      } catch (refreshErr) {
+        hideLoader();
+        showToast((res.message || 'Soal berhasil disimpan.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
+      }
   });
 }
 
@@ -424,13 +439,14 @@ export async function handleDeleteSingleQuestion(idSoal) {
         showToast((res && res.message) || 'Gagal menghapus soal.', 'error');
         return;
       }
-      await refreshAdminData();
-      hideLoader();
-      showToast(res.message || 'Soal berhasil dihapus.', 'success');
-    } catch (err) {
-      hideLoader();
-      showToast('Gagal menghapus soal: ' + err.message, 'error');
-    }
+      try {
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message || 'Soal berhasil dihapus.', 'success');
+      } catch (refreshErr) {
+        hideLoader();
+        showToast((res.message || 'Soal berhasil dihapus.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
+      }
   });
 }
 
@@ -462,13 +478,14 @@ export async function handleBatchDeleteQuestions(deleteAll) {
         showToast((res && res.message) || 'Gagal menghapus soal.', 'error');
         return;
       }
-      await refreshAdminData();
-      hideLoader();
-      showToast(res.message || 'Penghapusan soal berhasil.', 'success');
-    } catch (err) {
-      hideLoader();
-      showToast('Gagal menghapus soal: ' + err.message, 'error');
-    }
+      try {
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message || 'Penghapusan soal berhasil.', 'success');
+      } catch (refreshErr) {
+        hideLoader();
+        showToast((res.message || 'Penghapusan soal berhasil.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
+      }
   });
 }
 
