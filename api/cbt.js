@@ -643,7 +643,10 @@ function normalizeTimestampOrNull(val) {
   if (!val) return null;
   const str = String(val).trim();
   if (!str) return null;
-  const d = new Date(str);
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(str)
+    ? `${str}+07:00`
+    : str;
+  const d = new Date(normalized);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
@@ -1823,7 +1826,7 @@ async function getSessionAndExamByToken(supabase, token) {
   const sessionKicked = Boolean(
     (session.status === 'BERLANGSUNG' || session.status === 'MENUNGGU_MULAI') &&
     currentActiveToken &&
-    currentActiveToken !== token
+    currentActiveToken !== cleanToken
   );
 
 
@@ -2138,7 +2141,8 @@ async function getQuestionsForStudent(supabase, token, clientMeta = null, userAg
   const { error: pingErr } = await supabase
     .from('log_sesi_ujian')
     .update(pingUpdate)
-    .eq('id_sesi', session.id_sesi);
+    .eq('id_sesi', session.id_sesi)
+    .eq('status', 'BERLANGSUNG');
 
   if (pingErr && (needSaveSnapshot || needSaveOptOrders)) {
     const errMsg = String(pingErr.message || '').toLowerCase();
@@ -2146,7 +2150,8 @@ async function getQuestionsForStudent(supabase, token, clientMeta = null, userAg
       await supabase
         .from('log_sesi_ujian')
         .update({ last_ping_at: pingUpdate.last_ping_at })
-        .eq('id_sesi', session.id_sesi);
+        .eq('id_sesi', session.id_sesi)
+        .eq('status', 'BERLANGSUNG');
     }
   }
 
@@ -2217,7 +2222,10 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
     };
   }
 
-  const cleanAnswers = answersObj && typeof answersObj === 'object' ? answersObj : {};
+  const cleanToken = typeof token === 'string' ? token.trim() : '';
+  const cleanAnswers = answersObj && typeof answersObj === 'object' && !Array.isArray(answersObj)
+    ? answersObj
+    : {};
   const existingSnapshot = parseJsonSafe(session.assigned_question_ids, null);
   const allowedIds = Array.isArray(existingSnapshot) && existingSnapshot.length > 0 ? existingSnapshot : null;
   const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, waktuPerSoalObj, allowedIds);
@@ -2269,18 +2277,52 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
     };
   }
 
+  // Penegakan server-side AUTO_SUBMIT bila batas pelanggaran tab sudah tercapai
+  const currentViolations = Number(session.pelanggaran_tab) || 0;
+  const maxViolations = Number(examInfo.maxPelanggaranTab) || 0;
+  if (examInfo.aksiPelanggaranTab === 'AUTO_SUBMIT' && maxViolations > 0 && currentViolations >= maxViolations) {
+    const summary = await finalizeSessionSubmission(
+      supabase,
+      session,
+      examInfo,
+      cleanAnswers, // wajib raw agar tombstone "" tidak ter-resurrect
+      true,
+      'Otomatis (Batas Pelanggaran Tab Tercapai)',
+      mergedWaktuPerSoal
+    );
+    return {
+      success: false,
+      timeExpired: true,
+      forceFinished: true,
+      message: 'Batas pelanggaran tab tercapai. Ujian Anda telah dikumpulkan otomatis.',
+      resultSummary: summary
+    };
+  }
+
+  // Bersihkan key "" (tombstone PGK) sebelum disimpan ke log_sesi_ujian
+  const mergedAnswers = mergeSubmittedAnswers(session.jawaban_sementara, cleanAnswers);
   const cleanDoubtful = Array.isArray(doubtfulArr) ? doubtfulArr : [];
   const nowIso = new Date().toISOString();
 
-  const { error: syncErr } = await supabase
+  let syncQuery = supabase
     .from('log_sesi_ujian')
     .update({
-      jawaban_sementara: cleanAnswers,
+      jawaban_sementara: mergedAnswers,
       ragu_ragu: cleanDoubtful,
       waktu_per_soal: mergedWaktuPerSoal,
       last_ping_at: nowIso
     })
-    .eq('id_sesi', session.id_sesi);
+    .eq('id_sesi', session.id_sesi)
+    .eq('status', 'BERLANGSUNG');
+
+  if (session.active_token) {
+    syncQuery = syncQuery.eq('active_token', cleanToken);
+  } else if (session.token) {
+    syncQuery = syncQuery.eq('token', cleanToken);
+  }
+
+  const { data: syncedRows, error: syncErr } = await syncQuery
+    .select('id_sesi, durasi_menit');
 
   if (syncErr) {
     return {
@@ -2289,10 +2331,66 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
     };
   }
 
+  if (!Array.isArray(syncedRows) || syncedRows.length === 0) {
+    const { data: latestRows } = await supabase
+      .from('log_sesi_ujian')
+      .select('*')
+      .eq('id_sesi', session.id_sesi)
+      .limit(1);
+
+    if (!latestRows || latestRows.length === 0) {
+      return {
+        success: false,
+        sessionReset: true,
+        message: 'Sesi ujian Anda telah direset oleh pengawas. Silakan login kembali.'
+      };
+    }
+
+    const latestRow = latestRows[0];
+    if (latestRow.status === 'SELESAI') {
+      const summary = await finalizeSessionSubmission(
+        supabase,
+        latestRow,
+        examInfo,
+        cleanAnswers,
+        true,
+        undefined,
+        mergedWaktuPerSoal
+      );
+      const isStoppedByProctor = String(summary.statusPengumpulan || '').toLowerCase().includes('pengawas');
+      return {
+        success: false,
+        timeExpired: true,
+        forceFinished: isStoppedByProctor,
+        message: isStoppedByProctor
+          ? 'Ujian Anda telah dihentikan oleh pengawas. Jawaban terakhir Anda telah dikumpulkan.'
+          : 'Waktu ujian telah habis. Jawaban Anda telah dikumpulkan.',
+        resultSummary: summary
+      };
+    }
+
+    const latestToken = latestRow.active_token || latestRow.token;
+    if (latestToken && latestToken !== cleanToken) {
+      return {
+        success: false,
+        sessionKicked: true,
+        message: 'Sesi Anda telah dialihkan karena akun ini login di perangkat lain.'
+      };
+    }
+
+    return {
+      success: false,
+      message: 'Status sesi berubah saat sinkronisasi. Silakan ulangi.'
+    };
+  }
+
+  const latestDurasi = Number(syncedRows[0].durasi_menit) || Number(session.durasi_menit) || examInfo.durasiMenit;
+  const latestSisaDetik = Math.floor((startMs + latestDurasi * 60 * 1000 - Date.now()) / 1000);
+
   return {
     success: true,
-    sisaDetik,
-    durasiMenit: Number(session.durasi_menit) || examInfo.durasiMenit,
+    sisaDetik: latestSisaDetik,
+    durasiMenit: latestDurasi,
     extraMinutes: Number(session.extra_minutes) || 0,
     lastPingAt: nowIso
   };
@@ -2610,7 +2708,7 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     throw new Error('Gagal menyimpan rekap hasil ujian: ' + insertResErr.message);
   }
 
-  await supabase
+  const { error: finishLogErr } = await supabase
     .from('log_sesi_ujian')
     .update({
       status: 'SELESAI',
@@ -2620,6 +2718,10 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
       waktu_per_soal: mergedWaktuPerSoal
     })
     .eq('id_sesi', session.id_sesi);
+
+  if (finishLogErr) {
+    console.error('[FINALIZE LOG_SESI UPDATE ERROR]:', finishLogErr.message);
+  }
 
   const savedTs = insertedRows && insertedRows[0]
     ? (insertedRows[0].timestamp || nowIso)
@@ -3671,7 +3773,8 @@ async function getLiveProctoringSessions(supabase, token, idUjianFilter) {
     if (row.id_soal) {
       questionMetaMap[row.id_soal] = {
         nomorSoal: Number(row.nomor_soal) || 0,
-        jenisSoal: row.jenis_soal || 'Pilihan Ganda'
+        jenisSoal: row.jenis_soal || 'Pilihan Ganda',
+        ambangWaktuDetik: Math.max(0, Number(row.ambang_waktu_detik) || 0)
       };
     }
   });
@@ -4775,6 +4878,12 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
       message: 'Peserta belum memulai ujian. Gunakan Reset Sesi jika ingin menghapus sesi menunggu ini.'
     };
   }
+  if (sess.status === 'SELESAI') {
+    return {
+      success: false,
+      message: 'Sesi ujian ini sudah selesai dan dikumpulkan.'
+    };
+  }
   const { data: exams } = await supabase
     .from('daftar_ujian')
     .select('*')
@@ -4998,11 +5107,13 @@ function computeItemAnalysis(questions, resultRows) {
     const itemRespondents = parsedParticipants.filter(
       pt => pt.detail && Object.prototype.hasOwnProperty.call(pt.detail, q.idSoal)
     ).length;
-    const denomP = itemRespondents > 0 ? itemRespondents : N;
-    const P = correctCount / denomP;
-    let kategoriKesukaran = 'Sedang (Ideal)';
-    if (P > 0.7) kategoriKesukaran = 'Mudah';
-    else if (P < 0.3) kategoriKesukaran = 'Sukar';
+    const P = itemRespondents > 0 ? correctCount / itemRespondents : null;
+    let kategoriKesukaran = 'Belum Ada Responden';
+    if (P !== null) {
+      if (P > 0.7) kategoriKesukaran = 'Mudah';
+      else if (P < 0.3) kategoriKesukaran = 'Sukar';
+      else kategoriKesukaran = 'Sedang (Ideal)';
+    }
 
     let D = null;
     let kategoriDayaPembeda = 'Belum Cukup Data';
@@ -5049,7 +5160,7 @@ function computeItemAnalysis(questions, resultRows) {
     } else if ((D !== null && D < 0.2) || (r !== null && r < 0.15)) {
       statusButir = D !== null && D < 0 ? 'Ditolak' : 'Revisi';
       tindakLanjut = 'Periksa kembali kunci jawaban, kejelasan redaksi pertanyaan, dan pengecoh (distractor).';
-    } else if (P > 0.85 || P < 0.15) {
+    } else if (P !== null && (P > 0.85 || P < 0.15)) {
       statusButir = 'Revisi';
       tindakLanjut = P > 0.85
         ? 'Soal terlalu mudah; tingkatkan level kognitif atau pertajam pilihan pengecoh.'
