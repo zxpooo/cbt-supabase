@@ -61,7 +61,8 @@ export function sanitizeStimulusHtml(rawHtml) {
   const forbiddenTags = [
     'script', 'iframe', 'object', 'embed', 'style',
     'form', 'input', 'textarea', 'select', 'button',
-    'link', 'meta', 'base', 'applet'
+    'link', 'meta', 'base', 'applet',
+    'noscript', 'template', 'math', 'foreignobject', 'svg'
   ];
 
   forbiddenTags.forEach(tag => {
@@ -79,7 +80,7 @@ export function sanitizeStimulusHtml(rawHtml) {
       }
 
       if (
-        (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'poster') &&
+        (name === 'href' || name === 'src' || name === 'srcset' || name === 'xlink:href' || name === 'poster' || name === 'action' || name === 'formaction' || name === 'background') &&
         (val.startsWith('javascript:') || val.startsWith('data:') || val.startsWith('vbscript:'))
       ) {
         el.removeAttribute(attr.name);
