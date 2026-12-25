@@ -96,25 +96,40 @@ export function sanitizeStimulusHtml(rawHtml) {
   return doc.body.innerHTML;
 }
 
+const DEFAULT_SERVER_TIMEOUT_MS = 30000;
+
 export async function runServer(funcName, ...args) {
-  const response = await fetch('/api/cbt', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: funcName, args: args })
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), DEFAULT_SERVER_TIMEOUT_MS);
 
   let data;
   try {
-    data = await response.json();
-  } catch (e) {
-    throw new Error(`Respons server tidak valid (HTTP ${response.status}). Pastikan endpoint /api/cbt telah terdeploy.`);
-  }
+    const response = await fetch('/api/cbt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: funcName, args: args }),
+      signal: controller.signal
+    });
 
-  if (!response.ok) {
-    throw new Error((data && data.message) || `HTTP Error ${response.status}`);
-  }
+    try {
+      data = await response.json();
+    } catch (e) {
+      throw new Error(`Respons server tidak valid (HTTP ${response.status}). Pastikan endpoint /api/cbt telah terdeploy.`);
+    }
 
-  return data;
+    if (!response.ok) {
+      throw new Error((data && data.message) || `HTTP Error ${response.status}`);
+    }
+
+    return data;
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      throw new Error('Permintaan ke server melebihi batas waktu (timeout). Periksa koneksi internet Anda.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 export function switchView(viewId) {
@@ -131,9 +146,13 @@ export function togglePasswordVisibility(inputId, btn) {
   if (!inp || !btn) return;
   if (inp.type === 'password') {
     inp.type = 'text';
+    btn.setAttribute('aria-pressed', 'true');
+    btn.classList.add('text-[#0075de]');
     btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></svg>';
   } else {
     inp.type = 'password';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.classList.remove('text-[#0075de]');
     btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>';
   }
 }
