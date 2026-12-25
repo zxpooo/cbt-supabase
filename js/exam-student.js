@@ -28,7 +28,8 @@ const SYNC_QUEUE_RUNTIME = {
   pendingSubmit: false,
   isAutoSubmit: false,
   answerUpdatedAt: {},
-  clearedAnswers: {}
+  clearedAnswers: {},
+  lastExtraMinutes: null
 };
 
 function ensureAnswerSyncMeta() {
@@ -37,6 +38,7 @@ function ensureAnswerSyncMeta() {
   }
   if (!SYNC_QUEUE_RUNTIME.clearedAnswers || typeof SYNC_QUEUE_RUNTIME.clearedAnswers !== 'object' || Array.isArray(SYNC_QUEUE_RUNTIME.clearedAnswers)) {
     SYNC_QUEUE_RUNTIME.clearedAnswers = {};
+    SYNC_QUEUE_RUNTIME.lastExtraMinutes = null;
   }
 }
 
@@ -336,6 +338,7 @@ function hideOfflineQueueBanner() {
 }
 
 function scheduleQueueRetry() {
+  if (APP_STATE.role !== 'student' || !APP_STATE.token || !APP_STATE.idSesi) return;
   if (SYNC_QUEUE_RUNTIME.retryTimerId) {
     clearTimeout(SYNC_QUEUE_RUNTIME.retryTimerId);
   }
@@ -345,6 +348,7 @@ function scheduleQueueRetry() {
 
   SYNC_QUEUE_RUNTIME.retryTimerId = setTimeout(() => {
     SYNC_QUEUE_RUNTIME.retryTimerId = null;
+    if (APP_STATE.role !== 'student' || !APP_STATE.token || !APP_STATE.idSesi) return;
     flushExamSyncQueue(true);
   }, delayMs);
 }
@@ -418,6 +422,15 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
   if (SYNC_QUEUE_RUNTIME.isFlushing) return;
   SYNC_QUEUE_RUNTIME.isFlushing = true;
 
+  const reqToken = APP_STATE.token;
+  const reqSessionId = APP_STATE.idSesi;
+  const isStillActiveSession = () =>
+    APP_STATE.role === 'student' &&
+    !APP_STATE.isSimulation &&
+    Boolean(reqToken) &&
+    APP_STATE.token === reqToken &&
+    APP_STATE.idSesi === reqSessionId;
+
   const targetRev = SYNC_QUEUE_RUNTIME.rev;
   const pendingDelta = targetRev - SYNC_QUEUE_RUNTIME.syncedRev;
   renderQueueStatusIndicator('syncing', pendingDelta);
@@ -430,11 +443,13 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
     const syncAnswersPayload = buildSyncAnswersPayload();
     const res = await runServer(
       'syncStudentProgress',
-      APP_STATE.token,
+      reqToken,
       syncAnswersPayload,
       APP_STATE.doubtful || [],
       currentItemTimes
     );
+
+    if (!isStillActiveSession()) return;
 
     if (!res) {
       throw new Error('Tidak ada respons dari server.');
@@ -449,16 +464,22 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       return;
     }
 
-    // Penutupan ujian, Paksa Selesai oleh pengawas, atau waktu habis dari server
     if (res.examClosed || res.forceFinished || (res.timeExpired && res.resultSummary)) {
-      if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
-      if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
+      if (APP_STATE.timerIntervalId) {
+        clearInterval(APP_STATE.timerIntervalId);
+        APP_STATE.timerIntervalId = null;
+      }
+      if (APP_STATE.syncIntervalId) {
+        clearInterval(APP_STATE.syncIntervalId);
+        APP_STATE.syncIntervalId = null;
+      }
       const finishedId = APP_STATE.idSesi;
       clearPersistedSyncQueue(finishedId);
       clearLocalExamStorage(finishedId);
       clearLocalExamBackup(finishedId);
       APP_STATE.role = null;
       APP_STATE.token = null;
+      APP_STATE.idSesi = null;
       updateExamSyncStatus('done');
       APP_STATE.isExamStarted = false;
       APP_STATE.fullscreenResumeRequired = false;
@@ -486,7 +507,6 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       throw new Error(res.message || 'Sinkronisasi gagal.');
     }
 
-    // Sinkronisasi sisa waktu server & deteksi penambahan waktu ekstra pengawas
     if (typeof res.sisaDetik === 'number' && res.sisaDetik > 0) {
       const prevDeadlineMs = Number(APP_STATE.serverDeadlineMs) || 0;
       const newDeadlineMs = Date.now() + res.sisaDetik * 1000;
@@ -497,7 +517,16 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
         APP_STATE.examInfo.durasiMenit = res.durasiMenit;
       }
 
-      if (addedSec >= 30) {
+      const serverExtra = typeof res.extraMinutes === 'number' ? res.extraMinutes : null;
+      if (serverExtra !== null) {
+        const prevExtra = SYNC_QUEUE_RUNTIME.lastExtraMinutes;
+        if (prevExtra !== null && serverExtra > prevExtra) {
+          showToast(`Pengawas menambahkan waktu ekstra (+${serverExtra - prevExtra} menit) pada sesi ujian Anda.`, 'info');
+        } else if (prevExtra === null && serverExtra > 0 && addedSec >= 30) {
+          showToast(`Pengawas menambahkan waktu ekstra (+${serverExtra} menit) pada sesi ujian Anda.`, 'info');
+        }
+        SYNC_QUEUE_RUNTIME.lastExtraMinutes = serverExtra;
+      } else if (addedSec >= 30) {
         const addedMin = Math.max(1, Math.round(addedSec / 60));
         showToast(`Pengawas menambahkan waktu ekstra (+${addedMin} menit) pada sesi ujian Anda.`, 'info');
       }
@@ -517,12 +546,13 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       renderQueueStatusIndicator('synced', 0);
     }
   } catch (err) {
+    if (!isStillActiveSession()) return;
     const remainingDelta = SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev;
     renderQueueStatusIndicator('retrying', remainingDelta);
     scheduleQueueRetry();
   } finally {
     SYNC_QUEUE_RUNTIME.isFlushing = false;
-    if (!hitWaitingStart && SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev && navigator.onLine !== false) {
+    if (isStillActiveSession() && !hitWaitingStart && SYNC_QUEUE_RUNTIME.rev > SYNC_QUEUE_RUNTIME.syncedRev && navigator.onLine !== false) {
       if (SYNC_QUEUE_RUNTIME.debounceTimerId) clearTimeout(SYNC_QUEUE_RUNTIME.debounceTimerId);
       SYNC_QUEUE_RUNTIME.debounceTimerId = setTimeout(() => {
         SYNC_QUEUE_RUNTIME.debounceTimerId = null;
@@ -1398,6 +1428,7 @@ export function closeMobilePanels() {
 // DETEKSI PERPINDAHAN TAB / JENDELA & PEMBATASAN BROWSER
 // =========================================================================
 export function handleTabOrWindowViolation(reasonOrPayload) {
+  if (!APP_STATE.isSimulation && APP_STATE.role !== 'student') return;
   if (!APP_STATE.isSimulation && !APP_STATE.isExamStarted) return;
   if (!APP_STATE.isSimulation && (APP_STATE.isReenteringFullscreen || APP_STATE.fullscreenResumeRequired)) return;
   flushActiveItemTimer();
@@ -1439,11 +1470,22 @@ export function handleTabOrWindowViolation(reasonOrPayload) {
     return;
   }
 
-  runServer('recordTabViolation', APP_STATE.token, {
+  // [1] Tepat di sini: tangkap snapshot sesi sebelum kirim ke server
+  const reqToken = APP_STATE.token;
+  const reqSessionId = APP_STATE.idSesi;
+  if (!reqToken || !reqSessionId) return;
+
+  // [2] Pakai reqToken (bukan APP_STATE.token)
+  runServer('recordTabViolation', reqToken, {
     jenis: jenisKejadian,
     keterangan: keteranganKejadian
   })
     .then(res => {
+      // [3] Tepat di sini: guard di baris pertama dalam .then()
+      if (APP_STATE.role !== 'student' || APP_STATE.token !== reqToken || APP_STATE.idSesi !== reqSessionId) {
+        return;
+      }
+
       if (res && (res.sessionReset || res.sessionKicked)) {
         const terminatedId = APP_STATE.idSesi;
         clearPersistedSyncQueue(terminatedId);
@@ -1533,6 +1575,8 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     }
     return;
   }
+  // [0] Pengaman awal agar panggilan telat pasca-logout tidak mengunci pendingSubmit
+  if (APP_STATE.role !== 'student' || !APP_STATE.token || !APP_STATE.idSesi) return;
 
   // Kunci niat pengumpulan di antrean lokal agar tidak pernah hilang meski offline
   flushActiveItemTimer();
@@ -1544,7 +1588,11 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
   closeSubmitConfirmationModal();
   closeViolationModal(false);
 
-  if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
+  // [1] Kosongkan timerIntervalId saat clearInterval
+  if (APP_STATE.timerIntervalId) {
+    clearInterval(APP_STATE.timerIntervalId);
+    APP_STATE.timerIntervalId = null;
+  }
   if (SYNC_QUEUE_RUNTIME.debounceTimerId) {
     clearTimeout(SYNC_QUEUE_RUNTIME.debounceTimerId);
     SYNC_QUEUE_RUNTIME.debounceTimerId = null;
@@ -1567,16 +1615,32 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     renderQueueStatusIndicator('syncing', 0);
   }
 
+  // [2] Simpan snapshot token & sesi tepat sebelum try {
+  const reqToken = APP_STATE.token;
+  const reqSessionId = APP_STATE.idSesi;
+  if (!reqToken || !reqSessionId) {
+    hideLoader();
+    APP_STATE.isSubmitting = false;
+    return;
+  }
+
   try {
+    // [3] Pakai reqToken (bukan APP_STATE.token)
     const res = await runServer(
       'submitStudentExam',
-      APP_STATE.token,
+      reqToken,
       buildSyncAnswersPayload(),
       Boolean(isAutoSubmit),
       APP_STATE.waktuPerSoal || {}
     );
 
     hideLoader();
+
+    // [4] Guard stale-session tepat setelah hideLoader(); di dalam try
+    if (APP_STATE.role !== 'student' || APP_STATE.token !== reqToken || APP_STATE.idSesi !== reqSessionId) {
+      if (!APP_STATE.token) APP_STATE.isSubmitting = false;
+      return;
+    }
 
     if (!res) {
       throw new Error('Server tidak merespons.');
@@ -1601,7 +1665,11 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
       return;
     }
 
-    if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
+    // [5A] Kosongkan syncIntervalId saat clearInterval
+    if (APP_STATE.syncIntervalId) {
+      clearInterval(APP_STATE.syncIntervalId);
+      APP_STATE.syncIntervalId = null;
+    }
     const finishedSessionId = APP_STATE.idSesi;
     clearPersistedSyncQueue(finishedSessionId);
     clearLocalExamStorage(finishedSessionId);
@@ -1610,6 +1678,8 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     APP_STATE.isSubmitting = false;
     APP_STATE.role = null;
     APP_STATE.token = null;
+    // [5B] Kosongkan idSesi tepat setelah APP_STATE.token = null;
+    APP_STATE.idSesi = null;
     updateExamSyncStatus('done');
     APP_STATE.isExamStarted = false;
     APP_STATE.fullscreenResumeRequired = false;
@@ -1617,6 +1687,11 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
     renderStudentResultView(res.resultSummary);
   } catch (err) {
     hideLoader();
+    // [6] Guard stale-session tepat setelah hideLoader(); di dalam catch
+    if (APP_STATE.role !== 'student' || APP_STATE.token !== reqToken || APP_STATE.idSesi !== reqSessionId) {
+      if (!APP_STATE.token) APP_STATE.isSubmitting = false;
+      return;
+    }
     APP_STATE.isSubmitting = false;
     renderQueueStatusIndicator('retrying', 0);
     if (!isRetryAttempt) {
