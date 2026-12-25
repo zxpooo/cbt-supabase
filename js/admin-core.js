@@ -3017,7 +3017,7 @@ if (!window.__adminCoreGlobalListenersBound) {
     const modalStack = [
       ['modal-item-analysis-chart', window.closeItemAnalysisChartModal],
       ['modal-proctor-item-timing', closeProctorItemTimingModal],
-      ['modal-violation-log', window.closeViolationLogModal],
+      ['modal-violation-log', closeViolationLogModal],
       ['modal-add-extra-time', closeAddExtraTimeModal],
       ['modal-result-detail', window.closeStudentResultDetailModal],
       ['modal-print-exam-report', window.closeExamReportPrintModal],
@@ -3047,26 +3047,3 @@ if (!window.__adminCoreGlobalListenersBound) {
       window.toggleAdminMobileSidebar(false);
     }
   });
-
-    closeModalIfOpen('modal-add-extra-time', closeAddExtraTimeModal);
-    closeModalIfOpen('modal-new-exam', closeNewExamModal);
-    closeModalIfOpen('modal-dosen-account', closeDosenAccountModal);
-    closeModalIfOpen('modal-proctor-item-timing', closeProctorItemTimingModal);
-    closeModalIfOpen('modal-violation-log', window.closeViolationLogModal);
-    closeModalIfOpen('modal-result-detail', window.closeStudentResultDetailModal);
-    closeModalIfOpen('modal-item-analysis-chart', window.closeItemAnalysisChartModal);
-    closeModalIfOpen('modal-student-account', window.closeStudentAccountModal);
-    closeModalIfOpen('modal-print-qbank', window.closePrintQuestionBankModal);
-    closeModalIfOpen('modal-print-exam-report', window.closeExamReportPrintModal);
-
-    const sidebar = document.getElementById('admin-sidebar');
-    if (
-      sidebar &&
-      !sidebar.classList.contains('-translate-x-full') &&
-      typeof window.toggleAdminMobileSidebar === 'function'
-    ) {
-      window.toggleAdminMobileSidebar(false);
-    }
-  });
-}
-
