@@ -1,7 +1,7 @@
 import { APP_STATE } from './state.js';
 import { showLoader, hideLoader, showToast, escapeHtml, runServer } from './api.js';
 import {
-  refreshAdminData,
+  loadAdminDashboard,
   toggleSelectAll,
   getCheckedValues,
   confirmDestructiveAction
@@ -239,8 +239,16 @@ export async function handleSaveStudent(e) {
     password: (getStudentFieldEl('mhs-password', 's-password')?.value || '').trim()
   };
 
+  if (!payload.nama || !payload.kelas) {
+    showToast('Nama mahasiswa dan kelas wajib diisi.', 'warning');
+    return;
+  }
   if (!payload.idMahasiswa && !payload.password) {
     showToast('Password wajib diisi untuk akun mahasiswa baru.', 'warning');
+    return;
+  }
+  if (payload.password && payload.password.length < 6) {
+    showToast('Password mahasiswa minimal 6 karakter.', 'warning');
     return;
   }
 
@@ -254,11 +262,21 @@ export async function handleSaveStudent(e) {
         showToast((res && res.message) || 'Gagal menyimpan mahasiswa.', 'error');
         return;
       }
-      await refreshAdminData();
       resetStudentForm();
       closeStudentAccountModal();
-      hideLoader();
-      showToast(res.message || 'Akun mahasiswa berhasil disimpan.', 'success');
+      try {
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message || 'Akun mahasiswa berhasil disimpan.', 'success');
+      } catch (refreshErr) {
+        hideLoader();
+        showToast(
+          (res.message || 'Akun mahasiswa berhasil disimpan.') +
+            ' Namun gagal menyegarkan tabel: ' +
+            (refreshErr?.message || String(refreshErr)),
+          'warning'
+        );
+      }
     } catch (err) {
       hideLoader();
       showToast('Gagal menyimpan mahasiswa: ' + err.message, 'error');
@@ -279,9 +297,19 @@ export async function handleDeleteSingleStudent(idMahasiswa, nama) {
         showToast((res && res.message) || 'Gagal menghapus mahasiswa.', 'error');
         return;
       }
-      await refreshAdminData();
-      hideLoader();
-      showToast(res.message || 'Akun mahasiswa berhasil dihapus.', 'success');
+      try {
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message || 'Akun mahasiswa berhasil dihapus.', 'success');
+      } catch (refreshErr) {
+        hideLoader();
+        showToast(
+          (res.message || 'Akun mahasiswa berhasil dihapus.') +
+            ' Namun gagal menyegarkan tabel: ' +
+            (refreshErr?.message || String(refreshErr)),
+          'warning'
+        );
+      }
     } catch (err) {
       hideLoader();
       showToast('Gagal menghapus mahasiswa: ' + err.message, 'error');
@@ -302,9 +330,19 @@ export async function handleResetStudentSession(idMahasiswa) {
         showToast((res && res.message) || 'Gagal mereset sesi.', 'error');
         return;
       }
-      await refreshAdminData();
-      hideLoader();
-      showToast(res.message || 'Sesi ujian berhasil direset.', 'success');
+      try {
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message || 'Sesi ujian berhasil direset.', 'success');
+      } catch (refreshErr) {
+        hideLoader();
+        showToast(
+          (res.message || 'Sesi ujian berhasil direset.') +
+            ' Namun gagal menyegarkan tabel: ' +
+            (refreshErr?.message || String(refreshErr)),
+          'warning'
+        );
+      }
     } catch (err) {
       hideLoader();
       showToast('Gagal mereset sesi: ' + (err?.message || String(err)), 'error');
@@ -335,9 +373,19 @@ export async function handleBatchDeleteStudents(deleteAll) {
         showToast((res && res.message) || 'Gagal menghapus akun mahasiswa.', 'error');
         return;
       }
-      await refreshAdminData();
-      hideLoader();
-      showToast(res.message || 'Penghapusan akun mahasiswa berhasil.', 'success');
+      try {
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message || 'Penghapusan akun mahasiswa berhasil.', 'success');
+      } catch (refreshErr) {
+        hideLoader();
+        showToast(
+          (res.message || 'Penghapusan akun mahasiswa berhasil.') +
+            ' Namun gagal menyegarkan tabel: ' +
+            (refreshErr?.message || String(refreshErr)),
+          'warning'
+        );
+      }
     } catch (err) {
       hideLoader();
       showToast('Gagal menghapus akun mahasiswa: ' + err.message, 'error');
@@ -536,9 +584,12 @@ export async function handleImportStudentsFile(event) {
         rows = rawRows.filter(
           row => row && typeof row === 'object' && Object.values(row).some(v => String(v ?? '').trim() !== '')
         );
-      } else {
+      } else if (lowerName.endsWith('.csv')) {
         const text = await file.text();
         rows = parseCsvRows(text);
+      } else {
+        showToast('Format file tidak didukung. Gunakan file .xlsx, .xls, atau .csv.', 'warning');
+        return;
       }
 
       if (!rows.length) {
@@ -549,13 +600,26 @@ export async function handleImportStudentsFile(event) {
       showLoader(`Mengimpor ${rows.length} akun mahasiswa...`);
       const res = await runServer('importStudentsBatch', APP_STATE.token, rows);
       if (!res || !res.success) {
+        if (res && Number(res.importedCount) > 0) {
+          try { await loadAdminDashboard(false); } catch (_) {}
+        }
         hideLoader();
         showToast((res && res.message) || 'Gagal mengimpor data mahasiswa.', 'error');
         return;
       }
-      await refreshAdminData();
-      hideLoader();
-      showToast(res.message || 'Data mahasiswa berhasil diimpor.', 'success');
+      try {
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(res.message || 'Data mahasiswa berhasil diimpor.', 'success');
+      } catch (refreshErr) {
+        hideLoader();
+        showToast(
+          (res.message || 'Data mahasiswa berhasil diimpor.') +
+            ' Namun gagal menyegarkan tabel: ' +
+            (refreshErr?.message || String(refreshErr)),
+          'warning'
+        );
+      }
     } catch (err) {
       hideLoader();
       showToast('Gagal mengimpor file mahasiswa: ' + err.message, 'error');
