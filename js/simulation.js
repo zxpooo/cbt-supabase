@@ -284,6 +284,7 @@ export function startExamSimulation() {
   APP_STATE.token = 'SIMULATION_MODE';
   APP_STATE.idSesi = null;
   APP_STATE.isSubmitting = false;
+  APP_STATE.isExamStarted = false;
   APP_STATE.lastViolationTimestamp = 0;
   APP_STATE.violationCount = 0;
   APP_STATE.currentIndex = 0;
@@ -438,7 +439,10 @@ export function prevSimulationTourStep() {
 
 export function triggerSimulationViolationDemo() {
   APP_STATE.lastViolationTimestamp = 0;
-  handleTabOrWindowViolation('Simulasi perpindahan tab browser');
+  handleTabOrWindowViolation({
+    jenis: 'Simulasi Pindah Tab',
+    keterangan: 'Simulasi perpindahan tab browser'
+  });
 }
 
 function renderSimulationTourStep(stepIndex) {
