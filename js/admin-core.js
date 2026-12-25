@@ -3061,3 +3061,5 @@ if (!window.__adminCoreGlobalListenersBound) {
       window.toggleAdminMobileSidebar(false);
     }
   });
+}
+
