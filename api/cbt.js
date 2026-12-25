@@ -105,12 +105,13 @@ function getClientIp(req) {
 }
 
 async function recordFailedLoginAttempt(supabase, rateKey, maxAttempts = MAX_LOGIN_ATTEMPTS) {
-  if (!rateKey) return { locked: false, remaining: MAX_LOGIN_ATTEMPTS };
+  const limit = Math.max(1, Number(maxAttempts) || MAX_LOGIN_ATTEMPTS);
+  if (!rateKey) return { locked: false, remaining: limit };
   try {
     const lockoutSeconds = Math.max(30, Math.round(LOCKOUT_DURATION_MS / 1000));
     const { data, error } = await supabase.rpc('increment_login_rate_limit', {
       p_identifier: rateKey,
-      p_max_attempts: MAX_LOGIN_ATTEMPTS,
+      p_max_attempts: limit,
       p_lockout_seconds: lockoutSeconds
     });
 
@@ -120,7 +121,7 @@ async function recordFailedLoginAttempt(supabase, rateKey, maxAttempts = MAX_LOG
       const isNowLocked = Boolean(row && row.is_locked);
       return {
         locked: isNowLocked,
-        remaining: Math.max(0, MAX_LOGIN_ATTEMPTS - nextCount)
+        remaining: Math.max(0, limit - nextCount)
       };
     }
 
@@ -144,7 +145,7 @@ async function recordFailedLoginAttempt(supabase, rateKey, maxAttempts = MAX_LOG
     }
 
     const nextCount = prevCount + 1;
-    const isNowLocked = nextCount >= MAX_LOGIN_ATTEMPTS;
+    const isNowLocked = nextCount >= limit;
     const lockedUntil = isNowLocked ? new Date(nowMs + LOCKOUT_DURATION_MS).toISOString() : null;
 
     await supabase
@@ -158,11 +159,11 @@ async function recordFailedLoginAttempt(supabase, rateKey, maxAttempts = MAX_LOG
 
     return {
       locked: isNowLocked,
-      remaining: Math.max(0, MAX_LOGIN_ATTEMPTS - nextCount)
+      remaining: Math.max(0, limit - nextCount)
     };
   } catch (e) {
     console.error('[RATE LIMIT ERROR]:', e.message);
-    return { locked: false, remaining: MAX_LOGIN_ATTEMPTS };
+    return { locked: false, remaining: limit };
   }
 }
 
@@ -1680,6 +1681,21 @@ if (!studentRow || !verifyPassword(passClean, studentRow.password)) {
   }
 
   if (examInfo.statusUjian !== 'AKTIF') {
+    // Jika statusManual masih AKTIF dan hanya melewati waktu_tutup, izinkan peserta dengan
+    // sesi BERLANGSUNG (mis. mendapat waktu ekstra dari pengawas) untuk melanjutkan ujian.
+    if (examInfo.statusManual === 'AKTIF') {
+      const { session: existingSess } = await findActiveStudentSession(supabase, examInfo.idUjian, student);
+      if (existingSess && existingSess.status === 'BERLANGSUNG') {
+        if (isClientFullscreenBlocked(examInfo, clientMeta, userAgent)) {
+          return {
+            success: false,
+            fullscreenBlocked: true,
+            message: NON_FULLSCREEN_BLOCK_MESSAGE
+          };
+        }
+        return await handleExistingActiveSession(supabase, existingSess, student, examInfo);
+      }
+    }
     const tutupNote = examInfo.waktuTutup && Date.now() > new Date(examInfo.waktuTutup).getTime()
       ? ` pada ${formatDateTimeId(examInfo.waktuTutup)}`
       : '';
@@ -2443,6 +2459,69 @@ const cleanToken = typeof token === 'string' ? token.trim() : '';
     jenisKejadian = reasonOrPayload.trim();
   }
 
+  // Jalur utama: RPC atomik append_tab_violation (bebas race condition + batas 100 entri)
+  if (session.active_token) {
+    const rpcNowIso = new Date().toISOString();
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('append_tab_violation', {
+      p_id_sesi: session.id_sesi,
+      p_active_token: cleanToken,
+      p_entry: {
+        waktu: formatDateTimeId(rpcNowIso),
+        timestampIso: rpcNowIso,
+        jenis: jenisKejadian,
+        keterangan: keteranganKejadian
+      },
+      p_max_log_items: 100
+    });
+
+    if (!rpcErr && rpcData) {
+      const rpcRow = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+      if (rpcRow && rpcRow.updated === true) {
+        const nextCount = Number(rpcRow.pelanggaran_tab) || 0;
+        const maxViol = Number(examInfo?.maxPelanggaranTab) || 0;
+        const aksiViol = examInfo?.aksiPelanggaranTab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN';
+        return {
+          success: true,
+          pelanggaranTab: nextCount,
+          logCount: Number(rpcRow.log_count) || 0,
+          maxPelanggaranTab: maxViol,
+          aksiPelanggaranTab: aksiViol,
+          shouldAutoSubmit: aksiViol === 'AUTO_SUBMIT' && maxViol > 0 && nextCount >= maxViol
+        };
+      }
+      // Jika updated=false: cek apakah sesi direset, dialihkan, atau sudah selesai
+      const { data: checkRows } = await supabase
+        .from('log_sesi_ujian')
+        .select('status, active_token, token, pelanggaran_tab')
+        .eq('id_sesi', session.id_sesi)
+        .limit(1);
+      if (!checkRows || checkRows.length === 0) {
+        return {
+          success: false,
+          sessionReset: true,
+          message: 'Sesi ujian Anda telah direset oleh pengawas. Silakan login kembali.'
+        };
+      }
+      const latest = checkRows[0];
+      const latestToken = latest.active_token || latest.token;
+      if (latest.status === 'BERLANGSUNG' && latestToken && latestToken !== cleanToken) {
+        return {
+          success: false,
+          sessionKicked: true,
+          message: 'Sesi Anda telah dialihkan ke perangkat lain.'
+        };
+      }
+      return {
+        success: true,
+        pelanggaranTab: Number(latest.pelanggaran_tab) || 0
+      };
+    }
+
+    if (rpcErr) {
+      console.error('[TAB VIOLATION RPC FALLBACK]:', rpcErr.message);
+    }
+  }
+
   // Compare-and-swap retry loop (maks 5x) agar event paralel tidak menghilangkan log pelanggaran
   const MAX_RETRIES = 5;
   let currRow = session;
@@ -2685,26 +2764,39 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const nowIso = new Date().toISOString();
   const kkmValue = normalizeKkmValue(examInfo.kkm, 70);
 
-  const { data: insertedRows, error: insertResErr } = await supabase
+  const hasilInsertPayload = {
+    id_ujian: examInfo.idUjian,
+    id_sesi: session.id_sesi,
+    kode_sesi: examInfo.kodeUjian,
+    mahasiswa_id: session.mahasiswa_id || null,
+    nim: session.nim || null,
+    nama_mahasiswa: session.nama_mahasiswa,
+    kelas: session.kelas || '-',
+    nilai_akhir: nilaiAkhir,
+    total_benar: totalBenar,
+    total_salah: totalSalah,
+    pelanggaran_tab: pelanggaranTab,
+    log_pelanggaran: Array.isArray(sessionViolationsLog) ? sessionViolationsLog : [],
+    status_pengumpulan: statusPengumpulan,
+    detail_jawaban: detailJawaban,
+    waktu_per_soal: mergedWaktuPerSoal,
+    assigned_question_ids: assignedIds
+  };
+
+  let { data: insertedRows, error: insertResErr } = await supabase
     .from('hasil_ujian')
-    .insert([{
-      id_ujian: examInfo.idUjian,
-      id_sesi: session.id_sesi,
-      kode_sesi: examInfo.kodeUjian,
-      mahasiswa_id: session.mahasiswa_id || null,
-      nim: session.nim || null,
-      nama_mahasiswa: session.nama_mahasiswa,
-      kelas: session.kelas || '-',
-      nilai_akhir: nilaiAkhir,
-      total_benar: totalBenar,
-      total_salah: totalSalah,
-      pelanggaran_tab: pelanggaranTab,
-      log_pelanggaran: Array.isArray(sessionViolationsLog) ? sessionViolationsLog : [],
-      status_pengumpulan: statusPengumpulan,
-      detail_jawaban: detailJawaban,
-      waktu_per_soal: mergedWaktuPerSoal
-    }])
+    .insert([hasilInsertPayload])
     .select('timestamp');
+
+  if (insertResErr && isMissingOptionalColumnError(insertResErr, ['assigned_question_ids'])) {
+    delete hasilInsertPayload.assigned_question_ids;
+    const retryIns = await supabase
+      .from('hasil_ujian')
+      .insert([hasilInsertPayload])
+      .select('timestamp');
+    insertedRows = retryIns.data;
+    insertResErr = retryIns.error;
+  }
 
   if (insertResErr) {
     if (String(insertResErr.code || '') === '23505') {
@@ -2736,16 +2828,27 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     throw new Error('Gagal menyimpan rekap hasil ujian: ' + insertResErr.message);
   }
 
-  const { error: finishLogErr } = await supabase
+  const finishPayload = {
+    status: 'SELESAI',
+    waktu_selesai: nowIso,
+    last_ping_at: nowIso,
+    jawaban_sementara: mergedAnswers,
+    waktu_per_soal: mergedWaktuPerSoal,
+    auto_submitted_reason: (isAutoSubmit || customStatus) ? statusPengumpulan : ''
+  };
+  let { error: finishLogErr } = await supabase
     .from('log_sesi_ujian')
-    .update({
-      status: 'SELESAI',
-      waktu_selesai: nowIso,
-      last_ping_at: nowIso,
-      jawaban_sementara: mergedAnswers,
-      waktu_per_soal: mergedWaktuPerSoal
-    })
+    .update(finishPayload)
     .eq('id_sesi', session.id_sesi);
+
+  if (finishLogErr && isMissingOptionalColumnError(finishLogErr, ['auto_submitted_reason'])) {
+    delete finishPayload.auto_submitted_reason;
+    const retryFinish = await supabase
+      .from('log_sesi_ujian')
+      .update(finishPayload)
+      .eq('id_sesi', session.id_sesi);
+    finishLogErr = retryFinish.error;
+  }
 
   if (finishLogErr) {
     console.error('[FINALIZE LOG_SESI UPDATE ERROR]:', finishLogErr.message);
@@ -3349,7 +3452,7 @@ async function fetchAllMasterSoalMeta(supabase, filterExamId = null) {
 
 function buildWaitingSessionDto(sess, examMap, questionCountMap) {
   const examObj = examMap[sess.id_ujian] || {};
-  const loginMs = new Date(sess.waktu_mulai).getTime();
+  const loginMs = sess.waktu_mulai ? new Date(sess.waktu_mulai).getTime() : NaN;
   const waitingSeconds = !Number.isNaN(loginMs)
     ? Math.max(0, Math.floor((Date.now() - loginMs) / 1000))
     : 0;
@@ -4555,7 +4658,13 @@ async function saveStudentAccount(supabase, token, payload) {
 
     if (error) {
       if (String(error.code || '') === '23505') {
-        return { success: false, message: `NIM "${nim}" sudah terdaftar di sistem.` };
+        const isNamaConflict = String(error.message || '').toLowerCase().includes('nama');
+        return {
+          success: false,
+          message: isNamaConflict
+            ? `Nama mahasiswa "${nama}" sudah terdaftar di sistem.`
+            : `NIM "${nim}" sudah terdaftar di sistem.`
+        };
       }
       return { success: false, message: error.message };
     }
@@ -4744,8 +4853,11 @@ async function importStudentsBatch(supabase, token, rows) {
         .from('master_mahasiswa')
         .insert(chunk);
       if (insertErr) {
+        const isNamaConflict = String(insertErr.message || '').toLowerCase().includes('nama');
         const msg = String(insertErr.code || '') === '23505'
-          ? 'Gagal menambahkan akun baru karena terdapat NIM duplikat di database. Silakan muat ulang dan coba lagi.'
+          ? (isNamaConflict
+              ? 'Gagal menambahkan akun baru karena terdapat Nama Mahasiswa kembar (terkunci indeks unik nama). Pastikan tidak ada nama ganda atau tinjau indeks idx_master_mahasiswa_nama_unique.'
+              : 'Gagal menambahkan akun baru karena terdapat NIM duplikat di database. Silakan muat ulang dan coba lagi.')
           : ('Gagal menambahkan akun baru: ' + insertErr.message);
         return { success: false, message: msg };
       }
@@ -5081,27 +5193,40 @@ function computeItemAnalysis(questions, resultRows) {
 
   const parsedParticipants = resultRows.map(r => {
     const det = ensurePlainObject(parseJsonSafe(r.detail_jawaban, {}));
-    const itemScores = questions.map(q => (det[q.idSoal] && det[q.idSoal].benar ? 1 : 0));
-    const totalRawCorrect = itemScores.reduce((acc, v) => acc + v, 0);
+    let assignedCount = 0;
+    let totalRawCorrect = 0;
+    const itemScores = questions.map(q => {
+      const hasItem = Object.prototype.hasOwnProperty.call(det, q.idSoal);
+      if (!hasItem) return null;
+      assignedCount += 1;
+      const isBenar = det[q.idSoal] && det[q.idSoal].benar ? 1 : 0;
+      totalRawCorrect += isBenar;
+      return isBenar;
+    });
     return {
       detail: det,
       itemScores,
+      assignedCount,
       totalRawCorrect,
       nilaiAkhir: Number(r.nilai_akhir) || 0
     };
   });
 
-  const sortedByScore = parsedParticipants.slice().sort((a, b) => b.totalRawCorrect - a.totalRawCorrect);
+  const isFixedForm = parsedParticipants.every(pt => pt.assignedCount === K);
+  const sortScore = (pt) => (isFixedForm ? pt.totalRawCorrect : pt.nilaiAkhir);
+  const sortedByScore = parsedParticipants.slice().sort((a, b) => sortScore(b) - sortScore(a));
   const groupSize = N >= 10 ? Math.max(1, Math.round(N * 0.27)) : Math.max(1, Math.floor(N / 2));
   const upperGroup = sortedByScore.slice(0, groupSize);
   const lowerGroup = sortedByScore.slice(N - groupSize);
 
   let reliabilitasAlpha = null;
   let kategoriReliabilitas = 'Belum Cukup Data';
-  if (N >= 2 && K >= 2) {
+  if (!isFixedForm) {
+    kategoriReliabilitas = 'Tidak Berlaku (Paket Acak/Pool)';
+  } else if (N >= 2 && K >= 2) {
     let sumItemVar = 0;
     for (let j = 0; j < K; j++) {
-      const p = parsedParticipants.reduce((acc, pt) => acc + pt.itemScores[j], 0) / N;
+      const p = parsedParticipants.reduce((acc, pt) => acc + (pt.itemScores[j] || 0), 0) / N;
       sumItemVar += p * (1 - p);
     }
     const meanTotal = parsedParticipants.reduce((acc, pt) => acc + pt.totalRawCorrect, 0) / N;
@@ -5115,27 +5240,31 @@ function computeItemAnalysis(questions, resultRows) {
     }
   }
 
-  const catatanStatistik = N < 5
-    ? `Perhatian: Jumlah responden pada mata kuliah ini baru ${N} orang. Indeks psikometri masih bersifat indikatif hingga minimal 10–30 peserta terkumpul.`
-    : '';
+  const notes = [];
+  if (N < 5) {
+    notes.push(`Perhatian: Jumlah responden pada mata kuliah ini baru ${N} orang. Indeks psikometri masih bersifat indikatif hingga minimal 10–30 peserta terkumpul.`);
+  }
+  if (!isFixedForm) {
+    notes.push('Sebagian peserta menerima paket butir berbeda (Question Pooling/Kelompok Soal), sehingga P, D, dan r dihitung hanya dari responden penerima butir tersebut, dan KR-20 klasik dinonaktifkan.');
+  }
+  const catatanStatistik = notes.join(' ');
 
   const items = questions.map((q, j) => {
     const counts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+    const itemRespondentsList = parsedParticipants.filter(pt => pt.itemScores[j] !== null);
+    const nResp = itemRespondentsList.length;
     let correctCount = 0;
 
-    parsedParticipants.forEach(pt => {
-      if (pt.itemScores[j] === 1) correctCount++;
+    itemRespondentsList.forEach(pt => {
+      if (pt.itemScores[j] === 1) correctCount += 1;
       const ansStr = String((pt.detail[q.idSoal] && pt.detail[q.idSoal].jawaban) || '');
       ansStr.split(',').forEach(opt => {
         const k = opt.trim();
-        if (counts[k] !== undefined) counts[k]++;
+        if (counts[k] !== undefined) counts[k] += 1;
       });
     });
 
-    const itemRespondents = parsedParticipants.filter(
-      pt => pt.detail && Object.prototype.hasOwnProperty.call(pt.detail, q.idSoal)
-    ).length;
-    const P = itemRespondents > 0 ? correctCount / itemRespondents : null;
+    const P = nResp > 0 ? correctCount / nResp : null;
     let kategoriKesukaran = 'Belum Ada Responden';
     if (P !== null) {
       if (P > 0.7) kategoriKesukaran = 'Mudah';
@@ -5145,9 +5274,17 @@ function computeItemAnalysis(questions, resultRows) {
 
     let D = null;
     let kategoriDayaPembeda = 'Belum Cukup Data';
-    if (N >= 2) {
-      const pUpper = upperGroup.reduce((acc, pt) => acc + pt.itemScores[j], 0) / groupSize;
-      const pLower = lowerGroup.reduce((acc, pt) => acc + pt.itemScores[j], 0) / groupSize;
+    if (nResp >= 2) {
+      const sortedJ = isFixedForm
+        ? null
+        : itemRespondentsList.slice().sort((a, b) => sortScore(b) - sortScore(a));
+      const gSizeJ = isFixedForm
+        ? groupSize
+        : (nResp >= 10 ? Math.max(1, Math.round(nResp * 0.27)) : Math.max(1, Math.floor(nResp / 2)));
+      const upperJ = isFixedForm ? upperGroup : sortedJ.slice(0, gSizeJ);
+      const lowerJ = isFixedForm ? lowerGroup : sortedJ.slice(nResp - gSizeJ);
+      const pUpper = upperJ.reduce((acc, pt) => acc + (pt.itemScores[j] || 0), 0) / gSizeJ;
+      const pLower = lowerJ.reduce((acc, pt) => acc + (pt.itemScores[j] || 0), 0) / gSizeJ;
       D = pUpper - pLower;
       if (D >= 0.4) kategoriDayaPembeda = 'Sangat Baik';
       else if (D >= 0.3) kategoriDayaPembeda = 'Baik';
@@ -5158,15 +5295,15 @@ function computeItemAnalysis(questions, resultRows) {
 
     let r = null;
     let kategoriValiditas = 'Belum Cukup Data';
-    if (N >= 3) {
-      const meanXAll = correctCount / N;
-      const meanY = parsedParticipants.reduce((acc, pt) => acc + pt.totalRawCorrect, 0) / N;
+    if (nResp >= 3) {
+      const meanXAll = correctCount / nResp;
+      const meanY = itemRespondentsList.reduce((acc, pt) => acc + sortScore(pt), 0) / nResp;
       let num = 0;
       let denX = 0;
       let denY = 0;
-      parsedParticipants.forEach(pt => {
-        const dx = pt.itemScores[j] - meanXAll;
-        const dy = pt.totalRawCorrect - meanY;
+      itemRespondentsList.forEach(pt => {
+        const dx = (pt.itemScores[j] || 0) - meanXAll;
+        const dy = sortScore(pt) - meanY;
         num += dx * dy;
         denX += dx * dx;
         denY += dy * dy;
@@ -5182,9 +5319,11 @@ function computeItemAnalysis(questions, resultRows) {
     let statusButir = 'Diterima';
     let tindakLanjut = 'Pertahankan butir soal dalam bank soal.';
 
-    if (N < 5) {
-      statusButir = 'Indikatif (Sampel Kecil)';
-      tindakLanjut = 'Tunggu lebih banyak peserta sebelum menarik keputusan revisi permanen.';
+    if (nResp < 5) {
+      statusButir = nResp === 0 ? 'Belum Ada Responden' : 'Indikatif (Sampel Kecil)';
+      tindakLanjut = nResp === 0
+        ? 'Butir ini belum pernah diujikan kepada peserta.'
+        : 'Tunggu lebih banyak peserta sebelum menarik keputusan revisi permanen.';
     } else if ((D !== null && D < 0.2) || (r !== null && r < 0.15)) {
       statusButir = D !== null && D < 0 ? 'Ditolak' : 'Revisi';
       tindakLanjut = 'Periksa kembali kunci jawaban, kejelasan redaksi pertanyaan, dan pengecoh (distractor).';
