@@ -478,21 +478,24 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       clearPersistedSyncQueue(finishedId);
       clearLocalExamStorage(finishedId);
       clearLocalExamBackup(finishedId);
+      hideLoader();
+      APP_STATE.isSubmitting = false;
+
+      if (!res.resultSummary) {
+        // Panggil SEBELUM role/token/idSesi dikosongkan agar guard forceLogoutKickedSession tidak membatalkan redirect
+        forceLogoutKickedSession(res.message || 'Ujian telah ditutup atau diakhiri oleh pengawas.');
+        return;
+      }
+
       APP_STATE.role = null;
       APP_STATE.token = null;
       APP_STATE.idSesi = null;
-      hideLoader();
-      APP_STATE.isSubmitting = false;
       updateExamSyncStatus('done');
       APP_STATE.isExamStarted = false;
       APP_STATE.fullscreenResumeRequired = false;
       exitExamFullscreenSafe();
-      if (res.resultSummary) {
-        if (res.message) showToast(res.message, 'warning');
-        renderStudentResultView(res.resultSummary);
-      } else {
-        forceLogoutKickedSession(res.message || 'Ujian telah ditutup atau diakhiri oleh pengawas.');
-      }
+      if (res.message) showToast(res.message, 'warning');
+      renderStudentResultView(res.resultSummary);
       return;
     }
 
