@@ -21,19 +21,62 @@ function getSupabaseClient() {
 }
 
 // =========================================================================
-// KEBIJAKAN CORS WHITELIST DINAMIS
+// KEBIJAKAN CORS WHITELIST DINAMIS (PRODUCTION & PREVIEW VERCEL)
 // =========================================================================
+function normalizeOrigin(value) {
+  return String(value || '').trim().replace(/\/+$/, '').toLowerCase();
+}
+
 function getAllowedOrigins() {
   const defaultOrigins = ['https://cbt-supabase-gilt.vercel.app'];
+
+  // Otomatis mengizinkan domain produksi, branch alias, & URL unik deployment Vercel milik proyek ini
+  const vercelSystemOrigins = [
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_URL
+  ]
+    .map(host => String(host || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''))
+    .filter(Boolean)
+    .map(host => `https://${host}`);
+
+  // Tambahan domain kustom manual via Environment Variables (opsional, dipisah koma)
   const envOrigins = (process.env.ALLOWED_ORIGINS || '')
     .split(',')
-    .map(o => o.trim().replace(/\/$/, ''))
+    .map(o => normalizeOrigin(o))
     .filter(Boolean);
-  return Array.from(new Set([...defaultOrigins, ...envOrigins]));
+
+  return Array.from(
+    new Set([...defaultOrigins, ...vercelSystemOrigins, ...envOrigins].map(normalizeOrigin))
+  );
+}
+
+function isSamePreviewOrDevOrigin(req, normalizedOrigin) {
+  const isNonProduction =
+    process.env.VERCEL_ENV === 'preview' ||
+    process.env.VERCEL_ENV === 'development' ||
+    !process.env.VERCEL;
+  if (!isNonProduction) return false;
+
+  const rawHost = String(req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '')
+    .toLowerCase();
+  if (!rawHost) return false;
+
+  const defaultProto = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost) ? 'http' : 'https';
+  const rawProto = String(req.headers['x-forwarded-proto'] || defaultProto)
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const proto = rawProto === 'http' ? 'http' : 'https';
+
+  return normalizedOrigin === `${proto}://${rawHost}`;
 }
 
 function applyCorsHeaders(req, res) {
-  const origin = String(req.headers.origin || '').trim().replace(/\/$/, '');
+  const origin = normalizeOrigin(req.headers.origin);
   const allowedOrigins = getAllowedOrigins();
 
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -44,7 +87,7 @@ function applyCorsHeaders(req, res) {
     return true;
   }
 
-  if (allowedOrigins.includes(origin)) {
+  if (allowedOrigins.includes(origin) || isSamePreviewOrDevOrigin(req, origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     return true;
   }
