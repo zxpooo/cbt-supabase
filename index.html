@@ -359,10 +359,10 @@
 <body class="bg-[#f6f5f4] text-[#000000] min-h-screen flex flex-col antialiased">
 
   <!-- TOAST NOTIFICATION GLOBAL -->
-  <div id="toast-container" class="fixed top-4 right-4 z-[80] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+  <div id="toast-container" role="region" aria-live="polite" aria-label="Notifikasi sistem" class="fixed top-4 right-4 z-[80] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
 
   <!-- LOADING OVERLAY GLOBAL -->
-  <div id="global-loader" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[90] flex items-center justify-center p-4">
+  <div id="global-loader" role="status" aria-live="polite" aria-busy="true" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[90] flex items-center justify-center p-4">
     <div class="notion-modal p-6 max-w-xs w-full text-center">
       <div class="w-10 h-10 border-[3px] border-[#e6e6e6] border-t-[#0075de] rounded-full animate-spin mx-auto mb-3"></div>
       <p id="global-loader-text" class="text-[15px] font-semibold text-[#31302e]">Memproses permintaan...</p>
@@ -669,9 +669,9 @@
   </section>
 
   <!-- MODAL PERINGATAN PELANGGARAN TAB -->
-  <div id="modal-violation" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+  <div id="modal-violation" role="dialog" aria-modal="true" aria-labelledby="modal-violation-title" aria-describedby="modal-violation-message" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 text-center space-y-4">
-      <h3 class="typo-h3 text-black">Peringatan Aktivitas Ujian</h3>
+      <h3 id="modal-violation-title" class="typo-h3 text-black">Peringatan Aktivitas Ujian</h3>
       <p id="modal-violation-message" class="text-[15px] text-[#31302e] leading-relaxed">Anda terdeteksi meninggalkan halaman atau berpindah tab/jendela ujian. Aktivitas ini telah dicatat ke server.</p>
       <div class="bg-[#fceee6] rounded-[16px] py-2.5 px-4 text-[14px] font-semibold text-[#793400]">
         Total Pelanggaran Tercatat: <span id="modal-violation-total">1</span> kali
@@ -681,11 +681,11 @@
   </div>
 
   <!-- MODAL KONFIRMASI SELESAI & KIRIM UJIAN -->
-  <div id="modal-confirm-submit" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+  <div id="modal-confirm-submit" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-submit-title" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
       <div class="space-y-1.5">
         <span class="typo-eyebrow text-[#0075de]">Konfirmasi Pengumpulan</span>
-        <h3 class="typo-h2 text-black">Kirim jawaban sekarang?</h3>
+        <h3 id="modal-confirm-submit-title" class="typo-h2 text-black">Kirim jawaban sekarang?</h3>
         <p class="text-[14px] text-[#615d59]">Pastikan seluruh jawaban telah diperiksa sebelum dikirim.</p>
       </div>
       <div class="grid grid-cols-3 gap-2.5 text-center">
@@ -713,7 +713,7 @@
   </div>
 
   <!-- MODAL KONFIRMASI SEBELUM MULAI UJIAN (PRE-START GATE) -->
-  <div id="modal-exam-start" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[75] flex items-center justify-center p-4">
+  <div id="modal-exam-start" role="dialog" aria-modal="true" aria-labelledby="prestart-exam-subject" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[75] flex items-center justify-center p-4">
     <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
       <div class="space-y-1.5">
         <div class="flex items-center gap-2 flex-wrap">
@@ -761,9 +761,9 @@
   </div>
 
   <!-- MODAL RESUME 1-KLIK FULLSCREEN (MUNCUL SAAT REFRESH DI TENGAH UJIAN) -->
-  <div id="modal-fullscreen-resume" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-[75] flex items-center justify-center p-4">
+  <div id="modal-fullscreen-resume" role="dialog" aria-modal="true" aria-labelledby="modal-fullscreen-resume-title" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-[75] flex items-center justify-center p-4">
     <div class="notion-modal max-w-sm w-full p-6 sm:p-8 space-y-4 text-center">
-      <h2 class="typo-h3 text-black">Lanjutkan dalam Layar Penuh</h2>
+      <h2 id="modal-fullscreen-resume-title" class="typo-h3 text-black">Lanjutkan dalam Layar Penuh</h2>
       <p class="text-[14px] text-[#615d59] leading-relaxed">
         Sesi ujian Anda sedang berjalan dan waktu tetap dihitung. Klik tombol di bawah untuk kembali ke mode layar penuh.
       </p>
@@ -1069,7 +1069,7 @@
                   </div>
                 </div>
                 <div>
-                  <label class="block typo-eyebrow text-[#31302e] mb-1.5">Pembahasan / Rasional Jawaban</label>
+                  <label for="q-pembahasan" class="block typo-eyebrow text-[#31302e] mb-1.5">Pembahasan / Rasional Jawaban</label>
                   <textarea id="q-pembahasan" rows="2" oninput="updateLivePreview()" class="notion-input w-full px-3 py-2"></textarea>
                 </div>
                 <div class="flex justify-end pt-2">
@@ -1154,9 +1154,9 @@
           <div class="notion-card overflow-hidden">
             <div class="p-5 sm:p-6 border-b border-[#efefef] flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                <input type="text" id="filter-result-search" oninput="renderResultsTable()" placeholder="Cari nama, NIM, kelas..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-56" />
-                <select id="filter-result-class" onchange="renderResultsTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]"><option value="">Semua Kelas</option></select>
-                <select id="filter-result-sort" onchange="renderResultsTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
+                <input type="text" id="filter-result-search" aria-label="Cari hasil ujian berdasarkan nama, NIM, atau kelas" oninput="renderResultsTable()" placeholder="Cari nama, NIM, kelas..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-56" />
+                <select id="filter-result-class" aria-label="Filter hasil ujian berdasarkan kelas" onchange="renderResultsTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]"><option value="">Semua Kelas</option></select>
+                <select id="filter-result-sort" aria-label="Urutkan rekap hasil ujian" onchange="renderResultsTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
                   <option value="newest">Terbaru</option><option value="score_desc">Nilai Tertinggi</option><option value="score_asc">Nilai Terendah</option><option value="name_asc">Nama A-Z</option><option value="violation_desc">Pelanggaran Terbanyak</option>
                 </select>
               </div>
@@ -1224,11 +1224,11 @@
           <div class="notion-card overflow-hidden">
             <div class="p-5 flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                <input type="text" id="filter-proctor-search" oninput="renderLiveProctoringTable()" placeholder="Cari nama, NIM, kelas..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-52" />
-                <select id="filter-proctor-exam-scope" onchange="renderLiveProctoringTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
+                <input type="text" id="filter-proctor-search" aria-label="Cari peserta proctoring berdasarkan nama, NIM, atau kelas" oninput="renderLiveProctoringTable()" placeholder="Cari nama, NIM, kelas..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-52" />
+                <select id="filter-proctor-exam-scope" aria-label="Pilih cakupan mata kuliah proctoring" onchange="renderLiveProctoringTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
                   <option value="current">MK Aktif Saja</option><option value="all">Semua MK</option>
                 </select>
-                <select id="filter-proctor-status" onchange="renderLiveProctoringTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
+                <select id="filter-proctor-status" aria-label="Filter status peserta proctoring" onchange="renderLiveProctoringTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]">
                   <option value="all">Semua Status</option>
                   <option value="waiting">Menunggu Mulai</option>
                   <option value="online">Online</option>
@@ -1302,8 +1302,8 @@
           <div class="notion-card overflow-hidden">
             <div class="p-5 border-b border-[#efefef] flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                <input type="text" id="filter-student-search" oninput="renderAdminStudentsTable()" placeholder="Cari nama mahasiswa..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-52" />
-                <select id="filter-student-class" onchange="renderAdminStudentsTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]"><option value="">Semua Kelas</option></select>
+                <input type="text" id="filter-student-search" aria-label="Cari akun mahasiswa" oninput="renderAdminStudentsTable()" placeholder="Cari nama mahasiswa..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-52" />
+                <select id="filter-student-class" aria-label="Filter akun mahasiswa berdasarkan kelas" onchange="renderAdminStudentsTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]"><option value="">Semua Kelas</option></select>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" onclick="openStudentAccountModal('add')" class="notion-btn-primary min-h-[40px] py-1.5 px-4 text-[13.5px]">Tambah Akun</button>
@@ -1332,8 +1332,8 @@
           <div class="notion-card overflow-hidden">
             <div class="p-5 border-b border-[#efefef] flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                <input type="text" id="filter-dosen-search" oninput="renderAdminDosenTable()" placeholder="Cari nama atau NIDN..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-52" />
-                <select id="filter-dosen-status" onchange="renderAdminDosenTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]"><option value="">Semua Status</option><option value="AKTIF">AKTIF</option><option value="NONAKTIF">NONAKTIF</option></select>
+                <input type="text" id="filter-dosen-search" aria-label="Cari akun dosen berdasarkan nama atau NIDN" oninput="renderAdminDosenTable()" placeholder="Cari nama atau NIDN..." class="notion-input rounded-full min-h-[42px] py-2 px-4 text-[14px] w-full sm:w-52" />
+                <select id="filter-dosen-status" aria-label="Filter akun dosen berdasarkan status" onchange="renderAdminDosenTable()" class="bg-white border border-[#e6e6e6] rounded-full px-4 py-2 text-[13.5px] font-semibold min-h-[42px]"><option value="">Semua Status</option><option value="AKTIF">AKTIF</option><option value="NONAKTIF">NONAKTIF</option></select>
               </div>
               <button type="button" onclick="openDosenAccountModal('add')" class="notion-btn-primary min-h-[40px] py-1.5 px-4 text-[13.5px]">Tambah Dosen</button>
             </div>
@@ -1352,15 +1352,15 @@
             <h2 class="typo-h3 text-black border-b border-[#efefef] pb-3.5">Konfigurasi Mata Kuliah Terpilih</h2>
             <form id="form-admin-config" onsubmit="handleSaveConfig(event)" class="space-y-4">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Jenis / Judul Ujian</label><input type="text" id="cfg-jenis-ujian" required class="notion-input w-full px-3.5 py-2" /></div>
-                <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Mata Kuliah</label><input type="text" id="cfg-nama-mapel" required class="notion-input w-full px-3.5 py-2" /></div>
-                <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Institusi</label><input type="text" id="cfg-nama-univ" required class="notion-input w-full px-3.5 py-2" /></div>
-                <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Kelas Target</label><input type="text" id="cfg-nama-kelas" required class="notion-input w-full px-3.5 py-2" /></div>
-                <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Durasi (Menit)</label><input type="number" id="cfg-durasi" min="1" max="600" required class="notion-input w-full px-3.5 py-2" /></div>
+                <div><label for="cfg-jenis-ujian" class="block typo-eyebrow text-[#31302e] mb-1.5">Jenis / Judul Ujian</label><input type="text" id="cfg-jenis-ujian" required class="notion-input w-full px-3.5 py-2" /></div>
+                <div><label for="cfg-nama-mapel" class="block typo-eyebrow text-[#31302e] mb-1.5">Mata Kuliah</label><input type="text" id="cfg-nama-mapel" required class="notion-input w-full px-3.5 py-2" /></div>
+                <div><label for="cfg-nama-univ" class="block typo-eyebrow text-[#31302e] mb-1.5">Institusi</label><input type="text" id="cfg-nama-univ" required class="notion-input w-full px-3.5 py-2" /></div>
+                <div><label for="cfg-nama-kelas" class="block typo-eyebrow text-[#31302e] mb-1.5">Kelas Target</label><input type="text" id="cfg-nama-kelas" required class="notion-input w-full px-3.5 py-2" /></div>
+                <div><label for="cfg-durasi" class="block typo-eyebrow text-[#31302e] mb-1.5">Durasi (Menit)</label><input type="number" id="cfg-durasi" min="1" max="600" required class="notion-input w-full px-3.5 py-2" /></div>
                 <div><label for="cfg-kkm" class="block typo-eyebrow text-[#31302e] mb-1.5">KKM</label><input type="number" id="cfg-kkm" min="0" max="100" step="0.5" value="70" class="notion-input w-full px-3.5 py-2" /></div>
-                <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Kode Ujian</label><input type="text" id="cfg-kode-sesi" required class="notion-input w-full px-3.5 py-2 uppercase" /></div>
-                <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Status Ujian</label><select id="cfg-status-ujian" class="notion-input w-full px-3.5 py-2"><option value="AKTIF">AKTIF</option><option value="DITUTUP">DITUTUP</option></select></div>
-                <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Tampilkan Pembahasan?</label><select id="cfg-tampilkan-pembahasan" class="notion-input w-full px-3.5 py-2"><option value="TIDAK">TIDAK</option><option value="YA">YA</option></select></div>
+                <div><label for="cfg-kode-sesi" class="block typo-eyebrow text-[#31302e] mb-1.5">Kode Ujian</label><input type="text" id="cfg-kode-sesi" required class="notion-input w-full px-3.5 py-2 uppercase" /></div>
+                <div><label for="cfg-status-ujian" class="block typo-eyebrow text-[#31302e] mb-1.5">Status Ujian</label><select id="cfg-status-ujian" class="notion-input w-full px-3.5 py-2"><option value="AKTIF">AKTIF</option><option value="DITUTUP">DITUTUP</option></select></div>
+                <div><label for="cfg-tampilkan-pembahasan" class="block typo-eyebrow text-[#31302e] mb-1.5">Tampilkan Pembahasan?</label><select id="cfg-tampilkan-pembahasan" class="notion-input w-full px-3.5 py-2"><option value="TIDAK">TIDAK</option><option value="YA">YA</option></select></div>
                 <div><label for="cfg-waktu-buka" class="block typo-eyebrow text-[#31302e] mb-1.5">Jadwal Buka</label><input type="datetime-local" id="cfg-waktu-buka" class="notion-input w-full px-3.5 py-2" /></div>
                 <div><label for="cfg-waktu-tutup" class="block typo-eyebrow text-[#31302e] mb-1.5">Jadwal Tutup</label><input type="datetime-local" id="cfg-waktu-tutup" class="notion-input w-full px-3.5 py-2" /></div>
               </div>
@@ -1381,8 +1381,8 @@
             <div id="admin-superadmin-password-section" class="border-t border-[#efefef] pt-5 space-y-3">
               <h3 class="typo-eyebrow text-[#31302e]">Ganti Password Super Admin</h3>
               <form onsubmit="handleChangeAdminPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <input type="password" id="cfg-old-admin-pass" required placeholder="Password Lama" class="notion-input px-3.5 py-2" />
-                <input type="password" id="cfg-new-admin-pass" required minlength="6" placeholder="Password Baru (min 6)" class="notion-input px-3.5 py-2" />
+                <input type="password" id="cfg-old-admin-pass" aria-label="Password lama Super Admin" required placeholder="Password Lama" class="notion-input px-3.5 py-2" />
+                <input type="password" id="cfg-new-admin-pass" aria-label="Password baru Super Admin" required minlength="6" placeholder="Password Baru (min 6)" class="notion-input px-3.5 py-2" />
                 <button type="submit" class="notion-btn-utility">Perbarui</button>
               </form>
             </div>
@@ -1734,16 +1734,19 @@
       }, 80);
     };
 
-    window.togglePasswordVisibility = function(inputId, btnEl) {
-      const input = document.getElementById(inputId);
-      if (!input) return;
-      const isHidden = input.type === 'password';
-      input.type = isHidden ? 'text' : 'password';
-      if (btnEl) {
-        btnEl.setAttribute('aria-pressed', String(isHidden));
-        btnEl.classList.toggle('text-[#0075de]', isHidden);
-      }
-    };
+  window.togglePasswordVisibility = function(inputId, btnEl) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    if (btnEl) {
+      btnEl.setAttribute('aria-pressed', String(isHidden));
+      btnEl.classList.toggle('text-[#0075de]', isHidden);
+      btnEl.innerHTML = isHidden
+        ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg>';
+    }
+  };
 
    window.closeAdminExamMoreMenu = function(returnFocus = false) {
      const menu = document.getElementById('admin-exam-more-menu');
