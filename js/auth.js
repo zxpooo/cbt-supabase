@@ -353,7 +353,7 @@ export async function handleStudentLogin(e) {
       return;
     }
 
-    if (qRes.timeExpired) {
+    if (qRes.timeExpired || qRes.examClosed || qRes.forceFinished) {
       const expiredSessionId = APP_STATE.idSesi;
       clearPersistedSyncQueue(expiredSessionId);
       clearLocalExamStorage(expiredSessionId);
@@ -369,7 +369,10 @@ export async function handleStudentLogin(e) {
       if (qRes.resultSummary) {
         renderStudentResultView(qRes.resultSummary);
       } else {
-        showLoginAlert(qRes.message || 'Waktu ujian telah habis.', true);
+        showLoginAlert(
+          qRes.message || (qRes.timeExpired ? 'Waktu ujian telah habis.' : 'Ujian telah ditutup atau diakhiri oleh pengawas.'),
+          true
+        );
       }
       return;
     }
@@ -422,7 +425,7 @@ export async function handleStudentLogin(e) {
       openFullscreenResumeModal();
     }
 
-    showToast(res.message, 'success');
+    showToast(res.message || 'Berhasil masuk ke sesi ujian.', 'success');
   } catch (err) {
     hideLoader();
     showLoginAlert('Kesalahan jaringan: ' + err.message, true);
