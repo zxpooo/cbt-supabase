@@ -3014,15 +3014,39 @@ if (!window.__adminCoreGlobalListenersBound) {
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
 
-    const closeModalIfOpen = (modalId, closeFn) => {
+    const modalStack = [
+      ['modal-item-analysis-chart', window.closeItemAnalysisChartModal],
+      ['modal-proctor-item-timing', closeProctorItemTimingModal],
+      ['modal-violation-log', window.closeViolationLogModal],
+      ['modal-add-extra-time', closeAddExtraTimeModal],
+      ['modal-result-detail', window.closeStudentResultDetailModal],
+      ['modal-print-exam-report', window.closeExamReportPrintModal],
+      ['modal-print-qbank', window.closePrintQuestionBankModal],
+      ['modal-student-account', window.closeStudentAccountModal],
+      ['modal-dosen-account', closeDosenAccountModal],
+      ['modal-new-exam', closeNewExamModal]
+    ];
+
+    for (const [modalId, closeFn] of modalStack) {
       const el = document.getElementById(modalId);
-      if (!el || el.classList.contains('hidden')) return;
+      if (!el || el.classList.contains('hidden')) continue;
       if (typeof closeFn === 'function') {
         closeFn();
       } else {
         el.classList.add('hidden');
       }
-    };
+      return;
+    }
+
+    const sidebar = document.getElementById('admin-sidebar');
+    if (
+      sidebar &&
+      !sidebar.classList.contains('-translate-x-full') &&
+      typeof window.toggleAdminMobileSidebar === 'function'
+    ) {
+      window.toggleAdminMobileSidebar(false);
+    }
+  });
 
     closeModalIfOpen('modal-add-extra-time', closeAddExtraTimeModal);
     closeModalIfOpen('modal-new-exam', closeNewExamModal);
