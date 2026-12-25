@@ -1,6 +1,6 @@
 import { APP_STATE } from './state.js';
-import { runServer } from './api.js';
-import { executeExamSubmission } from './exam-student.js';
+import { runServer, showToast } from './api.js';
+import { executeExamSubmission, renderStudentResultView, exitExamFullscreenSafe } from './exam-student.js';
 import { forceLogoutKickedSession } from './auth.js';
 
 // =========================================================================
@@ -336,6 +336,23 @@ export async function syncProgressToServer(forceSync = false) {
       if (ind) {
         ind.classList.remove('hidden');
       }
+    } else if (res && (res.examClosed || res.forceFinished)) {
+      clearLocalExamStorage(reqSessionId);
+      APP_STATE.isExamStarted = false;
+      APP_STATE.fullscreenResumeRequired = false;
+      exitExamFullscreenSafe();
+      if (res.resultSummary) {
+        if (APP_STATE.timerIntervalId) { clearInterval(APP_STATE.timerIntervalId); APP_STATE.timerIntervalId = null; }
+        if (APP_STATE.syncIntervalId) { clearInterval(APP_STATE.syncIntervalId); APP_STATE.syncIntervalId = null; }
+        APP_STATE.role = null;
+        APP_STATE.token = null;
+        APP_STATE.idSesi = null;
+        if (res.message) showToast(res.message, 'warning');
+        renderStudentResultView(res.resultSummary);
+      } else {
+        forceLogoutKickedSession(res.message || 'Ujian telah ditutup atau diakhiri oleh pengawas.');
+      }
+      return;
     } else if (res && res.waitingStart) {
       return;
     } else if (res && res.timeExpired) {
