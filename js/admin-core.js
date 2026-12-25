@@ -859,6 +859,18 @@ export async function loadAdminDashboard(resetFormAfter) {
       ? `[${cfg.kodeUjian || '-'}] ${cfg.namaMapel || 'Mata Kuliah'}`
       : 'Belum ada mata kuliah';
   }
+  const courseHeadingTitleEl = document.getElementById('admin-course-heading-title');
+  if (courseHeadingTitleEl) {
+    courseHeadingTitleEl.textContent = visibleExams.length
+      ? `[${cfg.kodeUjian || '-'}] ${cfg.namaMapel || 'Mata Kuliah'}`
+      : 'Belum Ada Mata Kuliah Ditugaskan';
+  }
+  const courseHeadingSubtitleEl = document.getElementById('admin-course-heading-subtitle');
+  if (courseHeadingSubtitleEl) {
+    courseHeadingSubtitleEl.textContent = visibleExams.length
+      ? `${cfg.jenisUjian || 'Ujian'} • Target: ${cfg.namaKelas || 'Semua Kelas'} • Durasi: ${cfg.durasiMenit || 60} Menit`
+      : 'Hubungi Super Admin untuk penugasan mata kuliah.';
+  }
 
   renderAdminQuestionsTable();
   updateQuestionsTabBadge();
@@ -2370,6 +2382,8 @@ export function openProctorViolationLogModal(sessionId) {
 
 export function closeViolationLogModal() {
   document.getElementById('modal-violation-log')?.classList.add('hidden');
+  const bodyEl = document.getElementById('vlog-modal-body');
+  if (bodyEl) bodyEl.innerHTML = '';
 }
 
 export function openProctorItemTimingModal(sessionId) {
