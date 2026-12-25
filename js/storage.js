@@ -332,6 +332,14 @@ export async function syncProgressToServer(forceSync = false) {
       if (typeof res.sisaDetik === 'number' && Number.isFinite(res.sisaDetik)) {
         APP_STATE.serverDeadlineMs = Date.now() + Math.max(0, res.sisaDetik) * 1000;
       }
+    if (typeof res.extraMinutes === 'number' && Number.isFinite(res.extraMinutes)) {
+      if (typeof APP_STATE.lastExtraMinutes === 'number' && res.extraMinutes > APP_STATE.lastExtraMinutes) {
+        const added = res.extraMinutes - APP_STATE.lastExtraMinutes;
+        showToast(`Pengawas menambahkan +${added} menit waktu ekstra.`, 'info');
+      }
+      APP_STATE.lastExtraMinutes = res.extraMinutes;
+    }
+
       const ind = document.getElementById('exam-sync-indicator');
       if (ind) {
         ind.classList.remove('hidden');
@@ -341,23 +349,69 @@ export async function syncProgressToServer(forceSync = false) {
       APP_STATE.isExamStarted = false;
       APP_STATE.fullscreenResumeRequired = false;
       exitExamFullscreenSafe();
-      if (res.resultSummary) {
-        if (APP_STATE.timerIntervalId) { clearInterval(APP_STATE.timerIntervalId); APP_STATE.timerIntervalId = null; }
-        if (APP_STATE.syncIntervalId) { clearInterval(APP_STATE.syncIntervalId); APP_STATE.syncIntervalId = null; }
-        APP_STATE.role = null;
-        APP_STATE.token = null;
-        APP_STATE.idSesi = null;
-        if (res.message) showToast(res.message, 'warning');
-        renderStudentResultView(res.resultSummary);
-      } else {
+    if (res.resultSummary) {
+      if (APP_STATE.timerIntervalId) { clearInterval(APP_STATE.timerIntervalId); APP_STATE.timerIntervalId = null; }
+      if (APP_STATE.syncIntervalId) { clearInterval(APP_STATE.syncIntervalId); APP_STATE.syncIntervalId = null; }
+      if (APP_STATE.fullscreenReenterTimerId) { clearTimeout(APP_STATE.fullscreenReenterTimerId); APP_STATE.fullscreenReenterTimerId = null; }
+      ['modal-fullscreen-resume', 'modal-violation', 'modal-confirm-submit', 'modal-exam-start'].forEach(id => {
+        document.getElementById(id)?.classList.add('hidden');
+      });
+      updateExamSyncStatus('done');
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.answers = {};
+      APP_STATE.doubtful = [];
+      APP_STATE.waktuPerSoal = {};
+      APP_STATE.activeQuestionId = null;
+      APP_STATE.activeQuestionEnteredAt = 0;
+      APP_STATE.violationCount = 0;
+      APP_STATE.serverDeadlineMs = 0;
+      APP_STATE.preStartInfo = null;
+      APP_STATE.lastExtraMinutes = null;
+      APP_STATE.isDirty = false;
+      APP_STATE.isSubmitting = false;
+      if (res.message) showToast(res.message, 'warning');
+      renderStudentResultView(res.resultSummary);
+    } else {
         forceLogoutKickedSession(res.message || 'Ujian telah ditutup atau diakhiri oleh pengawas.');
       }
       return;
     } else if (res && res.waitingStart) {
       return;
-    } else if (res && res.timeExpired) {
+  } else if (res && res.timeExpired) {
+    if (res.resultSummary) {
+      clearLocalExamStorage(reqSessionId);
+      APP_STATE.isExamStarted = false;
+      APP_STATE.fullscreenResumeRequired = false;
+      exitExamFullscreenSafe();
+      if (APP_STATE.timerIntervalId) { clearInterval(APP_STATE.timerIntervalId); APP_STATE.timerIntervalId = null; }
+      if (APP_STATE.syncIntervalId) { clearInterval(APP_STATE.syncIntervalId); APP_STATE.syncIntervalId = null; }
+      if (APP_STATE.fullscreenReenterTimerId) { clearTimeout(APP_STATE.fullscreenReenterTimerId); APP_STATE.fullscreenReenterTimerId = null; }
+      ['modal-fullscreen-resume', 'modal-violation', 'modal-confirm-submit', 'modal-exam-start'].forEach(id => {
+        document.getElementById(id)?.classList.add('hidden');
+      });
+      updateExamSyncStatus('done');
+      APP_STATE.role = null;
+      APP_STATE.token = null;
+      APP_STATE.idSesi = null;
+      APP_STATE.answers = {};
+      APP_STATE.doubtful = [];
+      APP_STATE.waktuPerSoal = {};
+      APP_STATE.activeQuestionId = null;
+      APP_STATE.activeQuestionEnteredAt = 0;
+      APP_STATE.violationCount = 0;
+      APP_STATE.serverDeadlineMs = 0;
+      APP_STATE.preStartInfo = null;
+      APP_STATE.lastExtraMinutes = null;
+      APP_STATE.isDirty = false;
+      APP_STATE.isSubmitting = false;
+      if (res.message) showToast(res.message, 'warning');
+      renderStudentResultView(res.resultSummary);
+    } else {
       executeExamSubmission(true);
     }
+  }
   } catch (e) {
     const isSameActiveSession =
       APP_STATE.role === 'student' &&
