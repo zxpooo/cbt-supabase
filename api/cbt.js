@@ -56,6 +56,7 @@ function applyCorsHeaders(req, res) {
 // RATE LIMITER LOGIN (TAHAN COLD START VERCEL & PER-AKUN)
 // =========================================================================
 const MAX_LOGIN_ATTEMPTS = 5;
+const MAX_IP_LOGIN_ATTEMPTS = 60; // Aman untuk 1 kelas di balik 1 IP NAT kampus
 const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // Kunci sementara 5 menit
 
 async function checkLoginRateLimit(supabase, rateKey) {
@@ -103,7 +104,7 @@ function getClientIp(req) {
   return 'unknown';
 }
 
-async function recordFailedLoginAttempt(supabase, rateKey) {
+async function recordFailedLoginAttempt(supabase, rateKey, maxAttempts = MAX_LOGIN_ATTEMPTS) {
   if (!rateKey) return { locked: false, remaining: MAX_LOGIN_ATTEMPTS };
   try {
     const lockoutSeconds = Math.max(30, Math.round(LOCKOUT_DURATION_MS / 1000));
@@ -1601,8 +1602,11 @@ async function verifyStudentLogin(supabase, identifierInput, passwordInput, kode
     return (rNim && rNim === needle) || (rNama && rNama === needle);
   });
 
-  if (!studentRow || !verifyPassword(passClean, studentRow.password)) {
-    const failInfo = await recordFailedLoginAttempt(supabase, rateKey);
+if (!studentRow || !verifyPassword(passClean, studentRow.password)) {
+  const [failInfo] = await Promise.all([
+    recordFailedLoginAttempt(supabase, rateKey, MAX_LOGIN_ATTEMPTS),
+    ipRateKey ? recordFailedLoginAttempt(supabase, ipRateKey, MAX_IP_LOGIN_ATTEMPTS) : Promise.resolve(null)
+  ]);
     const suffix = failInfo.locked
       ? ' Akun dikunci selama 5 menit karena 5 kali percobaan gagal.'
       : ` (Sisa percobaan: ${failInfo.remaining} kali)`;
@@ -2138,22 +2142,27 @@ async function getQuestionsForStudent(supabase, token, clientMeta = null, userAg
   if (needSaveSnapshot && assignedIds.length > 0) pingUpdate.assigned_question_ids = assignedIds;
   if (needSaveOptOrders && Object.keys(optionOrdersMap).length > 0) pingUpdate.option_orders = optionOrdersMap;
 
-  const { error: pingErr } = await supabase
-    .from('log_sesi_ujian')
-    .update(pingUpdate)
-    .eq('id_sesi', session.id_sesi)
-    .eq('status', 'BERLANGSUNG');
+const cleanTokenForPing = typeof token === 'string' ? token.trim() : '';
+let pingQuery = supabase
+  .from('log_sesi_ujian')
+  .update(pingUpdate)
+  .eq('id_sesi', session.id_sesi)
+  .eq('status', 'BERLANGSUNG');
+if (session.active_token) pingQuery = pingQuery.eq('active_token', cleanTokenForPing);
+const { error: pingErr } = await pingQuery;
 
-  if (pingErr && (needSaveSnapshot || needSaveOptOrders)) {
-    const errMsg = String(pingErr.message || '').toLowerCase();
-    if (errMsg.includes('assigned_question_ids') || errMsg.includes('option_orders') || errMsg.includes('column')) {
-      await supabase
-        .from('log_sesi_ujian')
-        .update({ last_ping_at: pingUpdate.last_ping_at })
-        .eq('id_sesi', session.id_sesi)
-        .eq('status', 'BERLANGSUNG');
-    }
+if (pingErr && (needSaveSnapshot || needSaveOptOrders)) {
+  const errMsg = String(pingErr.message || '').toLowerCase();
+  if (errMsg.includes('assigned_question_ids') || errMsg.includes('option_orders') || errMsg.includes('column')) {
+    let fallbackPing = supabase
+      .from('log_sesi_ujian')
+      .update({ last_ping_at: pingUpdate.last_ping_at })
+      .eq('id_sesi', session.id_sesi)
+      .eq('status', 'BERLANGSUNG');
+    if (session.active_token) fallbackPing = fallbackPing.eq('active_token', cleanTokenForPing);
+    await fallbackPing;
   }
+}
 
   const questions = assignedRows.map(row => ({
     idSoal: row.id_soal,
@@ -2322,7 +2331,7 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
   }
 
   const { data: syncedRows, error: syncErr } = await syncQuery
-    .select('id_sesi, durasi_menit');
+.select('id_sesi, durasi_menit, extra_minutes');
 
   if (syncErr) {
     return {
@@ -2391,7 +2400,10 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
     success: true,
     sisaDetik: latestSisaDetik,
     durasiMenit: latestDurasi,
-    extraMinutes: Number(session.extra_minutes) || 0,
+extraMinutes:
+  syncedRows[0].extra_minutes !== undefined && syncedRows[0].extra_minutes !== null
+    ? (Number(syncedRows[0].extra_minutes) || 0)
+    : (Number(session.extra_minutes) || 0),
     lastPingAt: nowIso
   };
 }
@@ -2420,6 +2432,7 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
     };
   }
 
+const cleanToken = typeof token === 'string' ? token.trim() : '';
   let jenisKejadian = 'Pindah Tab / Jendela';
   let keteranganKejadian = 'Peserta terdeteksi meninggalkan layar ujian';
 
@@ -2436,11 +2449,11 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     if (attempt > 0) {
-      const { data: freshRows, error: freshErr } = await supabase
-        .from('log_sesi_ujian')
-        .select('status, pelanggaran_tab, log_pelanggaran')
-        .eq('id_sesi', session.id_sesi)
-        .limit(1);
+    const { data: freshRows, error: freshErr } = await supabase
+      .from('log_sesi_ujian')
+      .select('status, active_token, token, pelanggaran_tab, log_pelanggaran')
+      .eq('id_sesi', session.id_sesi)
+      .limit(1);
 
       if (freshErr || !freshRows || freshRows.length === 0) {
         return {
@@ -2449,6 +2462,14 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
         };
       }
       currRow = freshRows[0];
+    const latestActiveToken = currRow.active_token || currRow.token;
+    if (currRow.status === 'BERLANGSUNG' && latestActiveToken && latestActiveToken !== cleanToken) {
+      return {
+        success: false,
+        sessionKicked: true,
+        message: 'Sesi Anda telah dialihkan ke perangkat lain.'
+      };
+    }
       if (currRow.status !== 'BERLANGSUNG') {
         return {
           success: true,
@@ -2473,14 +2494,21 @@ async function recordTabViolation(supabase, token, reasonOrPayload) {
       keterangan: keteranganKejadian
     });
 
-    let updQuery = supabase
-      .from('log_sesi_ujian')
-      .update({
-        pelanggaran_tab: nextCount,
-        log_pelanggaran: logsArray,
-        last_ping_at: nowIso
-      })
-      .eq('id_sesi', session.id_sesi);
+  let updQuery = supabase
+    .from('log_sesi_ujian')
+    .update({
+      pelanggaran_tab: nextCount,
+      log_pelanggaran: logsArray,
+      last_ping_at: nowIso
+    })
+    .eq('id_sesi', session.id_sesi)
+    .eq('status', 'BERLANGSUNG');
+
+  if (currRow.active_token) {
+    updQuery = updQuery.eq('active_token', cleanToken);
+  } else if (currRow.token) {
+    updQuery = updQuery.eq('token', cleanToken);
+  }
 
     updQuery = rawCurrCount === null || rawCurrCount === undefined
       ? updQuery.is('pelanggaran_tab', null)
