@@ -1,6 +1,6 @@
 import { APP_STATE, DEFAULT_CBT_GUIDE_HTML } from './state.js';
 import { showLoader, hideLoader, showToast, escapeHtml, runServer, switchView } from './api.js';
-import { restoreExamProgress, clearLocalExamStorage, updateExamSyncStatus, sanitizeGuideHtml } from './storage.js';
+import { restoreExamProgress, clearLocalExamStorage, clearLocalExamBackup, updateExamSyncStatus, sanitizeGuideHtml } from './storage.js';
 import {
   startStudentExamSession,
   renderStudentResultView,
@@ -220,6 +220,7 @@ export async function handleStudentLogin(e) {
       hideLoader();
       clearPersistedSyncQueue(res.idSesi);
       clearLocalExamStorage(res.idSesi);
+      clearLocalExamBackup(res.idSesi);
       APP_STATE.role = null;
       APP_STATE.token = null;
       APP_STATE.idSesi = null;
@@ -307,13 +308,6 @@ export async function handleStudentLogin(e) {
     if (statusSesi === 'MENUNGGU_MULAI') {
       hideLoader();
       if (isFullscreenRequired() && !clientMeta.fullscreenSupported) {
-        APP_STATE.role = null;
-        APP_STATE.token = null;
-        APP_STATE.idSesi = null;
-        APP_STATE.student = null;
-        APP_STATE.examInfo = null;
-        APP_STATE.isExamStarted = false;
-        updateExamSyncStatus('done');
         clearFailedStudentLoginState();
         showLoginAlert(
           'Ujian ini mewajibkan mode layar penuh (Fullscreen). Perangkat atau browser ini tidak mendukung layar penuh (misalnya Safari atau browser di iPhone). Silakan gunakan Google Chrome, Microsoft Edge, atau Firefox di laptop/PC maupun HP Android.',
@@ -357,6 +351,7 @@ export async function handleStudentLogin(e) {
       const expiredSessionId = APP_STATE.idSesi;
       clearPersistedSyncQueue(expiredSessionId);
       clearLocalExamStorage(expiredSessionId);
+      clearLocalExamBackup(expiredSessionId);
       APP_STATE.role = null;
       APP_STATE.token = null;
       APP_STATE.idSesi = null;
@@ -589,8 +584,10 @@ export function resetToLogin() {
   APP_STATE.doubtful = [];
   APP_STATE.isSubmitting = false;
   updateExamSyncStatus('done');
-  document.getElementById('form-login-student')?.reset();
-  document.getElementById('form-login-admin')?.reset();
+  const oldAdminPassEl = document.getElementById('cfg-old-admin-pass');
+  const newAdminPassEl = document.getElementById('cfg-new-admin-pass');
+  if (oldAdminPassEl) oldAdminPassEl.value = '';
+  if (newAdminPassEl) newAdminPassEl.value = '';
   hideLoginAlert();
   switchView('view-login');
   loadPublicExamList();
@@ -604,6 +601,7 @@ export function forceLogoutKickedSession(reasonMessage) {
   const kickedSessionId = APP_STATE.idSesi;
   if (kickedSessionId) {
     clearLocalExamStorage(kickedSessionId);
+    clearLocalExamBackup(kickedSessionId);
   }
 
   const msg = reasonMessage || 'Sesi Anda dihentikan otomatis karena akun ini login di perangkat lain.';
