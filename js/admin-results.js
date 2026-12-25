@@ -756,7 +756,10 @@ export function renderStudentResultDetailBody() {
     const keyChoices = q.kunciJawaban ? String(q.kunciJawaban).split(',').map(s => s.trim().toUpperCase()) : [];
 
     const optionKeys = ['A', 'B', 'C', 'D', 'E'].filter(k => {
-      if (k === 'E') return Boolean(q['pilihan' + k] && String(q['pilihan' + k]).trim());
+      if (k === 'E') {
+        const eVal = q.pilihanE ?? q.opsiE ?? '';
+        return Boolean(String(eVal).trim());
+      }
       return true;
     });
 
