@@ -1770,3 +1770,4 @@ export function renderStudentResultView(summary) {
     lockedNotice.classList.remove('hidden');
   }
 }
+
