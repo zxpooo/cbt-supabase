@@ -4430,6 +4430,7 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
   }
 
   const hasOptional = Object.keys(optionalMeta).length > 0;
+  let optionalSkipped = false;
   let { error } = await supabase
     .from('master_soal')
     .upsert([hasOptional ? Object.assign({}, baseRow, optionalMeta) : baseRow], { onConflict: 'id_soal' });
@@ -4439,17 +4440,22 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
       .from('master_soal')
       .upsert([baseRow], { onConflict: 'id_soal' });
     error = retry.error;
+    optionalSkipped = true;
   }
 
   if (error) {
     return { success: false, message: 'Gagal menyimpan soal: ' + error.message };
   }
 
+  const note = optionalSkipped
+    ? ' (Catatan: kolom aktif/kelompok_soal belum tersedia di schema master_soal sehingga tidak tersimpan.)'
+    : '';
   return {
     success: true,
-    message: isEdit ? `Soal Nomor ${baseRow.nomor_soal} berhasil diperbarui.` : `Soal Nomor ${baseRow.nomor_soal} berhasil ditambahkan.`
+    message: (isEdit
+      ? `Soal Nomor ${baseRow.nomor_soal} berhasil diperbarui.`
+      : `Soal Nomor ${baseRow.nomor_soal} berhasil ditambahkan.`) + note
   };
-}
 
 async function deleteSingleQuestion(supabase, token, idSoal, idUjianParam) {
   const staffCtx = await requireStaffContext(supabase, token);
@@ -4480,44 +4486,44 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
     return { success: false, message: 'Data soal kosong.' };
   }
 
-  let hasOptionalCols = false;
-  const formattedPairs = rows
-    .filter(r => String(r.Teks_Soal || r.teks_soal || '').trim() !== '')
-    .map((r, idx) => {
-      const rawId = String(r.ID_Soal || r.id_soal || '').trim();
-      const rawJenis = String(r.Jenis_Soal || r.jenis_soal || 'Pilihan Ganda').trim();
-      const base = {
-        id_soal: rawId || generateRandomId('SOAL'),
-        id_ujian: targetIdUjian,
-        nomor_soal: Number(r.Nomor_Soal || r.nomor_soal) || (idx + 1),
-        jenis_soal: rawJenis === 'Pilihan Ganda Kompleks' ? 'Pilihan Ganda Kompleks' : 'Pilihan Ganda',
-        teks_stimulus: String(r.Teks_Stimulus || r.teks_stimulus || ''),
-        gambar_stimulus_url: String(r.Gambar_Stimulus_URL || r.gambar_stimulus_url || '').trim(),
-        teks_soal: String(r.Teks_Soal || r.teks_soal || '').trim(),
-        gambar_soal_url: String(r.Gambar_Soal_URL || r.gambar_soal_url || '').trim(),
-        pilihan_a: String(r.Pilihan_A || r.pilihan_a || '').trim(),
-        pilihan_b: String(r.Pilihan_B || r.pilihan_b || '').trim(),
-        pilihan_c: String(r.Pilihan_C || r.pilihan_c || '').trim(),
-        pilihan_d: String(r.Pilihan_D || r.pilihan_d || '').trim(),
-        pilihan_e: String(r.Pilihan_E || r.pilihan_e || '').trim(),
-        kunci_jawaban: normalizeAnswerKey(r.Kunci_Jawaban || r.kunci_jawaban || 'A'),
-        pembahasan: String(r.Pembahasan || r.pembahasan || '').trim(),
-        bobot: parseBobotOrDefault(r.Bobot ?? r.bobot, 10),
-        ambang_waktu_detik: Math.max(0, parseInt(r.Ambang_Waktu_Detik || r.ambang_waktu_detik, 10) || 0)
-      };
+  const validRows = rows.filter(r => String(r.Teks_Soal || r.teks_soal || '').trim() !== '');
+  const anyHasAktif = validRows.some(r => r.Aktif !== undefined || r.aktif !== undefined);
+  const anyHasKelompok = validRows.some(r => r.Kelompok_Soal !== undefined || r.kelompok_soal !== undefined);
+  const hasOptionalCols = anyHasAktif || anyHasKelompok;
 
-      const hasAktif = r.Aktif !== undefined || r.aktif !== undefined;
-      const hasKelompok = r.Kelompok_Soal !== undefined || r.kelompok_soal !== undefined;
-      if (hasAktif || hasKelompok) {
-        hasOptionalCols = true;
-      }
+  const formattedPairs = validRows.map((r, idx) => {
+    const rawId = String(r.ID_Soal || r.id_soal || '').trim();
+    const rawJenis = String(r.Jenis_Soal || r.jenis_soal || 'Pilihan Ganda').trim();
+    const base = {
+      id_soal: rawId || generateRandomId('SOAL'),
+      id_ujian: targetIdUjian,
+      nomor_soal: Number(r.Nomor_Soal || r.nomor_soal) || (idx + 1),
+      jenis_soal: rawJenis === 'Pilihan Ganda Kompleks' ? 'Pilihan Ganda Kompleks' : 'Pilihan Ganda',
+      teks_stimulus: String(r.Teks_Stimulus || r.teks_stimulus || ''),
+      gambar_stimulus_url: String(r.Gambar_Stimulus_URL || r.gambar_stimulus_url || '').trim(),
+      teks_soal: String(r.Teks_Soal || r.teks_soal || '').trim(),
+      gambar_soal_url: String(r.Gambar_Soal_URL || r.gambar_soal_url || '').trim(),
+      pilihan_a: String(r.Pilihan_A || r.pilihan_a || '').trim(),
+      pilihan_b: String(r.Pilihan_B || r.pilihan_b || '').trim(),
+      pilihan_c: String(r.Pilihan_C || r.pilihan_c || '').trim(),
+      pilihan_d: String(r.Pilihan_D || r.pilihan_d || '').trim(),
+      pilihan_e: String(r.Pilihan_E || r.pilihan_e || '').trim(),
+      kunci_jawaban: normalizeAnswerKey(r.Kunci_Jawaban || r.kunci_jawaban || 'A'),
+      pembahasan: String(r.Pembahasan || r.pembahasan || '').trim(),
+      bobot: parseBobotOrDefault(r.Bobot ?? r.bobot, 10),
+      ambang_waktu_detik: Math.max(0, parseInt(r.Ambang_Waktu_Detik || r.ambang_waktu_detik, 10) || 0)
+    };
 
-      const withMeta = Object.assign({}, base);
-      if (hasAktif) withMeta.aktif = parseAktifFlag(r.Aktif !== undefined ? r.Aktif : r.aktif);
-      if (hasKelompok) withMeta.kelompok_soal = String(r.Kelompok_Soal ?? r.kelompok_soal ?? '').trim() || null;
+    const withMeta = Object.assign({}, base);
+    if (anyHasAktif) {
+      withMeta.aktif = parseAktifFlag(r.Aktif !== undefined ? r.Aktif : r.aktif);
+    }
+    if (anyHasKelompok) {
+      withMeta.kelompok_soal = String(r.Kelompok_Soal ?? r.kelompok_soal ?? '').trim() || null;
+    }
 
-      return { base, withMeta };
-    });
+    return { base, withMeta };
+  });
 
   if (formattedPairs.length === 0) {
     return { success: false, message: 'Tidak ada baris soal valid (kolom Teks_Soal kosong).' };
@@ -4553,6 +4559,7 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
   }
 
   let useBaseOnly = !hasOptionalCols;
+  let optionalSkipped = false;
   const UPSERT_CHUNK_SIZE = 200;
   for (let i = 0; i < formattedPairs.length; i += UPSERT_CHUNK_SIZE) {
     const slice = formattedPairs.slice(i, i + UPSERT_CHUNK_SIZE);
@@ -4563,6 +4570,7 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
 
     if (error && !useBaseOnly && isMissingOptionalColumnError(error, ['aktif', 'kelompok_soal'])) {
       useBaseOnly = true;
+      optionalSkipped = true;
       const retry = await supabase
         .from('master_soal')
         .upsert(slice.map(item => item.base), { onConflict: 'id_soal' });
@@ -4574,9 +4582,12 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
     }
   }
 
+  const note = optionalSkipped
+    ? ' (Catatan: kolom aktif/kelompok_soal belum tersedia di schema master_soal sehingga diabaikan.)'
+    : '';
   return {
     success: true,
-    message: `Berhasil mengimpor ${formattedPairs.length} butir soal ke mata kuliah aktif.`
+    message: `Berhasil mengimpor ${formattedPairs.length} butir soal ke mata kuliah aktif.${note}`
   };
 }
 
