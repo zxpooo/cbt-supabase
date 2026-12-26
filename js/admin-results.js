@@ -728,9 +728,12 @@ export function renderStudentResultDetailBody() {
   }
 
   container.innerHTML = legacyNotice + timingSummaryHtml + filteredItems.map(({ q, studentAns, isCorrect, earnedScore, itemSeconds, isFastItem, isWarnItem }) => {
+    const isPartial = !isCorrect && Number(earnedScore) > 0;
     const statusBadge = isCorrect
       ? `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Benar</span>`
-      : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Salah</span>`;
+      : isPartial
+        ? `<span class="notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Parsial</span>`
+        : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Salah</span>`;
 
     const timingBadgeHtml = itemSeconds !== null
       ? `<span class="notion-pill px-2.5 py-0.5 inline-flex items-center gap-1 text-[11.5px] font-mono ${
@@ -1574,7 +1577,9 @@ function ensureItemAnalysisEnhancementsUi() {
         <div id="analysis-status-legend" class="flex flex-wrap items-center gap-3 text-[12px] text-[#31302e]"></div>
       </div>
     `;
-    panel.insertBefore(summaryCard, tableCard);
+    if (tableCard.parentNode) {
+      tableCard.parentNode.insertBefore(summaryCard, tableCard);
+    }
   }
 
   if (!document.getElementById('modal-item-analysis-chart')) {
@@ -1980,7 +1985,7 @@ function ensureExamReportPrintUi() {
     const modalWrap = document.createElement('div');
     modalWrap.innerHTML = `
       <div id="modal-print-exam-report" onclick="if(event.target === this) closeExamReportPrintModal()"
-        class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[65] flex items-center justify-center p-4">
         <div class="notion-modal max-w-xl w-full p-6 space-y-5 bg-white">
           <div class="flex items-center justify-between border-b border-[#e6e6e6] pb-3.5">
             <h3 class="notion-title text-[#000000] flex items-center gap-2">
@@ -2568,4 +2573,6 @@ function ensureResultsBatchDeleteDropdownUi() {
   });
 }
 
-window.handleBatchDeleteResults = handleBatchDeleteResults;
+window.openStudentResultDetailModal = openStudentResultDetailModal;
+window.closeStudentResultDetailModal = closeStudentResultDetailModal;
+window.exportResultsToCsv = exportResultsToCsv;
