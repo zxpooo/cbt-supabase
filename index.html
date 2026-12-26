@@ -1391,6 +1391,18 @@
                 <div><label for="cfg-acak-opsi" class="block typo-eyebrow text-[#31302e] mb-1.5">Acak Opsi</label><select id="cfg-acak-opsi" class="notion-input w-full px-3 py-2"><option value="TIDAK">TIDAK</option><option value="YA">YA</option></select></div>
                 <div><label for="cfg-jumlah-tampil" class="block typo-eyebrow text-[#31302e] mb-1.5">Pooling (0=Semua)</label><input type="number" id="cfg-jumlah-tampil" min="0" value="0" class="notion-input w-full px-3 py-2" /></div>
               </div>
+              <div>
+                <label for="cfg-gunakan-kelompok" class="block typo-eyebrow text-[#31302e] mb-1.5">
+                  Gunakan Kelompok Soal (Varian Setara)
+                </label>
+                <select id="cfg-gunakan-kelompok" class="notion-input w-full px-3 py-2">
+                  <option value="TIDAK">Tidak (Tampilkan Semua Soal Aktif)</option>
+                  <option value="YA">Ya (Acak 1 Soal per Kelompok_Soal)</option>
+                </select>
+                <p class="text-[12px] text-[#615d59] mt-1">
+                  Jika aktif, soal dengan label Kelompok_Soal yang sama diacak sehingga tiap peserta hanya menerima 1 varian per kelompok.
+                </p>
+              </div>
               <div class="bg-[#f6f5f4] rounded-[18px] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3.5">
                 <div><label for="cfg-max-pelanggaran" class="block typo-eyebrow text-[#31302e] mb-1.5">Maks Tab (0=Tak Terbatas)</label><input type="number" id="cfg-max-pelanggaran" min="0" value="0" class="notion-input w-full px-3 py-2" /></div>
                 <div><label for="cfg-aksi-pelanggaran" class="block typo-eyebrow text-[#31302e] mb-1.5">Aksi Pelanggaran</label><select id="cfg-aksi-pelanggaran" class="notion-input w-full px-3 py-2"><option value="PERINGATAN">PERINGATAN</option><option value="AUTO_SUBMIT">AUTO_SUBMIT</option></select></div>
@@ -1461,6 +1473,15 @@
           <div><label for="new-exam-acak-soal" class="block typo-eyebrow text-[#31302e] mb-1.5">Acak Soal</label><select id="new-exam-acak-soal" class="notion-input w-full px-3 py-2"><option value="TIDAK">TIDAK</option><option value="YA">YA</option></select></div>
           <div><label for="new-exam-acak-opsi" class="block typo-eyebrow text-[#31302e] mb-1.5">Acak Opsi</label><select id="new-exam-acak-opsi" class="notion-input w-full px-3 py-2"><option value="TIDAK">TIDAK</option><option value="YA">YA</option></select></div>
           <div><label for="new-exam-jumlah-tampil" class="block typo-eyebrow text-[#31302e] mb-1.5">Soal Tampil</label><input type="number" id="new-exam-jumlah-tampil" min="0" value="0" class="notion-input w-full px-3 py-2" /></div>
+        </div>
+        <div>
+          <label for="new-exam-gunakan-kelompok" class="block typo-eyebrow text-[#31302e] mb-1.5">
+            Gunakan Kelompok Soal (Varian Setara)
+          </label>
+          <select id="new-exam-gunakan-kelompok" class="notion-input w-full px-3 py-2">
+            <option value="TIDAK">Tidak (Semua Soal Aktif)</option>
+            <option value="YA">Ya (1 Soal per Kelompok)</option>
+          </select>
         </div>
         <div class="flex justify-end gap-2.5 pt-2"><button type="button" onclick="closeNewExamModal()" class="notion-btn-secondary">Batal</button><button type="submit" class="notion-btn-primary">Buat Mata Kuliah</button></div>
       </form>
