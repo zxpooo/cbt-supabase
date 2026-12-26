@@ -187,7 +187,7 @@ export function editStudentInForm(idMahasiswa) {
     );
   if (!s) {
     showToast('Data mahasiswa tidak ditemukan.', 'error');
-    return;
+    return false;
   }
   const setVal = (primaryId, fallbackId, val) => {
     const el = getStudentFieldEl(primaryId, fallbackId);
@@ -218,6 +218,7 @@ export function editStudentInForm(idMahasiswa) {
   const modal = document.getElementById('modal-student-account');
   if (modal) modal.classList.remove('hidden');
   document.getElementById('form-student')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  return true;
 }
 
 export function closeStudentAccountModal() {
@@ -226,7 +227,7 @@ export function closeStudentAccountModal() {
 
 export function openStudentAccountModal(idMahasiswa = '') {
   if (hasValidStudentId(idMahasiswa) && idMahasiswa !== 'add') {
-    editStudentInForm(idMahasiswa);
+    if (!editStudentInForm(idMahasiswa)) return;
   } else {
     resetStudentForm();
   }
