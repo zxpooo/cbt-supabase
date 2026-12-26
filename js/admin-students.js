@@ -87,24 +87,29 @@ function parseCsvRows(csvText) {
   };
 
   const rows = lines.map(parseLine);
-  const firstLower = rows[0].map(c => c.toLowerCase());
+  const firstLower = rows[0].map(c => c.toLowerCase().replace(/[^a-z0-9]/g, ''));
   const looksLikeHeader =
-    firstLower.some(c => c.includes('nama') || c.includes('kelas') || c.includes('nim') || c.includes('password'));
+    firstLower.some(c => c.includes('nama') || c.includes('kelas') || c === 'nim' || c.includes('password'));
   const dataRows = looksLikeHeader ? rows.slice(1) : rows;
 
+  const findColIdx = (matcher, fallbackIdx) => {
+    if (!looksLikeHeader) return fallbackIdx;
+    const found = firstLower.findIndex(matcher);
+    return found >= 0 ? found : -1;
+  };
+
+  const idxNama = findColIdx(c => c.includes('nama'), 0);
+  const idxKelas = findColIdx(c => c.includes('kelas'), 1);
+  const idxPass = findColIdx(c => c.includes('password') || c === 'pass' || c === 'sandi', 2);
+  const idxNim = findColIdx(c => c === 'nim' || c.includes('nomorinduk') || c.includes('nimmahasiswa'), 3);
+
   return dataRows
-    .map(cols => {
-      const nama = (cols[0] || '').trim();
-      const kelas = (cols[1] || '').trim();
-      const password = (cols[2] || '').trim();
-      const nim = (cols[3] || '').trim();
-      return {
-        Nama_Mahasiswa: nama,
-        Kelas: kelas,
-        Password: password,
-        NIM: nim
-      };
-    })
+    .map(cols => ({
+      Nama_Mahasiswa: idxNama >= 0 ? (cols[idxNama] || '').trim() : '',
+      Kelas: idxKelas >= 0 ? (cols[idxKelas] || '').trim() : '',
+      Password: idxPass >= 0 ? (cols[idxPass] || '').trim() : '',
+      NIM: idxNim >= 0 ? (cols[idxNim] || '').trim() : ''
+    }))
     .filter(r => r.Nama_Mahasiswa || r.Kelas || r.NIM);
 }
 
@@ -188,7 +193,12 @@ export function editStudentInForm(idMahasiswa) {
     const el = getStudentFieldEl(primaryId, fallbackId);
     if (el) el.value = val ?? '';
   };
-  setVal('mhs-original-nama', 's-id', s.id || s.idMahasiswa || s.nim || s.nama || '');
+  const idEl = getStudentFieldEl('mhs-original-nama', 's-id');
+  if (idEl) {
+    idEl.value = s.id || '';
+    idEl.dataset.originalNama = s.nama || '';
+    idEl.dataset.originalNim = s.nim || '';
+  }
   setVal('mhs-nama', 's-nama', s.nama);
   setVal('mhs-kelas', 's-kelas', s.kelas);
   setVal('mhs-nim', 's-nim', s.nim || '');
@@ -231,19 +241,26 @@ export function openStudentAccountModal(idMahasiswa = '') {
 
 export async function handleSaveStudent(e) {
   e.preventDefault();
+  const idEl = getStudentFieldEl('mhs-original-nama', 's-id');
+  const originalNamaMahasiswa = String(idEl?.dataset?.originalNama || '').trim();
+  const originalNim = String(idEl?.dataset?.originalNim || '').trim();
   const payload = {
-    idMahasiswa: (getStudentFieldEl('mhs-original-nama', 's-id')?.value || '').trim(),
+    id: String(idEl?.value || '').trim(),
+    idMahasiswa: String(idEl?.value || '').trim(),
+    originalNamaMahasiswa,
+    originalNim,
     nama: (getStudentFieldEl('mhs-nama', 's-nama')?.value || '').trim(),
     kelas: (getStudentFieldEl('mhs-kelas', 's-kelas')?.value || '').trim(),
     nim: (getStudentFieldEl('mhs-nim', 's-nim')?.value || '').trim(),
     password: (getStudentFieldEl('mhs-password', 's-password')?.value || '').trim()
   };
+  const isEditMode = Boolean(payload.id || payload.originalNim || payload.originalNamaMahasiswa);
 
   if (!payload.nama || !payload.kelas) {
     showToast('Nama mahasiswa dan kelas wajib diisi.', 'warning');
     return;
   }
-  if (!payload.idMahasiswa && !payload.password) {
+  if (!isEditMode && !payload.password) {
     showToast('Password wajib diisi untuk akun mahasiswa baru.', 'warning');
     return;
   }
@@ -253,35 +270,7 @@ export async function handleSaveStudent(e) {
   }
 
   const submitBtn = e.submitter || e.target?.querySelector?.('[type="submit"]') || null;
-  await runStudentMutationGuard(`saveStudent:${payload.idMahasiswa || 'new'}`, submitBtn, async () => {
-    showLoader('Menyimpan akun mahasiswa...');
-    try {
-      const res = await runServer('saveStudent', APP_STATE.token, payload);
-      if (!res || !res.success) {
-        hideLoader();
-        showToast((res && res.message) || 'Gagal menyimpan mahasiswa.', 'error');
-        return;
-      }
-      resetStudentForm();
-      closeStudentAccountModal();
-      try {
-        await loadAdminDashboard(false);
-        hideLoader();
-        showToast(res.message || 'Akun mahasiswa berhasil disimpan.', 'success');
-      } catch (refreshErr) {
-        hideLoader();
-        showToast(
-          (res.message || 'Akun mahasiswa berhasil disimpan.') +
-            ' Namun gagal menyegarkan tabel: ' +
-            (refreshErr?.message || String(refreshErr)),
-          'warning'
-        );
-      }
-    } catch (err) {
-      hideLoader();
-      showToast('Gagal menyimpan mahasiswa: ' + err.message, 'error');
-    }
-  });
+  await runStudentMutationGuard(`saveStudent:${payload.id || payload.originalNim || payload.originalNamaMahasiswa || 'new'}`, submitBtn, async () => {
 }
 
 export async function handleDeleteSingleStudent(idMahasiswa, nama) {
@@ -352,22 +341,30 @@ export async function handleResetStudentSession(idMahasiswa) {
 
 export async function handleBatchDeleteStudents(deleteAll) {
   const students = (APP_STATE.adminData?.students || []).map(normalizeStudentItem).filter(Boolean);
-  const ids = deleteAll ? students.map(s => s.idMahasiswa).filter(hasValidStudentId) : getCheckedValues('s-row-checkbox');
+  const targets = deleteAll
+    ? students.map(s => ({ id: s.id || '', nim: s.nim || '', namaMahasiswa: s.nama || '' })).filter(t => t.id || t.nim || t.namaMahasiswa)
+    : Array.from(document.querySelectorAll('.s-row-checkbox:checked'))
+        .map(cb => ({
+          id: String(cb.dataset.id || '').trim(),
+          nim: String(cb.dataset.nim || '').trim(),
+          namaMahasiswa: String(cb.dataset.nama || '').trim()
+        }))
+        .filter(t => t.id || t.nim || t.namaMahasiswa);
 
-  if (!ids.length) {
+  if (!targets.length) {
     showToast('Pilih minimal satu mahasiswa terlebih dahulu.', 'warning');
     return;
   }
   if (deleteAll) {
     if (!confirmDestructiveAction(true, 'akun mahasiswa', students.length)) return;
-  } else if (!confirm(`Hapus ${ids.length} akun mahasiswa terpilih secara permanen?`)) {
+  } else if (!confirm(`Hapus ${targets.length} akun mahasiswa terpilih secara permanen?`)) {
     return;
   }
 
   await runStudentMutationGuard(deleteAll ? 'deleteAllStudents' : 'deleteSelectedStudents', null, async () => {
-    showLoader(deleteAll ? 'Menghapus seluruh akun mahasiswa...' : `Menghapus ${ids.length} akun terpilih...`);
+    showLoader(deleteAll ? 'Menghapus seluruh akun mahasiswa...' : `Menghapus ${targets.length} akun terpilih...`);
     try {
-      const res = await runServer('deleteStudentsBatch', APP_STATE.token, ids, Boolean(deleteAll));
+      const res = await runServer('deleteStudentsBatch', APP_STATE.token, targets, Boolean(deleteAll));
       if (!res || !res.success) {
         hideLoader();
         showToast((res && res.message) || 'Gagal menghapus akun mahasiswa.', 'error');
@@ -493,7 +490,7 @@ export function renderAdminStudentsTable() {
     .map(s => {
       const sIdSafe = escapeHtml(s.idMahasiswa);
       const sNamaSafe = escapeHtml(s.nama);
-      const resetIdSafe = escapeHtml(s.activeIdSesi || s.idMahasiswa);
+      const resetIdSafe = escapeHtml(s.activeIdSesi || '');
 
       const statusBadge = s.isOnline
         ? `<span class="notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] text-[12px]">Online</span>`
@@ -501,14 +498,18 @@ export function renderAdminStudentsTable() {
           ? `<span class="notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] text-[12px]">Sesi Aktif</span>`
           : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] text-[12px]">Offline</span>`;
 
-      const resetBtn = s.hasActiveSession
+      const resetBtn = s.hasActiveSession && s.activeIdSesi
         ? `<button type="button" data-action="reset-session" data-id="${resetIdSafe}" class="notion-btn-utility px-2.5 py-1 text-[12px] mr-1">Reset Sesi</button>`
         : '';
 
       return `
         <tr class="hover:bg-[#f6f5f4]/60 transition-colors">
           <td class="py-3 px-3 text-center">
-            <input type="checkbox" class="s-row-checkbox w-4 h-4 accent-[#0075de] rounded cursor-pointer" value="${sIdSafe}" />
+            <input type="checkbox" class="s-row-checkbox w-4 h-4 accent-[#0075de] rounded cursor-pointer"
+              value="${sIdSafe}"
+              data-id="${escapeHtml(s.id || '')}"
+              data-nim="${escapeHtml(s.nim || '')}"
+              data-nama="${sNamaSafe}" />
           </td>
           <td class="py-3 px-3 font-medium text-[#000000]">${sNamaSafe}</td>
           <td class="py-3 px-3 text-[#31302e]">${escapeHtml(s.kelas)}</td>
