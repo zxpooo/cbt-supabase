@@ -162,7 +162,7 @@ export function resetStudentForm() {
   const passInput = getStudentFieldEl('mhs-password', 's-password');
   if (passInput) {
     passInput.required = true;
-    passInput.placeholder = 'Masukkan password mahasiswa';
+    passInput.placeholder = 'Minimal 6 karakter';
   }
   const passHint = document.getElementById('mhs-pass-label-hint');
   if (passHint) passHint.textContent = '*';
@@ -271,6 +271,38 @@ export async function handleSaveStudent(e) {
 
   const submitBtn = e.submitter || e.target?.querySelector?.('[type="submit"]') || null;
   await runStudentMutationGuard(`saveStudent:${payload.id || payload.originalNim || payload.originalNamaMahasiswa || 'new'}`, submitBtn, async () => {
+    showLoader(isEditMode ? 'Memperbarui akun mahasiswa...' : 'Menambahkan akun mahasiswa...');
+    try {
+      const res = await runServer('saveStudent', APP_STATE.token, payload);
+      if (!res || !res.success) {
+        hideLoader();
+        showToast((res && res.message) || 'Gagal menyimpan akun mahasiswa.', 'error');
+        return;
+      }
+      resetStudentForm();
+      closeStudentAccountModal();
+      try {
+        await loadAdminDashboard(false);
+        hideLoader();
+        showToast(
+          res.message ||
+            (isEditMode ? 'Akun mahasiswa berhasil diperbarui.' : 'Akun mahasiswa berhasil ditambahkan.'),
+          'success'
+        );
+      } catch (refreshErr) {
+        hideLoader();
+        showToast(
+          (res.message || 'Akun mahasiswa berhasil disimpan.') +
+            ' Namun gagal menyegarkan tabel: ' +
+            (refreshErr?.message || String(refreshErr)),
+          'warning'
+        );
+      }
+    } catch (err) {
+      hideLoader();
+      showToast('Gagal menyimpan akun mahasiswa: ' + (err?.message || String(err)), 'error');
+    }
+  });
 }
 
 export async function handleDeleteSingleStudent(idMahasiswa, nama) {
