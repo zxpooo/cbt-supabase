@@ -1917,6 +1917,7 @@ async function getSessionAndExamByToken(supabase, token) {
         acakSoal: false,
         acakOpsi: false,
         jumlahSoalTampil: 0,
+        gunakanKelompokSoal: false,
         kkm: 70
       };
 
@@ -3774,21 +3775,14 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     : (runningRes.data || []).filter(s => allowedExamIdSet.has(s.id_ujian));
   const resRows = hasilRes.data || [];
 
-  const questionCountMap = {};
-  const questionMetaMap = {};
-  (allSoalMetaRes.data || []).forEach(row => {
-    const k = row.id_ujian || 'UJIAN-01';
-    if (row.aktif !== false) {
-      questionCountMap[k] = (questionCountMap[k] || 0) + 1;
-    }
-    if (row.id_soal) {
-      questionMetaMap[row.id_soal] = {
-        nomorSoal: Number(row.nomor_soal) || 0,
-        jenisSoal: row.jenis_soal || 'Pilihan Ganda',
-        ambangWaktuDetik: Math.max(0, Number(row.ambang_waktu_detik) || 0)
-      };
-    }
+  const examMap = {};
+  allExams.forEach(ex => {
+    examMap[ex.idUjian] = ex;
   });
+  const { questionCountMap, questionMetaMap } = buildQuestionMetaAndCountMaps(
+    allSoalMetaRes.data || [],
+    examMap
+  );
 
   const questions = soalRows.map(q => ({
     idSoal: q.id_soal,
@@ -3966,6 +3960,7 @@ async function getLiveProctoringSessions(supabase, token, idUjianFilter) {
   }
 
   const [examsRes, soalMetaRes, sessionsRes, waitingRes] = await Promise.all([
+    fetchExamMapForProctoring(supabase, cleanExamFilter || null),
     fetchAllMasterSoalMeta(supabase, cleanExamFilter || null),
     fetchAllRows(() => {
       let q = supabase
@@ -4180,7 +4175,11 @@ async function addExtraTimeToSession(supabase, token, idSesi, extraMinutesInput,
 function extractOptionalExamFields(p) {
   const opt = {};
   if (Object.prototype.hasOwnProperty.call(p, 'gunakanKelompokSoal')) {
-    opt.gunakan_kelompok_soal = Boolean(p.gunakanKelompokSoal);
+    const val = p.gunakanKelompokSoal;
+    opt.gunakan_kelompok_soal =
+      val === true ||
+      String(val ?? '').trim().toUpperCase() === 'YA' ||
+      String(val ?? '').trim().toLowerCase() === 'true';
   }
   if (Object.prototype.hasOwnProperty.call(p, 'maxPelanggaranTab')) {
     opt.max_pelanggaran_tab = Math.max(0, Number(p.maxPelanggaranTab) || 0);
@@ -5143,6 +5142,7 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
         acakSoal: false,
         acakOpsi: false,
         jumlahSoalTampil: 0,
+        gunakanKelompokSoal: false,
         kkm: 70
       };
 
