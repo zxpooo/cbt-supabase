@@ -1011,28 +1011,40 @@
               </div>
               <form id="form-admin-question" onsubmit="handleSaveQuestion(event)" class="space-y-4">
                 <input type="hidden" id="q-id-soal" value="" />
-                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <div>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-3">
                     <label for="q-nomor" class="block typo-eyebrow text-[#31302e] mb-1.5">Nomor Soal *</label>
                     <input type="number" id="q-nomor" min="1" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                   </div>
-                  <div>
+                  <div class="sm:col-span-6">
                     <label for="q-jenis" class="block typo-eyebrow text-[#31302e] mb-1.5">Jenis Soal *</label>
                     <select id="q-jenis" onchange="onQuestionTypeChange(); updateLivePreview();" class="notion-input w-full px-3 py-2">
                       <option value="Pilihan Ganda">Pilihan Ganda</option>
                       <option value="Pilihan Ganda Kompleks">Pilihan Ganda Kompleks</option>
                     </select>
                   </div>
-                  <div>
+                  <div class="sm:col-span-3">
                     <label for="q-bobot" class="block typo-eyebrow text-[#31302e] mb-1.5">Bobot Skor *</label>
                     <input type="number" id="q-bobot" min="0.1" step="0.1" value="10" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                   </div>
-                  <div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-3">
                     <label for="q-ambang-waktu" class="block typo-eyebrow text-[#31302e] mb-1.5">Ambang (Dtk)</label>
                     <input type="number" id="q-ambang-waktu" min="0" step="1" value="0" oninput="updateLivePreview()" placeholder="0" class="notion-input w-full px-3 py-2" />
                   </div>
+                  <div class="sm:col-span-5">
+                    <label for="q-kelompok-soal" class="block typo-eyebrow text-[#31302e] mb-1.5">Kelompok Soal (Opsional)</label>
+                    <input type="text" id="q-kelompok-soal" maxlength="80" oninput="updateLivePreview()" placeholder="Misal: Kognitif, Kasus 1, A" class="notion-input w-full px-3 py-2" />
+                  </div>
+                  <div class="sm:col-span-4">
+                    <span class="block typo-eyebrow text-[#31302e] mb-1.5">Status Soal</span>
+                    <label for="q-aktif" class="min-h-[46px] px-3.5 py-2 rounded-[14px] border border-[#d9d6d1] bg-[#f6f5f4] flex items-center gap-2.5 text-[14px] font-semibold text-black cursor-pointer hover:border-[#0075de] transition-colors">
+                      <input type="checkbox" id="q-aktif" checked onchange="updateLivePreview()" class="w-4 h-4 accent-[#0075de] shrink-0" />
+                      <span>Aktif (Tampil)</span>
+                    </label>
+                  </div>
                 </div>
-                <div>
                   <div class="flex items-center justify-between mb-1.5">
                     <label for="q-stimulus-text" class="block typo-eyebrow text-[#31302e]">Teks Stimulus / Tabel (Opsional)</label>
                     <button type="button" onclick="insertSampleTableToStimulus()" class="text-[12.5px] text-[#0075de] font-semibold underline">+ Sisipkan Tabel</button>
@@ -1088,6 +1100,15 @@
                   <span class="font-semibold text-black">Soal No. <span id="prev-nomor">1</span> · <span id="prev-jenis">Pilihan Ganda</span></span>
                   <span class="text-[#615d59]">Bobot: <strong id="prev-bobot" class="text-black">10</strong> <span id="prev-ambang-waktu-wrap" class="hidden">· <strong id="prev-ambang-waktu" class="text-[#0075de]">0 dtk</strong></span></span>
                 </div>
+                <div id="prev-meta-badges" class="flex flex-wrap items-center gap-2">
+                  <span id="prev-aktif-badge" class="notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] inline-flex items-center gap-1.5">
+                    <span id="prev-aktif-dot" class="w-1.5 h-1.5 rounded-full bg-[#1aae39]"></span>
+                    <span id="prev-aktif-text">Aktif (Tampil)</span>
+                  </span>
+                  <span id="prev-kelompok-wrap" class="hidden notion-pill px-2.5 py-0.5 bg-[#f6f5f4] border border-[#e6e6e6] text-[#31302e]">
+                    Kelompok: <strong id="prev-kelompok" class="text-black">-</strong>
+                  </span>
+                </div>
                 <div id="prev-stimulus-box" class="hidden bg-[#f2ece0] border border-[#e0d5c1] rounded-[16px] p-3.5 text-[14px] text-[#31302e] space-y-2 stimulus-content">
                   <div class="typo-eyebrow text-[#5c4a2a]">Stimulus</div>
                   <div id="prev-stimulus-text"></div>
@@ -1121,7 +1142,7 @@
                 <thead>
                   <tr class="bg-[#faf9f7] border-b border-[#efefef] typo-eyebrow text-[#615d59]">
                     <th class="py-3 px-4 w-10"><input type="checkbox" id="select-all-questions" onchange="toggleSelectAll('q-row-checkbox', this.checked)" class="w-4 h-4 accent-[#0075de]" /></th>
-                    <th class="py-3 px-4">No</th><th class="py-3 px-4">ID &amp; Jenis</th><th class="py-3 px-4">Pertanyaan</th><th class="py-3 px-4">Kunci</th><th class="py-3 px-4">Bobot</th><th class="py-3 px-4">Ambang</th><th class="py-3 px-4 text-right">Aksi</th>
+                    <th class="py-3 px-4">No</th><th class="py-3 px-4">ID, Jenis &amp; Status</th><th class="py-3 px-4">Pertanyaan</th><th class="py-3 px-4">Kunci</th><th class="py-3 px-4">Bobot</th><th class="py-3 px-4">Ambang</th><th class="py-3 px-4 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="admin-questions-tbody" class="divide-y divide-[#efefef] bg-white"></tbody>
