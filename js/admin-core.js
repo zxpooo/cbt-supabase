@@ -106,6 +106,40 @@ function parseJsonSafe(raw, fallback) {
   }
 }
 
+function parseBooleanFlag(rawVal) {
+  if (rawVal === true) return true;
+  if (rawVal === false || rawVal === null || rawVal === undefined) return false;
+  const token = String(rawVal).trim().toLowerCase();
+  return ['ya', 'true', '1', 'aktif', 'yes', 'y'].includes(token);
+}
+
+function readBooleanField(el) {
+  if (!el) return false;
+  if (String(el.type || '').toLowerCase() === 'checkbox') {
+    return Boolean(el.checked);
+  }
+  return parseBooleanFlag(el.value);
+}
+
+function setBooleanField(elId, flag) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const boolVal = Boolean(flag);
+  if (String(el.type || '').toLowerCase() === 'checkbox') {
+    el.checked = boolVal;
+    return;
+  }
+  if (el.tagName === 'SELECT') {
+    const opts = Array.from(el.options || []);
+    const matched = opts.find(opt => parseBooleanFlag(opt.value) === boolVal);
+    if (matched) {
+      el.value = matched.value;
+      return;
+    }
+  }
+  el.value = boolVal ? 'YA' : 'TIDAK';
+}
+
 function parseAssignedExamIds(raw) {
   let assigned = raw ?? [];
   if (typeof assigned === 'string') {
@@ -633,7 +667,7 @@ export async function handleCreateNewExam(e) {
   };
   const newGunakanKelompokEl = document.getElementById('new-exam-gunakan-kelompok');
   if (newGunakanKelompokEl) {
-    payload.gunakanKelompokSoal = newGunakanKelompokEl.value === 'YA';
+    payload.gunakanKelompokSoal = readBooleanField(newGunakanKelompokEl);
   }
 
   if (!payload.kodeUjian || !payload.namaMapel) {
@@ -2529,11 +2563,7 @@ export function populateAdminConfigForm() {
   setVal('cfg-acak-opsi', cfg.acakOpsi ? 'YA' : 'TIDAK');
   setVal('cfg-jumlah-tampil', toSafeNonNegativeInt(cfg.jumlahSoalTampil, 0));
   const rawGunakanKelompok = cfg.gunakanKelompokSoal ?? cfg.gunakan_kelompok_soal;
-  const isGunakanKelompok =
-    rawGunakanKelompok === true ||
-    String(rawGunakanKelompok ?? '').trim().toUpperCase() === 'YA' ||
-    String(rawGunakanKelompok ?? '').trim().toLowerCase() === 'true';
-  setVal('cfg-gunakan-kelompok', isGunakanKelompok ? 'YA' : 'TIDAK');
+  setBooleanField('cfg-gunakan-kelompok', parseBooleanFlag(rawGunakanKelompok));
   setVal('cfg-max-pelanggaran', toSafeNonNegativeInt(cfg.maxPelanggaranTab ?? cfg.max_pelanggaran_tab, 0));
   setVal(
     'cfg-aksi-pelanggaran',
@@ -2608,7 +2638,7 @@ export async function handleSaveConfig(e) {
   
   const gunakanKelompokEl = document.getElementById('cfg-gunakan-kelompok');
   if (gunakanKelompokEl) {
-    payload.gunakanKelompokSoal = gunakanKelompokEl.value === 'YA';
+    payload.gunakanKelompokSoal = readBooleanField(gunakanKelompokEl);
   }
 
   if (!payload.kodeUjian || !payload.namaMapel) {
