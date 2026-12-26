@@ -2609,13 +2609,9 @@ const cleanToken = typeof token === 'string' ? token.trim() : '';
     const existingLogs = parseJsonSafe(currRow.log_pelanggaran, []);
     const logsArray = Array.isArray(existingLogs) ? existingLogs.slice() : [];
 
-    logsArray.push({
-      no: nextCount,
-      waktu: formatDateTimeId(nowIso),
-      timestampIso: nowIso,
-      jenis: jenisKejadian,
-      keterangan: keteranganKejadian
-    });
+    if (logsArray.length > 100) {
+      logsArray.splice(0, logsArray.length - 100);
+    }
 
   let updQuery = supabase
     .from('log_sesi_ujian')
@@ -4749,6 +4745,9 @@ async function saveStudentAccount(supabase, token, payload) {
       nim: nim || null
     };
     if (password.trim()) {
+      if (password.trim().length < 6) {
+        return { success: false, message: 'Password baru mahasiswa minimal 6 karakter.' };
+      }
       updateObj.password = hashPassword(password.trim());
     }
 
@@ -4772,8 +4771,8 @@ async function saveStudentAccount(supabase, token, payload) {
     return { success: true, message: `Data akun "${nama}" berhasil diperbarui.` };
   }
 
-  if (!password.trim()) {
-    return { success: false, message: 'Password wajib diisi untuk akun mahasiswa baru.' };
+  if (password.trim().length < 6) {
+    return { success: false, message: 'Password mahasiswa minimal 6 karakter.' };
   }
 
   const insertObj = {
@@ -4805,13 +4804,14 @@ async function deleteStudentAccount(supabase, token, identifier) {
   const escaped = escapeIlike(cleanId);
   const lowerClean = cleanId.toLowerCase();
   const isNumericId = /^\d+$/.test(cleanId);
+  const isUuidId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
   let match = null;
 
-  if (isNumericId) {
+  if (isNumericId || isUuidId) {
     const { data: byIdRows, error: byIdErr } = await supabase
       .from('master_mahasiswa')
       .select('id, nama_mahasiswa, nim')
-      .eq('id', Number(cleanId))
+      .eq('id', isNumericId ? Number(cleanId) : cleanId)
       .limit(1);
     if (byIdErr) return { success: false, message: byIdErr.message };
     if (byIdRows && byIdRows.length > 0) match = byIdRows[0];
@@ -5015,6 +5015,7 @@ async function deleteStudentsBatch(supabase, token, selectedTargets, deleteAll) 
   const nims = [];
   const names = [];
 
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   selectedTargets.forEach(item => {
     if (item && typeof item === 'object') {
       if (item.id !== undefined && item.id !== null && String(item.id).trim() !== '') {
@@ -5028,27 +5029,50 @@ async function deleteStudentsBatch(supabase, token, selectedTargets, deleteAll) 
     } else if (typeof item === 'number') {
       ids.push(item);
     } else if (typeof item === 'string' && item.trim() !== '') {
-      names.push(item.trim());
+      const str = item.trim();
+      if (uuidRe.test(str)) {
+        ids.push(str);
+      } else {
+        names.push(str);
+      }
     }
   });
+
+  if (ids.length === 0 && nims.length === 0 && names.length === 0) {
+    return { success: false, message: 'Tidak ada identitas akun mahasiswa yang valid untuk dihapus.' };
+  }
 
   const CHUNK_SIZE = 200;
   const tasks = [];
   for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
-    tasks.push(supabase.from('master_mahasiswa').delete().in('id', ids.slice(i, i + CHUNK_SIZE)));
+    tasks.push(supabase.from('master_mahasiswa').delete().in('id', ids.slice(i, i + CHUNK_SIZE)).select('id'));
   }
   for (let i = 0; i < nims.length; i += CHUNK_SIZE) {
-    tasks.push(supabase.from('master_mahasiswa').delete().in('nim', nims.slice(i, i + CHUNK_SIZE)));
+    tasks.push(supabase.from('master_mahasiswa').delete().in('nim', nims.slice(i, i + CHUNK_SIZE)).select('id'));
   }
   for (let i = 0; i < names.length; i += CHUNK_SIZE) {
-    tasks.push(supabase.from('master_mahasiswa').delete().in('nama_mahasiswa', names.slice(i, i + CHUNK_SIZE)));
+    tasks.push(supabase.from('master_mahasiswa').delete().in('nama_mahasiswa', names.slice(i, i + CHUNK_SIZE)).select('id'));
   }
 
   const results = await Promise.all(tasks);
   const failed = results.find(r => r && r.error);
   if (failed) return { success: false, message: failed.error.message };
 
-  return { success: true, message: `${selectedTargets.length} akun mahasiswa terpilih berhasil dihapus.` };
+  const deletedIdSet = new Set();
+  results.forEach(r => {
+    (Array.isArray(r?.data) ? r.data : []).forEach(row => {
+      if (row && row.id !== undefined && row.id !== null) deletedIdSet.add(String(row.id));
+    });
+  });
+
+  if (deletedIdSet.size === 0) {
+    return {
+      success: false,
+      message: 'Tidak ada akun mahasiswa yang cocok untuk dihapus. Silakan muat ulang halaman.'
+    };
+  }
+
+  return { success: true, message: `${deletedIdSet.size} akun mahasiswa terpilih berhasil dihapus.` };
 }
 
 async function resetStudentSession(supabase, token, idSesi) {
