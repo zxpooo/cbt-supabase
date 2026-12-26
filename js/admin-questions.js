@@ -383,6 +383,7 @@ export function editQuestionInForm(idSoal) {
   const titleEl = document.getElementById('question-form-title');
   if (titleEl) titleEl.textContent = `Edit Soal #${q.nomorSoal || q.idSoal}`;
 
+  toggleQuestionFormCard(true);
   document.getElementById('form-admin-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -785,7 +786,6 @@ export function executePrintQuestionBank() {
 
       return `
         <div class="q-card">
-          <div class="q-head">
           <div class="q-head">
             <span class="q-num">Soal No. ${escapeHtml(q.nomorSoal || idx + 1)}</span>
             <span class="q-meta">${escapeHtml(q.jenisSoal || 'Pilihan Ganda')} • Bobot: ${escapeHtml(q.bobot || 10)}${getQuestionGroupVal(q) ? ` • Kelompok: ${escapeHtml(getQuestionGroupVal(q))}` : ''}${!isQuestionAktif(q) ? ' • Nonaktif' : ''}</span>
