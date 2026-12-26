@@ -631,6 +631,10 @@ export async function handleCreateNewExam(e) {
     statusUjian: 'AKTIF',
     tampilkanPembahasan: 'TIDAK'
   };
+  const newGunakanKelompokEl = document.getElementById('new-exam-gunakan-kelompok');
+  if (newGunakanKelompokEl) {
+    payload.gunakanKelompokSoal = newGunakanKelompokEl.value === 'YA';
+  }
 
   if (!payload.kodeUjian || !payload.namaMapel) {
     showToast('Kode ujian dan nama mata kuliah wajib diisi.', 'warning');
@@ -2524,6 +2528,12 @@ export function populateAdminConfigForm() {
   setVal('cfg-acak-soal', cfg.acakSoal ? 'YA' : 'TIDAK');
   setVal('cfg-acak-opsi', cfg.acakOpsi ? 'YA' : 'TIDAK');
   setVal('cfg-jumlah-tampil', toSafeNonNegativeInt(cfg.jumlahSoalTampil, 0));
+  const rawGunakanKelompok = cfg.gunakanKelompokSoal ?? cfg.gunakan_kelompok_soal;
+  const isGunakanKelompok =
+    rawGunakanKelompok === true ||
+    String(rawGunakanKelompok ?? '').trim().toUpperCase() === 'YA' ||
+    String(rawGunakanKelompok ?? '').trim().toLowerCase() === 'true';
+  setVal('cfg-gunakan-kelompok', isGunakanKelompok ? 'YA' : 'TIDAK');
   setVal('cfg-max-pelanggaran', toSafeNonNegativeInt(cfg.maxPelanggaranTab ?? cfg.max_pelanggaran_tab, 0));
   setVal(
     'cfg-aksi-pelanggaran',
@@ -2595,6 +2605,11 @@ export async function handleSaveConfig(e) {
     modePenilaianPgk:
       document.getElementById('cfg-mode-pgk')?.value === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING'
   };
+  
+  const gunakanKelompokEl = document.getElementById('cfg-gunakan-kelompok');
+  if (gunakanKelompokEl) {
+    payload.gunakanKelompokSoal = gunakanKelompokEl.value === 'YA';
+  }
 
   if (!payload.kodeUjian || !payload.namaMapel) {
     showToast('Kode ujian dan nama mata kuliah wajib diisi.', 'warning');
