@@ -1134,6 +1134,8 @@
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" onclick="downloadExcelTemplate('soal')" class="notion-btn-utility min-h-[40px] py-1.5 px-3.5">Template</button>
                 <label class="notion-btn-primary min-h-[40px] py-1.5 px-4 text-[13.5px] cursor-pointer inline-flex items-center">Impor Excel<input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event, 'soal')" /></label>
+                <button type="button" onclick="exportQuestionsToExcel()" class="notion-btn-utility min-h-[40px] py-1.5 px-3.5">Ekspor Excel</button>
+                <button type="button" onclick="openPrintQuestionBankModal()" class="notion-btn-utility min-h-[40px] py-1.5 px-3.5">Cetak Soal</button>
                 <button type="button" onclick="handleBatchDeleteQuestions(false)" class="notion-btn-utility min-h-[40px] py-1.5 px-3.5 text-[#793400] hover:bg-[#fceee6]">Hapus Terpilih</button>
                 <button type="button" onclick="handleBatchDeleteQuestions(true)" class="notion-btn-utility min-h-[40px] py-1.5 px-3.5 text-[#793400] hover:bg-[#fceee6]">Hapus Semua</button>
               </div>
