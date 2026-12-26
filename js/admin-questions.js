@@ -56,7 +56,8 @@ function parseQuestionAktifValue(rawVal) {
   if (rawVal === undefined || rawVal === null || rawVal === '') return true;
   if (typeof rawVal === 'boolean') return rawVal;
   const token = String(rawVal).trim().toLowerCase();
-  return !['false', '0', 'tidak', 'nonaktif', 'no', 'n'].includes(token);
+  return !['false', '0', 'tidak', 'nonaktif', 'no', 'n', 'off', 'f', 'inactive'].includes(token);
+
 }
 
 function getQuestionAktifInput() {
@@ -335,6 +336,8 @@ export function resetQuestionForm() {
   document.querySelectorAll('input[name="kunci_opt"]').forEach(cb => {
     cb.checked = false;
   });
+  previewStimulusImageInput();
+  previewQuestionImageInput();
   onQuestionTypeChange();
   updateLivePreview();
   const titleEl = document.getElementById('question-form-title');
@@ -371,6 +374,8 @@ export function editQuestionInForm(idSoal) {
   setVal('q-opt-e', q.pilihanE ?? q.opsiE ?? '');
   setVal('q-pembahasan', q.pembahasan || '');
 
+  previewStimulusImageInput();
+  previewQuestionImageInput();
   onQuestionTypeChange();
 
   const keys = normalizeQuestionKeys(q.kunciJawaban);
@@ -788,7 +793,7 @@ export function executePrintQuestionBank() {
         <div class="q-card">
           <div class="q-head">
             <span class="q-num">Soal No. ${escapeHtml(q.nomorSoal || idx + 1)}</span>
-            <span class="q-meta">${escapeHtml(q.jenisSoal || 'Pilihan Ganda')} • Bobot: ${escapeHtml(q.bobot || 10)}${getQuestionGroupVal(q) ? ` • Kelompok: ${escapeHtml(getQuestionGroupVal(q))}` : ''}${!isQuestionAktif(q) ? ' • Nonaktif' : ''}</span>
+            <span class="q-meta">${escapeHtml(q.jenisSoal || 'Pilihan Ganda')} • Bobot: ${escapeHtml(q.bobot ?? 10)}${getQuestionGroupVal(q) ? ` • Kelompok: ${escapeHtml(getQuestionGroupVal(q))}` : ''}${!isQuestionAktif(q) ? ' • Nonaktif' : ''}</span>
           </div>
           ${stimHtml}
           <div class="q-text">${escapeHtml(q.teksSoal)}</div>
