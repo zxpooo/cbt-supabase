@@ -52,6 +52,49 @@ function getQuestionThresholdVal(q) {
   return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
 }
 
+function parseQuestionAktifValue(rawVal) {
+  if (rawVal === undefined || rawVal === null || rawVal === '') return true;
+  if (typeof rawVal === 'boolean') return rawVal;
+  const token = String(rawVal).trim().toLowerCase();
+  return !['false', '0', 'tidak', 'nonaktif', 'no', 'n'].includes(token);
+}
+
+function getQuestionAktifInput() {
+  const el = document.getElementById('q-aktif');
+  if (!el) return true;
+  if (String(el.type || '').toLowerCase() === 'checkbox') {
+    return Boolean(el.checked);
+  }
+  return parseQuestionAktifValue(el.value);
+}
+
+function setQuestionAktifInput(isAktif) {
+  const el = document.getElementById('q-aktif');
+  if (!el) return;
+  const flag = Boolean(isAktif);
+  if (String(el.type || '').toLowerCase() === 'checkbox') {
+    el.checked = flag;
+    return;
+  }
+  if (el.tagName === 'SELECT') {
+    const opts = Array.from(el.options || []);
+    const matched = opts.find(opt => parseQuestionAktifValue(opt.value) === flag);
+    if (matched) {
+      el.value = matched.value;
+      return;
+    }
+  }
+  el.value = flag ? 'true' : 'false';
+}
+
+function getQuestionGroupVal(q) {
+  return String(q?.kelompokSoal ?? q?.kelompok_soal ?? '').trim();
+}
+
+function isQuestionAktif(q) {
+  return parseQuestionAktifValue(q?.aktif);
+}
+
 function normalizeQuestionKeys(rawKeys) {
   return Array.from(
     new Set(
@@ -137,7 +180,7 @@ export function toggleQuestionFormCard(forceOpen) {
 }
 
 export function previewStimulusImageInput() {
-  const url = (document.getElementById('q-stimulus-img-url')?.value || '').trim();
+  const url = (document.getElementById('q-stimulus-img')?.value ?? document.getElementById('q-stimulus-img-url')?.value ?? '').trim();
   const wrap = document.getElementById('q-stimulus-img-preview-wrap');
   const img = document.getElementById('q-stimulus-img-preview');
   if (!wrap || !img) return;
@@ -151,7 +194,7 @@ export function previewStimulusImageInput() {
 }
 
 export function previewQuestionImageInput() {
-  const url = (document.getElementById('q-img-url')?.value || '').trim();
+  const url = (document.getElementById('q-soal-img')?.value ?? document.getElementById('q-img-url')?.value ?? '').trim();
   const wrap = document.getElementById('q-img-preview-wrap');
   const img = document.getElementById('q-img-preview');
   if (!wrap || !img) return;
@@ -174,6 +217,8 @@ export function updateLivePreview() {
   const jenis = document.getElementById('q-jenis')?.value || 'Pilihan Ganda';
   const bobot = (document.getElementById('q-bobot')?.value || '10').trim();
   const ambang = Number(document.getElementById('q-ambang-waktu')?.value || 0);
+  const kelompokSoal = (document.getElementById('q-kelompok-soal')?.value || '').trim();
+  const isAktif = getQuestionAktifInput();
 
   const stimulusRaw = document.getElementById('q-stimulus-text')?.value || '';
   const stimulusImg = (document.getElementById('q-stimulus-img')?.value || '').trim();
@@ -188,6 +233,23 @@ export function updateLivePreview() {
   const ambangWrap = document.getElementById('prev-ambang-waktu-wrap');
   if (ambangWrap) ambangWrap.classList.toggle('hidden', !(ambang > 0));
   setText('prev-ambang-waktu', `${ambang} dtk`);
+
+  const kelompokWrap = document.getElementById('prev-kelompok-wrap');
+  if (kelompokWrap) kelompokWrap.classList.toggle('hidden', !kelompokSoal);
+  setText('prev-kelompok', kelompokSoal || '-');
+
+  const aktifBadge = document.getElementById('prev-aktif-badge');
+  const aktifDot = document.getElementById('prev-aktif-dot');
+  if (aktifBadge) {
+    aktifBadge.style.backgroundColor = isAktif ? '#e7f6ea' : 'rgba(221, 91, 0, 0.1)';
+    aktifBadge.style.color = isAktif ? '#116424' : '#793400';
+    aktifBadge.style.borderColor = isAktif ? 'rgba(26, 174, 57, 0.4)' : 'rgba(221, 91, 0, 0.3)';
+    aktifBadge.dataset.status = isAktif ? 'aktif' : 'nonaktif';
+  }
+  if (aktifDot) {
+    aktifDot.style.backgroundColor = isAktif ? '#1aae39' : '#dd5b00';
+  }
+  setText('prev-aktif-text', isAktif ? 'Aktif' : 'Nonaktif');
 
   const checkedKeys = Array.from(document.querySelectorAll('input[name="kunci_opt"]:checked'))
     .map(el => String(el.value || '').trim().toUpperCase())
@@ -261,6 +323,9 @@ export function resetQuestionForm() {
   if (bobotEl) bobotEl.value = '10';
   const ambangEl = document.getElementById('q-ambang-waktu');
   if (ambangEl) ambangEl.value = '0';
+  const kelompokEl = document.getElementById('q-kelompok-soal');
+  if (kelompokEl) kelompokEl.value = '';
+  setQuestionAktifInput(true);
   const numEl = document.getElementById('q-nomor');
   if (numEl) {
     const qs = APP_STATE.adminData?.questions || [];
@@ -293,6 +358,8 @@ export function editQuestionInForm(idSoal) {
   setVal('q-jenis', q.jenisSoal || 'Pilihan Ganda');
   setVal('q-bobot', q.bobot || 10);
   setVal('q-ambang-waktu', getQuestionThresholdVal(q));
+  setVal('q-kelompok-soal', getQuestionGroupVal(q));
+  setQuestionAktifInput(isQuestionAktif(q));
   setVal('q-stimulus-text', q.teksStimulus || '');
   setVal('q-stimulus-img', q.gambarStimulusUrl || '');
   setVal('q-teks-soal', q.teksSoal || '');
@@ -397,6 +464,15 @@ export async function handleSaveQuestion(e) {
     kunciJawaban,
     pembahasan: (document.getElementById('q-pembahasan')?.value || '').trim()
   };
+
+  const kelompokEl = document.getElementById('q-kelompok-soal');
+  if (kelompokEl) {
+    payload.kelompokSoal = kelompokEl.value.trim();
+  }
+  const aktifEl = document.getElementById('q-aktif');
+  if (aktifEl) {
+    payload.aktif = getQuestionAktifInput();
+  }
 
   const submitBtn = e.submitter || e.target?.querySelector?.('[type="submit"]') || null;
   await runQuestionMutationGuard(`saveSingleQuestion:${payload.idSoal || 'new'}`, submitBtn, async () => {
@@ -534,7 +610,15 @@ export function renderAdminQuestionsTable() {
           (q.gambarStimulusUrl && String(q.gambarStimulusUrl).trim())
       );
       const hasImg = Boolean(q.gambarSoalUrl && String(q.gambarSoalUrl).trim());
+      const isAktif = isQuestionAktif(q);
+      const kelompokSoal = getQuestionGroupVal(q);
       const mediaBadges = [
+        isAktif
+          ? '<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30">Aktif</span>'
+          : '<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30">Nonaktif</span>',
+        kelompokSoal
+          ? `<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#f6f5f4] text-[#31302e] border border-[#d4d4d8]">Kelompok: ${escapeHtml(kelompokSoal)}</span>`
+          : '',
         hasStimulus
           ? '<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#0075de]/10 text-[#0075de]">Stimulus</span>'
           : '',
@@ -545,9 +629,12 @@ export function renderAdminQuestionsTable() {
 
       const cleanStimulusPreview = sanitizeStimulusHtml(q.teksStimulus || '').replace(/<[^>]+>/g, ' ').trim();
       const qIdSafe = escapeHtml(q.idSoal);
+      const rowCls = isAktif
+        ? 'hover:bg-[#f6f5f4]/60 transition-colors'
+        : 'bg-[#f6f5f4]/40 opacity-75 hover:bg-[#f6f5f4]/70 transition-colors';
 
       return `
-        <tr class="hover:bg-[#f6f5f4]/60 transition-colors">
+        <tr class="${rowCls}">
           <td class="py-3 px-3 text-center">
             <input type="checkbox" class="q-row-checkbox w-4 h-4 accent-[#0075de] rounded cursor-pointer" value="${qIdSafe}" />
           </td>
@@ -610,7 +697,9 @@ export function exportQuestionsToExcel() {
     Kunci_Jawaban: safeCell(q.kunciJawaban),
     Pembahasan: safeCell(q.pembahasan || ''),
     Bobot: q.bobot,
-    Ambang_Waktu_Detik: getQuestionThresholdVal(q)
+    Ambang_Waktu_Detik: getQuestionThresholdVal(q),
+    Aktif: isQuestionAktif(q) ? 'YA' : 'TIDAK',
+    Kelompok_Soal: safeCell(getQuestionGroupVal(q))
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -697,8 +786,9 @@ export function executePrintQuestionBank() {
       return `
         <div class="q-card">
           <div class="q-head">
+          <div class="q-head">
             <span class="q-num">Soal No. ${escapeHtml(q.nomorSoal || idx + 1)}</span>
-            <span class="q-meta">${escapeHtml(q.jenisSoal || 'Pilihan Ganda')} • Bobot: ${escapeHtml(q.bobot || 10)}</span>
+            <span class="q-meta">${escapeHtml(q.jenisSoal || 'Pilihan Ganda')} • Bobot: ${escapeHtml(q.bobot || 10)}${getQuestionGroupVal(q) ? ` • Kelompok: ${escapeHtml(getQuestionGroupVal(q))}` : ''}${!isQuestionAktif(q) ? ' • Nonaktif' : ''}</span>
           </div>
           ${stimHtml}
           <div class="q-text">${escapeHtml(q.teksSoal)}</div>
