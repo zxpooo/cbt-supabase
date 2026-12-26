@@ -1035,7 +1035,7 @@
                   </div>
                   <div class="sm:col-span-5">
                     <label for="q-kelompok-soal" class="block typo-eyebrow text-[#31302e] mb-1.5">Kelompok Soal (Opsional)</label>
-                    <input type="text" id="q-kelompok-soal" maxlength="80" oninput="updateLivePreview()" placeholder="Misal: Kognitif, Kasus 1, A" class="notion-input w-full px-3 py-2" />
+                    <input type="text" id="q-kelompok-soal" maxlength="80" oninput="updateLivePreview()" onchange="updateLivePreview()" placeholder="Misal: Kognitif, Kasus 1, A" class="notion-input w-full px-3 py-2" />
                   </div>
                   <div class="sm:col-span-4">
                     <span class="block typo-eyebrow text-[#31302e] mb-1.5">Status Soal</span>
@@ -1045,6 +1045,7 @@
                     </label>
                   </div>
                 </div>
+                <div>
                   <div class="flex items-center justify-between mb-1.5">
                     <label for="q-stimulus-text" class="block typo-eyebrow text-[#31302e]">Teks Stimulus / Tabel (Opsional)</label>
                     <button type="button" onclick="insertSampleTableToStimulus()" class="text-[12.5px] text-[#0075de] font-semibold underline">+ Sisipkan Tabel</button>
@@ -1101,9 +1102,9 @@
                   <span class="text-[#615d59]">Bobot: <strong id="prev-bobot" class="text-black">10</strong> <span id="prev-ambang-waktu-wrap" class="hidden">· <strong id="prev-ambang-waktu" class="text-[#0075de]">0 dtk</strong></span></span>
                 </div>
                 <div id="prev-meta-badges" class="flex flex-wrap items-center gap-2">
-                  <span id="prev-aktif-badge" class="notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] inline-flex items-center gap-1.5">
+                  <span id="prev-aktif-badge" class="notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/40 inline-flex items-center gap-1.5">
                     <span id="prev-aktif-dot" class="w-1.5 h-1.5 rounded-full bg-[#1aae39]"></span>
-                    <span id="prev-aktif-text">Aktif (Tampil)</span>
+                    <span id="prev-aktif-text">Aktif</span>
                   </span>
                   <span id="prev-kelompok-wrap" class="hidden notion-pill px-2.5 py-0.5 bg-[#f6f5f4] border border-[#e6e6e6] text-[#31302e]">
                     Kelompok: <strong id="prev-kelompok" class="text-black">-</strong>
