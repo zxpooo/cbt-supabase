@@ -258,8 +258,19 @@ function decodeAndVerifyStaffToken(token) {
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
     if (!payload || typeof payload.exp !== 'number' || Date.now() >= payload.exp) return null;
+    const rawTv = payload.tokenVersion !== undefined ? payload.tokenVersion : payload.tv;
+    const parsedTv = rawTv !== null && rawTv !== undefined && rawTv !== '' ? Number(rawTv) : NaN;
+    const tokenVersion = Number.isInteger(parsedTv) && parsedTv >= 1 ? parsedTv : null;
+
     if (payload.role === 'admin' || payload.role === 'superadmin') {
-      return { role: 'superadmin', dosenId: null, nidn: 'ADMIN', nama: 'Super Administrator', exp: payload.exp };
+      return {
+        role: 'superadmin',
+        dosenId: null,
+        nidn: 'ADMIN',
+        nama: 'Super Administrator',
+        tokenVersion,
+        exp: payload.exp
+      };
     }
     if (payload.role === 'dosen' && payload.dosenId) {
       return {
@@ -267,6 +278,7 @@ function decodeAndVerifyStaffToken(token) {
         dosenId: String(payload.dosenId),
         nidn: String(payload.nidn || ''),
         nama: String(payload.nama || 'Dosen Pengampu'),
+        tokenVersion,
         exp: payload.exp
       };
     }
@@ -280,22 +292,129 @@ function hashTokenForRevocation(token) {
   return crypto.createHash('sha256').update(String(token || ''), 'utf8').digest('hex');
 }
 
-async function isStaffTokenRevoked(supabase, token) {
+function normalizeTokenVersion(val) {
+  if (val === null || val === undefined || val === '') return 1;
+  const num = Number(val);
+  return Number.isInteger(num) && num >= 1 ? num : 1;
+}
+
+async function getAdminTokenVersion(supabase) {
+  const { data, error } = await supabase
+    .from('konfigurasi_ujian')
+    .select('nilai_pengaturan')
+    .eq('kunci_pengaturan', 'ADMIN_TOKEN_VERSION')
+    .limit(1);
+
+  if (error) {
+    throw new Error('Gagal memeriksa versi sesi Super Administrator: ' + error.message);
+  }
+  if (!Array.isArray(data) || data.length === 0) {
+    return 1;
+  }
+  return normalizeTokenVersion(data[0].nilai_pengaturan);
+}
+
+async function bumpAdminTokenVersion(supabase) {
+  const current = await getAdminTokenVersion(supabase);
+  const next = current + 1;
+  const { error } = await supabase
+    .from('konfigurasi_ujian')
+    .upsert([{
+      kunci_pengaturan: 'ADMIN_TOKEN_VERSION',
+      nilai_pengaturan: String(next),
+      keterangan: 'Versi Token Sesi Super Admin (Sub-Fase 5B)',
+      updated_at: new Date().toISOString()
+    }], { onConflict: 'kunci_pengaturan' });
+
+  if (error) {
+    throw new Error('Gagal memperbarui versi token Super Administrator: ' + error.message);
+  }
+  return next;
+}
+
+async function cleanupExpiredSecurityLogs(supabase, rateLimitRetentionHours = 24) {
+  const nowIso = new Date().toISOString();
+  const safeHours = Math.min(24 * 30, Math.max(1, Number(rateLimitRetentionHours) || 24));
+  const cutoffIso = new Date(Date.now() - safeHours * 60 * 60 * 1000).toISOString();
+
+  let deletedRevocations = 0;
+  let deletedRateLimits = 0;
+
   try {
-    const tokenHash = hashTokenForRevocation(token);
-    const { data, error } = await supabase
+    const revRes = await supabase
       .from('staff_token_revocations')
-      .select('token_hash')
-      .eq('token_hash', tokenHash)
-      .limit(1);
-    if (error) {
-      console.error('[REVOCATION CHECK ERROR]:', error.message);
+      .delete({ count: 'exact' })
+      .lt('expires_at', nowIso);
+
+    if (revRes.error) {
+      const msg = String(revRes.error.message || '').toLowerCase();
+      if (revRes.error.code !== '42P01' && !msg.includes('does not exist')) {
+        console.error('[CLEANUP REVOCATIONS ERROR]:', revRes.error.message);
+      }
+    } else {
+      deletedRevocations = Number(revRes.count) || 0;
+    }
+
+    const [rlNullRes, rlExpiredRes] = await Promise.all([
+      supabase
+        .from('login_rate_limits')
+        .delete({ count: 'exact' })
+        .is('locked_until', null)
+        .lt('updated_at', cutoffIso),
+      supabase
+        .from('login_rate_limits')
+        .delete({ count: 'exact' })
+        .lt('locked_until', nowIso)
+        .lt('updated_at', cutoffIso)
+    ]);
+
+    [rlNullRes, rlExpiredRes].forEach(res => {
+      if (res.error) {
+        const msg = String(res.error.message || '').toLowerCase();
+        if (res.error.code !== '42P01' && !msg.includes('does not exist')) {
+          console.error('[CLEANUP RATE LIMITS ERROR]:', res.error.message);
+        }
+      } else {
+        deletedRateLimits += Number(res.count) || 0;
+      }
+    });
+  } catch (e) {
+    console.error('[CLEANUP SECURITY LOGS ERROR]:', e.message);
+  }
+
+  return { deletedRevocations, deletedRateLimits };
+}
+
+async function cleanupSecurityLogsAction(supabase, token, retentionHoursInput) {
+  const staffCtx = await requireStaffContext(supabase, token);
+  requireSuperAdmin(staffCtx);
+  const parsed = Number(retentionHoursInput);
+  const hours = Number.isFinite(parsed) ? Math.min(24 * 30, Math.max(1, Math.round(parsed))) : 24;
+  const summary = await cleanupExpiredSecurityLogs(supabase, hours);
+  return {
+    success: true,
+    message: `Pembersihan log selesai: ${summary.deletedRevocations} token kedaluwarsa & ${summary.deletedRateLimits} catatan rate limit lama dihapus.`,
+    ...summary
+  };
+}
+
+async function isStaffTokenRevoked(supabase, token) {
+  const tokenHash = hashTokenForRevocation(token);
+  const { data, error } = await supabase
+    .from('staff_token_revocations')
+    .select('token_hash')
+    .eq('token_hash', tokenHash)
+    .limit(1);
+
+  if (error) {
+    const msg = String(error.message || '').toLowerCase();
+    if (error.code === '42P01' || msg.includes('does not exist')) {
+      console.warn('[REVOCATION CHECK WARN]: Tabel staff_token_revocations belum tersedia.');
       return false;
     }
-    return Array.isArray(data) && data.length > 0;
-  } catch (e) {
-    return false;
+    throw new Error('Gagal memverifikasi status pencabutan sesi: ' + error.message);
   }
+  return Array.isArray(data) && data.length > 0;
 }
 
 async function logoutSession(supabase, token) {
@@ -312,6 +431,7 @@ async function logoutSession(supabase, token) {
   } catch (e) {
     console.error('[LOGOUT REVOCATION ERROR]:', e.message);
   }
+  await cleanupExpiredSecurityLogs(supabase);
   return { success: true };
 }
 
@@ -325,6 +445,10 @@ async function requireStaffContext(supabase, token) {
   }
 
   if (decoded.role === 'superadmin') {
+    const currentAdminTv = await getAdminTokenVersion(supabase);
+    if (decoded.tokenVersion === null || decoded.tokenVersion !== currentAdminTv) {
+      throw new Error('Sesi Super Administrator telah berakhir karena kredensial diperbarui. Silakan login kembali.');
+    }
     return {
       role: 'superadmin',
       isSuperAdmin: true,
@@ -336,15 +460,27 @@ async function requireStaffContext(supabase, token) {
   }
 
   if (decoded.role === 'dosen' && decoded.dosenId) {
-    const { data, error } = await supabase
+    let hasTvCol = true;
+    let dosenRes = await supabase
       .from('master_dosen')
-      .select('id, nidn, nama_dosen, assigned_exam_ids, is_active')
+      .select('id, nidn, nama_dosen, assigned_exam_ids, is_active, token_version')
       .eq('id', decoded.dosenId)
       .limit(1);
 
-    if (error) {
-      throw new Error('Gagal memverifikasi otorisasi dosen: ' + error.message);
+    if (dosenRes.error && isMissingOptionalColumnError(dosenRes.error, ['token_version'])) {
+      hasTvCol = false;
+      console.warn('[TOKEN_VERSION WARN]: Kolom master_dosen.token_version belum tersedia. Jalankan migrasi SQL Sub-Fase 5B.');
+      dosenRes = await supabase
+        .from('master_dosen')
+        .select('id, nidn, nama_dosen, assigned_exam_ids, is_active')
+        .eq('id', decoded.dosenId)
+        .limit(1);
     }
+
+    if (dosenRes.error) {
+      throw new Error('Gagal memverifikasi otorisasi dosen: ' + dosenRes.error.message);
+    }
+    const data = dosenRes.data;
     if (!data || data.length === 0) {
       throw new Error('Akun dosen tidak ditemukan atau telah dihapus. Silakan login kembali.');
     }
@@ -352,6 +488,13 @@ async function requireStaffContext(supabase, token) {
     const dosenRow = data[0];
     if (dosenRow.is_active === false) {
       throw new Error('Akun dosen Anda telah dinonaktifkan oleh Super Administrator.');
+    }
+
+    if (hasTvCol) {
+      const dbTv = normalizeTokenVersion(dosenRow.token_version);
+      if (decoded.tokenVersion === null || decoded.tokenVersion !== dbTv) {
+        throw new Error('Sesi dosen telah berakhir karena kredensial atau status akun diperbarui. Silakan login kembali.');
+      }
     }
 
     const rawAssigned = parseJsonSafe(dosenRow.assigned_exam_ids, []);
@@ -1219,8 +1362,8 @@ module.exports = async function handler(req, res) {
       case 'saveDosenAccount':
         result = await saveDosenAccount(supabase, args[0], args[1]);
         break;
-      case 'deleteDosenAccount':
-        result = await deleteDosenAccount(supabase, args[0], args[1]);
+      case 'cleanupSecurityLogs':
+        result = await cleanupSecurityLogsAction(supabase, args[0], args[1]);
         break;
 
       // --- FASE 3: LIVE PROCTORING & KONTROL WAKTU EKSTRA ---
@@ -1888,8 +2031,7 @@ async function getSessionAndExamByToken(supabase, token) {
   const currentActiveToken = session.active_token || session.token;
   const sessionKicked = Boolean(
     (session.status === 'BERLANGSUNG' || session.status === 'MENUNGGU_MULAI') &&
-    currentActiveToken &&
-    currentActiveToken !== cleanToken
+    (!currentActiveToken || currentActiveToken !== cleanToken)
   );
 
 
@@ -2502,6 +2644,9 @@ const cleanToken = typeof token === 'string' ? token.trim() : '';
   } else if (typeof reasonOrPayload === 'string' && reasonOrPayload.trim()) {
     jenisKejadian = reasonOrPayload.trim();
   }
+  jenisKejadian = jenisKejadian.slice(0, 100) || 'Pindah Tab / Jendela';
+  keteranganKejadian = keteranganKejadian.slice(0, 300) || 'Peserta terdeteksi meninggalkan layar ujian';
+
 
   // Jalur utama: RPC atomik append_tab_violation (bebas race condition + batas 100 entri)
   if (session.active_token) {
@@ -2608,6 +2753,13 @@ const cleanToken = typeof token === 'string' ? token.trim() : '';
     const nowIso = new Date().toISOString();
     const existingLogs = parseJsonSafe(currRow.log_pelanggaran, []);
     const logsArray = Array.isArray(existingLogs) ? existingLogs.slice() : [];
+
+    logsArray.push({
+      waktu: formatDateTimeId(nowIso),
+      timestampIso: nowIso,
+      jenis: jenisKejadian,
+      keterangan: keteranganKejadian
+    });
 
     if (logsArray.length > 100) {
       logsArray.splice(0, logsArray.length - 100);
@@ -3111,9 +3263,14 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput, client
       assignedExamIds: null
     };
 
+    const currentAdminTv = await getAdminTokenVersion(supabase);
+    if (Math.random() < 0.05) {
+      await cleanupExpiredSecurityLogs(supabase);
+    }
+
     return {
       success: true,
-      token: createStaffToken(profile),
+      token: createStaffToken(Object.assign({}, profile, { tokenVersion: currentAdminTv })),
       staffProfile: profile
     };
   }
@@ -3126,20 +3283,39 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput, client
   }
 
   const escapedId = escapeIlike(idClean);
-  const [byNidnRes, byEmailRes] = await Promise.all([
+  const dosenColsWithTv = 'id, nidn, nama_dosen, email, password, assigned_exam_ids, is_active, token_version';
+  const dosenColsBase = 'id, nidn, nama_dosen, email, password, assigned_exam_ids, is_active';
+
+  let [byNidnRes, byEmailRes] = await Promise.all([
     supabase
       .from('master_dosen')
-      .select('id, nidn, nama_dosen, email, password, assigned_exam_ids, is_active')
+      .select(dosenColsWithTv)
       .ilike('nidn', escapedId)
       .limit(5),
     supabase
       .from('master_dosen')
-      .select('id, nidn, nama_dosen, email, password, assigned_exam_ids, is_active')
+      .select(dosenColsWithTv)
       .ilike('email', escapedId)
       .limit(5)
   ]);
 
-  const dosenErr = byNidnRes.error || byEmailRes.error;
+  let dosenErr = byNidnRes.error || byEmailRes.error;
+  if (dosenErr && isMissingOptionalColumnError(dosenErr, ['token_version'])) {
+    console.warn('[TOKEN_VERSION WARN]: Kolom master_dosen.token_version belum tersedia. Jalankan migrasi SQL Sub-Fase 5B.');
+    [byNidnRes, byEmailRes] = await Promise.all([
+      supabase
+        .from('master_dosen')
+        .select(dosenColsBase)
+        .ilike('nidn', escapedId)
+        .limit(5),
+      supabase
+        .from('master_dosen')
+        .select(dosenColsBase)
+        .ilike('email', escapedId)
+        .limit(5)
+    ]);
+    dosenErr = byNidnRes.error || byEmailRes.error;
+  }
   if (dosenErr) {
     return { success: false, message: 'Gagal memeriksa akun dosen: ' + dosenErr.message };
   }
@@ -3193,9 +3369,14 @@ async function verifyStaffLogin(supabase, identifierInput, passwordInput, client
     assignedExamIds
   };
 
+  const currentDosenTv = normalizeTokenVersion(dosenRow.token_version);
+  if (Math.random() < 0.05) {
+    await cleanupExpiredSecurityLogs(supabase);
+  }
+
   return {
     success: true,
-    token: createStaffToken(profile),
+    token: createStaffToken(Object.assign({}, profile, { tokenVersion: currentDosenTv })),
     staffProfile: profile
   };
 }
@@ -3209,26 +3390,63 @@ async function changeStaffPassword(supabase, token, oldPass, newPass) {
 
   // Ganti password Dosen
   if (!staffCtx.isSuperAdmin && staffCtx.dosenId) {
-    const { data: rows } = await supabase
+    let hasDosenTvCol = true;
+    let dosenSelRes = await supabase
       .from('master_dosen')
-      .select('id, password')
+      .select('id, password, token_version')
       .eq('id', staffCtx.dosenId)
       .limit(1);
 
+    if (dosenSelRes.error && isMissingOptionalColumnError(dosenSelRes.error, ['token_version'])) {
+      hasDosenTvCol = false;
+      console.warn('[TOKEN_VERSION WARN]: Kolom master_dosen.token_version belum tersedia.');
+      dosenSelRes = await supabase
+        .from('master_dosen')
+        .select('id, password')
+        .eq('id', staffCtx.dosenId)
+        .limit(1);
+    }
+
+    if (dosenSelRes.error) return { success: false, message: dosenSelRes.error.message };
+    const rows = dosenSelRes.data;
     if (!rows || rows.length === 0 || !verifyPassword(oldPass, rows[0].password)) {
       return { success: false, message: 'Password lama dosen tidak cocok.' };
     }
 
+    const nextTv = hasDosenTvCol ? normalizeTokenVersion(rows[0].token_version) + 1 : 1;
+    const updPayload = {
+      password: hashPassword(String(newPass)),
+      updated_at: new Date().toISOString()
+    };
+    if (hasDosenTvCol) {
+      updPayload.token_version = nextTv;
+    }
+
     const { error } = await supabase
       .from('master_dosen')
-      .update({
-        password: hashPassword(String(newPass)),
-        updated_at: new Date().toISOString()
-      })
+      .update(updPayload)
       .eq('id', staffCtx.dosenId);
 
     if (error) return { success: false, message: error.message };
-    return { success: true, message: 'Password akun dosen berhasil diperbarui.' };
+    await cleanupExpiredSecurityLogs(supabase);
+
+    const freshToken = createStaffToken({
+      role: 'dosen',
+      isSuperAdmin: false,
+      dosenId: staffCtx.dosenId,
+      nidn: staffCtx.nidn,
+      nama: staffCtx.nama,
+      assignedExamIds: staffCtx.assignedExamIds,
+      tokenVersion: nextTv
+    });
+
+    return {
+      success: true,
+      message: hasDosenTvCol
+        ? 'Password akun dosen berhasil diperbarui. Seluruh sesi lama otomatis dicabut.'
+        : 'Password akun dosen berhasil diperbarui. (Catatan: kolom token_version belum tersedia di DB.)',
+      token: freshToken
+    };
   }
 
   // Ganti password Super Admin
@@ -3256,7 +3474,24 @@ async function changeStaffPassword(supabase, token, oldPass, newPass) {
     .delete()
     .eq('kunci_pengaturan', 'ADMIN_PASSWORD_PLAIN');
 
-  return { success: true, message: 'Password Super Administrator berhasil diperbarui.' };
+  const nextAdminTv = await bumpAdminTokenVersion(supabase);
+  await cleanupExpiredSecurityLogs(supabase);
+
+  const freshToken = createStaffToken({
+    role: 'superadmin',
+    isSuperAdmin: true,
+    dosenId: null,
+    nidn: 'ADMIN',
+    nama: 'Super Administrator',
+    assignedExamIds: null,
+    tokenVersion: nextAdminTv
+  });
+
+  return {
+    success: true,
+    message: 'Password Super Administrator berhasil diperbarui. Seluruh sesi lama otomatis dicabut.',
+    token: freshToken
+  };
 }
 
 // =========================================================================
@@ -3358,6 +3593,27 @@ async function saveDosenAccount(supabase, token, payload) {
   const nowIso = new Date().toISOString();
 
   if (targetId) {
+    let hasTvCol = true;
+    let prevRes = await supabase
+      .from('master_dosen')
+      .select('is_active, token_version')
+      .eq('id', targetId)
+      .limit(1);
+
+    if (prevRes.error && isMissingOptionalColumnError(prevRes.error, ['token_version'])) {
+      hasTvCol = false;
+      console.warn('[TOKEN_VERSION WARN]: Kolom master_dosen.token_version belum tersedia.');
+      prevRes = await supabase
+        .from('master_dosen')
+        .select('is_active')
+        .eq('id', targetId)
+        .limit(1);
+    }
+    if (prevRes.error) {
+      return { success: false, message: 'Gagal memeriksa data akun dosen: ' + prevRes.error.message };
+    }
+    const prevRow = prevRes.data && prevRes.data[0] ? prevRes.data[0] : null;
+
     const updateObj = {
       nidn,
       nama_dosen: namaDosen,
@@ -3375,10 +3631,24 @@ async function saveDosenAccount(supabase, token, payload) {
       updateObj.password = hashPassword(password);
     }
 
-    const { error } = await supabase
+    const shouldBumpTv = Boolean(password) || !isActive || Boolean(prevRow && prevRow.is_active === false && isActive);
+    if (hasTvCol && shouldBumpTv) {
+      updateObj.token_version = normalizeTokenVersion(prevRow ? prevRow.token_version : 1) + 1;
+    }
+
+    let { error } = await supabase
       .from('master_dosen')
       .update(updateObj)
       .eq('id', targetId);
+
+    if (error && hasTvCol && isMissingOptionalColumnError(error, ['token_version'])) {
+      delete updateObj.token_version;
+      const retry = await supabase
+        .from('master_dosen')
+        .update(updateObj)
+        .eq('id', targetId);
+      error = retry.error;
+    }
 
     if (error) return { success: false, message: 'Gagal memperbarui akun dosen: ' + error.message };
     const dosenList = await fetchDosenListArray(supabase).catch(() => null);
@@ -4414,7 +4684,11 @@ function parseAktifFlag(rawVal) {
   if (rawVal === undefined || rawVal === null || rawVal === '') return true;
   if (typeof rawVal === 'boolean') return rawVal;
   const token = String(rawVal).trim().toLowerCase();
-  return !['false', '0', 'tidak', 'nonaktif', 'no', 'n'].includes(token);
+  return !['false', '0', 'tidak', 'nonaktif', 'non-aktif', 'non aktif', 'no', 'n', 'off', 'f', 'inactive'].includes(token);
+}
+
+function stripFormulaGuardApostrophe(val) {
+  return String(val ?? '').replace(/^'([=+\-@])/, '$1');
 }
 
 async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
@@ -4562,7 +4836,9 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
       withMeta.aktif = parseAktifFlag(r.Aktif !== undefined ? r.Aktif : r.aktif);
     }
     if (anyHasKelompok) {
-      withMeta.kelompok_soal = String(r.Kelompok_Soal ?? r.kelompok_soal ?? '').trim() || null;
+      withMeta.kelompok_soal = stripFormulaGuardApostrophe(
+        String(r.Kelompok_Soal ?? r.kelompok_soal ?? '').trim()
+      ).trim() || null;
     }
 
     return { base, withMeta };
