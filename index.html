@@ -80,6 +80,7 @@
       letter-spacing: -0.22px;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
+      overflow-x: clip;
     }
 
     /* Paksa bobot 500 dari Tailwind menjadi 600 (Aturan B · Apple) */
@@ -145,7 +146,7 @@
       line-height: 1.2;
       transition: background-color 140ms ease, transform 110ms ease;
     }
-    .notion-btn-primary:hover:not(:disabled) {
+    .notion-btn-primary:hover:where(:not(:disabled)) {
       background-color: var(--primary-active);
       border-color: var(--primary-active);
     }
@@ -165,7 +166,7 @@
       line-height: 1.2;
       transition: background-color 140ms ease, border-color 140ms ease, transform 110ms ease;
     }
-    .notion-btn-secondary:hover:not(:disabled) {
+    .notion-btn-secondary:hover:where(:not(:disabled)) {
       background-color: var(--canvas);
       border-color: #d2cfcb;
     }
@@ -185,7 +186,7 @@
       box-shadow: none !important;
       transition: background-color 140ms ease, border-color 140ms ease;
     }
-    .notion-btn-utility:hover:not(:disabled) {
+    .notion-btn-utility:hover:where(:not(:disabled)) {
       background-color: var(--canvas);
       border-color: #d2cfcb;
     }
@@ -390,11 +391,11 @@
           Tenang, terukur, dan dirancang agar setiap peserta dapat berkonsentrasi penuh pada lembar ujian.
         </p>
         <div class="pt-3 flex items-center justify-center gap-3 flex-wrap">
-          <button type="button" onclick="startExamSimulation()" class="notion-btn-primary bg-white text-[#213183] border-white hover:bg-[#e8f3fc]">
+          <button type="button" onclick="startExamSimulation()" class="notion-btn-primary bg-white text-[#213183] border-white hover:bg-[#e8f3fc] hover:border-[#e8f3fc]">
             Coba Simulasi Ujian
           </button>
           <button type="button" onclick="document.getElementById('login-content').scrollIntoView({ behavior: 'smooth' })"
-            class="notion-btn-secondary bg-transparent text-white border-white/35 hover:bg-white/10">
+            class="notion-btn-secondary bg-transparent text-white border-white/35 hover:bg-white/10 hover:border-white/60">
             Panduan Peserta ↓
           </button>
         </div>
@@ -515,7 +516,7 @@
               </div>
 
               <div class="pt-1">
-                <button type="submit" class="notion-btn-primary bg-black border-black hover:bg-[#31302e] w-full flex items-center justify-center gap-2">
+                <button type="submit" class="notion-btn-primary bg-black border-black hover:bg-[#31302e] hover:border-[#31302e] w-full flex items-center justify-center gap-2">
                   <span>Masuk Dashboard Pengelola</span>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
                 </button>
@@ -658,7 +659,7 @@
                <strong id="legend-unanswered" class="font-semibold text-black tabular">0</strong>
              </div>
            </div>
-          <button type="button" id="btn-submit-exam" onclick="openSubmitConfirmationModal()" class="notion-btn-primary bg-black border-black hover:bg-[#31302e] w-full">
+          <button type="button" id="btn-submit-exam" onclick="openSubmitConfirmationModal()" class="notion-btn-primary bg-black border-black hover:bg-[#31302e] hover:border-[#31302e] w-full">
             Selesai &amp; Kirim Ujian
           </button>
         </div>
@@ -714,7 +715,7 @@
 
   <!-- MODAL KONFIRMASI SEBELUM MULAI UJIAN (PRE-START GATE) -->
   <div id="modal-exam-start" role="dialog" aria-modal="true" aria-labelledby="prestart-exam-subject" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[75] flex items-center justify-center p-4">
-    <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5">
+    <div class="notion-modal max-w-md w-full max-h-[90vh] overflow-y-auto custom-scroll p-6 sm:p-8 space-y-5">
       <div class="space-y-1.5">
         <div class="flex items-center gap-2 flex-wrap">
           <span id="prestart-exam-code" class="notion-pill px-2.5 py-0.5 bg-[#e8f3fc] text-[#0075de] tracking-wider uppercase">MK-01</span>
@@ -1405,7 +1406,7 @@
                   Jika aktif, soal dengan label Kelompok_Soal yang sama diacak sehingga tiap peserta hanya menerima 1 varian per kelompok.
                 </p>
               </div>
-              <div class="bg-[#f6f5f4] rounded-[18px] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+              <div class="bg-[#f6f5f4] rounded-[18px] p-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><label for="cfg-max-pelanggaran" class="block typo-eyebrow text-[#31302e] mb-1.5">Maks Tab (0=Tak Terbatas)</label><input type="number" id="cfg-max-pelanggaran" min="0" value="0" class="notion-input w-full px-3 py-2" /></div>
                 <div><label for="cfg-aksi-pelanggaran" class="block typo-eyebrow text-[#31302e] mb-1.5">Aksi Pelanggaran</label><select id="cfg-aksi-pelanggaran" class="notion-input w-full px-3 py-2"><option value="PERINGATAN">PERINGATAN</option><option value="AUTO_SUBMIT">AUTO_SUBMIT</option></select></div>
                 <div><label for="cfg-wajib-fullscreen" class="block typo-eyebrow text-[#31302e] mb-1.5">Wajib Fullscreen</label><select id="cfg-wajib-fullscreen" class="notion-input w-full px-3 py-2"><option value="TIDAK">TIDAK</option><option value="YA">YA</option></select></div>
@@ -1439,7 +1440,7 @@
               <button type="button" data-block="H3" class="notion-btn-utility min-h-[34px] px-2.5 py-1">H3</button>
               <button type="button" data-cmd="insertUnorderedList" class="notion-btn-utility min-h-[34px] px-2.5 py-1">&bull; List</button>
               <button type="button" data-cmd="insertOrderedList" class="notion-btn-utility min-h-[34px] px-2.5 py-1">1. List</button>
-              <select id="cbt-guide-fontsize" class="notion-input min-h-[34px] px-2.5 py-1 text-[13px]"><option value="">Ukuran</option><option value="12px">12px</option><option value="13px">13px</option><option value="14px">14px</option><option value="15px">15px</option><option value="16px">16px</option></select>
+              <select id="cbt-guide-fontsize" aria-label="Ukuran huruf panduan" class="notion-input min-h-[34px] px-2.5 py-1 text-[13px]"><option value="">Ukuran</option><option value="12px">12px</option><option value="13px">13px</option><option value="14px">14px</option><option value="15px">15px</option><option value="16px">16px</option></select>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Editor</label><div id="cbt-guide-editor" contenteditable="true" class="notion-input min-h-[200px] max-h-[340px] overflow-y-auto custom-scroll p-3.5 text-[14px]"></div></div>
@@ -1453,20 +1454,20 @@
 
   <!-- MODAL TAMBAH MATA KULIAH BARU -->
   <div id="modal-new-exam" role="dialog" aria-modal="true" onclick="if(event.target === this) closeNewExamModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
-    <div class="notion-modal max-w-lg w-full p-6 sm:p-8 space-y-5">
+    <div class="notion-modal max-w-lg w-full max-h-[90vh] overflow-y-auto custom-scroll p-6 sm:p-8 space-y-5">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5"><h3 class="typo-h3 text-black">Tambah Mata Kuliah Baru</h3><button type="button" onclick="closeNewExamModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <form id="form-new-exam" onsubmit="handleCreateNewExam(event)" class="space-y-3.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Kode MK *</label><input type="text" id="new-exam-code" required placeholder="MK-03" class="notion-input w-full px-3.5 py-2 uppercase" /></div>
-          <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Durasi (Menit) *</label><input type="number" id="new-exam-duration" min="1" max="600" value="60" required class="notion-input w-full px-3.5 py-2" /></div>
+          <div><label for="new-exam-code" class="block typo-eyebrow text-[#31302e] mb-1.5">Kode MK *</label><input type="text" id="new-exam-code" required placeholder="MK-03" class="notion-input w-full px-3.5 py-2 uppercase" /></div>
+          <div><label for="new-exam-duration" class="block typo-eyebrow text-[#31302e] mb-1.5">Durasi (Menit) *</label><input type="number" id="new-exam-duration" min="1" max="600" value="60" required class="notion-input w-full px-3.5 py-2" /></div>
           <div class="sm:col-span-2"><label for="new-exam-kkm" class="block typo-eyebrow text-[#31302e] mb-1.5">KKM</label><input type="number" id="new-exam-kkm" min="0" max="100" step="0.5" value="70" class="notion-input w-full px-3.5 py-2" /></div>
         </div>
-        <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Nama Mata Kuliah *</label><input type="text" id="new-exam-mapel" required class="notion-input w-full px-3.5 py-2" /></div>
+        <div><label for="new-exam-mapel" class="block typo-eyebrow text-[#31302e] mb-1.5">Nama Mata Kuliah *</label><input type="text" id="new-exam-mapel" required class="notion-input w-full px-3.5 py-2" /></div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Jenis Ujian</label><input type="text" id="new-exam-jenis" value="Ujian Tengah Semester" required class="notion-input w-full px-3.5 py-2" /></div>
-          <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Kelas Target</label><input type="text" id="new-exam-kelas" value="Semua Kelas" required class="notion-input w-full px-3.5 py-2" /></div>
+          <div><label for="new-exam-jenis" class="block typo-eyebrow text-[#31302e] mb-1.5">Jenis Ujian</label><input type="text" id="new-exam-jenis" value="Ujian Tengah Semester" required class="notion-input w-full px-3.5 py-2" /></div>
+          <div><label for="new-exam-kelas" class="block typo-eyebrow text-[#31302e] mb-1.5">Kelas Target</label><input type="text" id="new-exam-kelas" value="Semua Kelas" required class="notion-input w-full px-3.5 py-2" /></div>
         </div>
-        <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">Institusi</label><input type="text" id="new-exam-univ" value="Poltekkes Kemenkes" required class="notion-input w-full px-3.5 py-2" /></div>
+        <div><label for="new-exam-univ" class="block typo-eyebrow text-[#31302e] mb-1.5">Institusi</label><input type="text" id="new-exam-univ" value="Poltekkes Kemenkes" required class="notion-input w-full px-3.5 py-2" /></div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label for="new-exam-waktu-buka" class="block typo-eyebrow text-[#31302e] mb-1.5">Jadwal Buka</label><input type="datetime-local" id="new-exam-waktu-buka" class="notion-input w-full px-3.5 py-2" /></div>
           <div><label for="new-exam-waktu-tutup" class="block typo-eyebrow text-[#31302e] mb-1.5">Jadwal Tutup</label><input type="datetime-local" id="new-exam-waktu-tutup" class="notion-input w-full px-3.5 py-2" /></div>
@@ -1492,7 +1493,7 @@
 
   <!-- MODAL TAMBAH WAKTU EKSTRA -->
   <div id="modal-add-extra-time" role="dialog" aria-modal="true" onclick="if(event.target === this) closeAddExtraTimeModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
-    <div class="notion-modal max-w-md w-full p-6 sm:p-8 space-y-5 bg-white">
+    <div class="notion-modal max-w-md w-full max-h-[90vh] overflow-y-auto custom-scroll p-6 sm:p-8 space-y-5 bg-white">
       <div class="flex items-start justify-between border-b border-[#efefef] pb-3.5"><h3 class="typo-h3 text-black">Tambah Waktu Ekstra</h3><button type="button" onclick="closeAddExtraTimeModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button></div>
       <div class="bg-[#f6f5f4] rounded-[16px] p-3.5 space-y-1 text-[13.5px]">
         <div class="font-semibold text-black" id="extra-time-student-name">-</div>
@@ -1554,7 +1555,7 @@
         <div><label for="mhs-nama" class="block typo-eyebrow text-[#31302e] mb-1.5">Nama Lengkap *</label><input type="text" id="mhs-nama" required class="notion-input w-full px-3.5 py-2" /></div>
         <div><label for="mhs-kelas" class="block typo-eyebrow text-[#31302e] mb-1.5">Kelas *</label><input type="text" id="mhs-kelas" required class="notion-input w-full px-3.5 py-2" /></div>
         <div id="mhs-modal-nim-group"><label for="mhs-nim" class="block typo-eyebrow text-[#31302e] mb-1.5">NIM</label><input type="text" id="mhs-nim" class="notion-input w-full px-3.5 py-2" /></div>
-        <div><label for="mhs-password" class="block typo-eyebrow text-[#31302e] mb-1.5">Password <span id="mhs-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span></label><input type="password" id="mhs-password" class="notion-input w-full px-3.5 py-2" /></div>
+        <div><label for="mhs-password" class="block typo-eyebrow text-[#31302e] mb-1.5">Password <span id="mhs-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span></label><input type="password" id="mhs-password" minlength="6" autocomplete="new-password" placeholder="Minimal 6 karakter" class="notion-input w-full px-3.5 py-2" /></div>
         <div class="flex justify-end gap-2.5 pt-2"><button type="button" onclick="closeStudentAccountModal()" class="notion-btn-secondary">Batal</button><button type="submit" id="btn-submit-student-modal" class="notion-btn-primary">Simpan Akun</button></div>
       </form>
     </div>
@@ -1571,7 +1572,7 @@
           <div><label for="dosen-status" class="block typo-eyebrow text-[#31302e] mb-1.5">Status *</label><select id="dosen-status" class="notion-input w-full px-3.5 py-2"><option value="AKTIF">AKTIF</option><option value="NONAKTIF">NONAKTIF</option></select></div>
         </div>
         <div><label for="dosen-nama" class="block typo-eyebrow text-[#31302e] mb-1.5">Nama Lengkap *</label><input type="text" id="dosen-nama" required class="notion-input w-full px-3.5 py-2" /></div>
-        <div><label for="dosen-password" class="block typo-eyebrow text-[#31302e] mb-1.5">Password <span id="dosen-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span></label><input type="password" id="dosen-password" class="notion-input w-full px-3.5 py-2" /></div>
+        <div><label for="dosen-password" class="block typo-eyebrow text-[#31302e] mb-1.5">Password <span id="dosen-pass-label-hint" class="font-normal normal-case text-[#615d59]">*</span></label><input type="password" id="dosen-password" minlength="6" autocomplete="new-password" placeholder="Minimal 6 karakter" class="notion-input w-full px-3.5 py-2" /></div>
         <div><label class="block typo-eyebrow text-[#31302e] mb-1.5">MK Diampu</label><div id="dosen-assigned-exams-list" class="max-h-44 overflow-y-auto custom-scroll border border-[#e6e6e6] rounded-[14px] p-3 bg-[#f6f5f4] space-y-2 text-[13px]"></div></div>
         <div class="flex justify-end gap-2.5 pt-2 border-t border-[#efefef]"><button type="button" onclick="closeDosenAccountModal()" class="notion-btn-secondary">Batal</button><button type="submit" id="btn-submit-dosen-modal" class="notion-btn-primary">Simpan Dosen</button></div>
       </form>
@@ -1634,7 +1635,7 @@
 
   <!-- MODAL CETAK BERITA ACARA UJIAN (A4) -->
   <div id="modal-print-exam-report" role="dialog" aria-modal="true" onclick="if(event.target === this) closeExamReportPrintModal()" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
-    <div class="notion-modal max-w-xl w-full p-6 sm:p-7 space-y-5 bg-white">
+    <div class="notion-modal max-w-xl w-full max-h-[90vh] overflow-y-auto custom-scroll p-6 sm:p-7 space-y-5 bg-white">
       <div class="flex items-center justify-between border-b border-[#efefef] pb-3.5">
         <h3 class="typo-h3 text-black">Cetak Berita Acara Pelaksanaan Ujian (A4)</h3>
         <button type="button" onclick="closeExamReportPrintModal()" aria-label="Tutup" class="w-9 h-9 rounded-full bg-[#f6f5f4] text-black flex items-center justify-center">×</button>
