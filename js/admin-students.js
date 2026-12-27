@@ -100,7 +100,10 @@ function parseCsvRows(csvText) {
 
   const idxNama = findColIdx(c => c.includes('nama'), 0);
   const idxKelas = findColIdx(c => c.includes('kelas'), 1);
-  const idxPass = findColIdx(c => c.includes('password') || c === 'pass' || c === 'sandi', 2);
+  const idxPass = findColIdx(
+    c => c === 'password' || c === 'pass' || c === 'sandi' || c === 'katasandi' || (c.includes('password') && !c.includes('status')),
+    2
+  );
   const idxNim = findColIdx(c => c === 'nim' || c.includes('nomorinduk') || c.includes('nimmahasiswa'), 3);
 
   return dataRows
@@ -292,6 +295,7 @@ export async function handleSaveStudent(e) {
         );
       } catch (refreshErr) {
         hideLoader();
+        if (refreshErr?.isSessionExpired) return;
         showToast(
           (res.message || 'Akun mahasiswa berhasil disimpan.') +
             ' Namun gagal menyegarkan tabel: ' +
@@ -301,6 +305,7 @@ export async function handleSaveStudent(e) {
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menyimpan akun mahasiswa: ' + (err?.message || String(err)), 'error');
     }
   });
@@ -325,6 +330,7 @@ export async function handleDeleteSingleStudent(idMahasiswa, nama) {
         showToast(res.message || 'Akun mahasiswa berhasil dihapus.', 'success');
       } catch (refreshErr) {
         hideLoader();
+        if (refreshErr?.isSessionExpired) return;
         showToast(
           (res.message || 'Akun mahasiswa berhasil dihapus.') +
             ' Namun gagal menyegarkan tabel: ' +
@@ -334,6 +340,7 @@ export async function handleDeleteSingleStudent(idMahasiswa, nama) {
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menghapus mahasiswa: ' + err.message, 'error');
     }
   });
@@ -358,6 +365,7 @@ export async function handleResetStudentSession(idMahasiswa) {
         showToast(res.message || 'Sesi ujian berhasil direset.', 'success');
       } catch (refreshErr) {
         hideLoader();
+        if (refreshErr?.isSessionExpired) return;
         showToast(
           (res.message || 'Sesi ujian berhasil direset.') +
             ' Namun gagal menyegarkan tabel: ' +
@@ -367,6 +375,7 @@ export async function handleResetStudentSession(idMahasiswa) {
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal mereset sesi: ' + (err?.message || String(err)), 'error');
     }
   });
@@ -409,6 +418,7 @@ export async function handleBatchDeleteStudents(deleteAll) {
         showToast(res.message || 'Penghapusan akun mahasiswa berhasil.', 'success');
       } catch (refreshErr) {
         hideLoader();
+        if (refreshErr?.isSessionExpired) return;
         showToast(
           (res.message || 'Penghapusan akun mahasiswa berhasil.') +
             ' Namun gagal menyegarkan tabel: ' +
@@ -418,6 +428,7 @@ export async function handleBatchDeleteStudents(deleteAll) {
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menghapus akun mahasiswa: ' + err.message, 'error');
     }
   });
@@ -437,9 +448,8 @@ function normalizeStudentItem(raw) {
     ['online', 'aktif', 'active'].includes(
       String(raw.status ?? raw.connectionStatus ?? raw.sessionStatus ?? '').trim().toLowerCase()
     );
-  const hasActiveSession = Boolean(
-    raw.hasActiveSession ?? raw.has_active_session ?? (activeIdSesi || isOnline)
-  );
+  const hasActiveSession =
+    Boolean(raw.hasActiveSession ?? raw.has_active_session ?? activeIdSesi) || isOnline;
 
   return {
     ...raw,
@@ -494,14 +504,23 @@ export function renderAdminStudentsTable() {
   }
   const onlineCount = normalizedStudents.filter(s => s.isOnline).length;
   const activeSessionCount = normalizedStudents.filter(s => s.hasActiveSession).length;
+  const idleSessionCount = Math.max(0, activeSessionCount - onlineCount);
   const offlineCount = Math.max(0, normalizedStudents.length - activeSessionCount);
 
   const kpiOnlineEl = document.getElementById('kpi-students-online');
-  if (kpiOnlineEl) kpiOnlineEl.textContent = String(onlineCount);
+  if (kpiOnlineEl) {
+    kpiOnlineEl.textContent = String(onlineCount);
+    kpiOnlineEl.title = `${onlineCount} peserta terhubung online saat ini`;
+  }
 
   const kpiOfflineEl = document.getElementById('kpi-students-offline');
-  if (kpiOfflineEl) kpiOfflineEl.textContent = String(offlineCount);
-
+  if (kpiOfflineEl) {
+    kpiOfflineEl.textContent = String(offlineCount);
+    kpiOfflineEl.title =
+      idleSessionCount > 0
+        ? `${offlineCount} offline tanpa sesi aktif (${idleSessionCount} peserta lainnya berstatus Sesi Aktif / idle)`
+        : `${offlineCount} offline tanpa sesi aktif`;
+  }
   
   const filtered = normalizedStudents.filter(s => {
   if (classFilter && String(s.kelas || '').trim() !== classFilter) return false;
@@ -635,7 +654,14 @@ export async function handleImportStudentsFile(event) {
       const res = await runServer('importStudentsBatch', APP_STATE.token, rows);
       if (!res || !res.success) {
         if (res && Number(res.importedCount) > 0) {
-          try { await loadAdminDashboard(false); } catch (_) {}
+          try {
+            await loadAdminDashboard(false);
+          } catch (refreshErr) {
+            if (refreshErr?.isSessionExpired) {
+              hideLoader();
+              return;
+            }
+          }
         }
         hideLoader();
         showToast((res && res.message) || 'Gagal mengimpor data mahasiswa.', 'error');
@@ -647,6 +673,7 @@ export async function handleImportStudentsFile(event) {
         showToast(res.message || 'Data mahasiswa berhasil diimpor.', 'success');
       } catch (refreshErr) {
         hideLoader();
+        if (refreshErr?.isSessionExpired) return;
         showToast(
           (res.message || 'Data mahasiswa berhasil diimpor.') +
             ' Namun gagal menyegarkan tabel: ' +
