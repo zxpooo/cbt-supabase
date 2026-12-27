@@ -34,6 +34,10 @@ function invalidateInFlightProctorFetch() {
   }
 }
 
+export function invalidateAdminDashboardSeq() {
+  dashboardLoadSeq++;
+}
+
 function isMutationLocked(key) {
   return inFlightMutations.has(key);
 }
@@ -523,6 +527,7 @@ async function refreshDashboardAfterMutation(successMessage) {
     showToast(successMessage, 'success');
   } catch (refreshErr) {
     hideLoader();
+    if (refreshErr?.isSessionExpired) return;
     showToast(`${successMessage} Namun gagal menyegarkan tampilan: ${refreshErr.message}`, 'warning');
   }
 }
@@ -1513,12 +1518,14 @@ export async function refreshProctoringDataNow(silent = false, force = false) {
     }
   } catch (err) {
     if (currentFetchSeq === proctorFetchSeq) {
+      if (err?.isSessionExpired) return;
       console.error('[LiveProctoring] Gagal menyegarkan data:', err);
       if (!silent) {
         showToast('Gagal mengambil data Live Proctoring: ' + err.message, 'error');
       }
     }
-  } finally {
+  }
+} finally {
     if (currentFetchSeq === proctorFetchSeq) {
       isProctorFetching = false;
       if (syncBtn) {
@@ -2714,6 +2721,7 @@ export async function handleChangeAdminPassword(e) {
       showToast(res.message || 'Password admin berhasil diperbarui.', 'success');
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal memperbarui password: ' + err.message, 'error');
     }
   });
