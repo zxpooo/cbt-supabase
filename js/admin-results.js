@@ -1311,6 +1311,7 @@ export async function handleBatchDeleteResults(deleteAll) {
     showToast(res.message, 'success');
   } catch (err) {
     hideLoader();
+    if (err?.isSessionExpired) return;
     showToast('Gagal menghapus rekap hasil ujian: ' + (err?.message || String(err)), 'error');
   }
 }
