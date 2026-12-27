@@ -497,10 +497,12 @@ export async function handleSaveQuestion(e) {
         showToast(res.message || 'Soal berhasil disimpan.', 'success');
       } catch (refreshErr) {
         hideLoader();
+        if (refreshErr?.isSessionExpired) return;
         showToast((res.message || 'Soal berhasil disimpan.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menyimpan soal: ' + err.message, 'error');
     }
   });
@@ -530,10 +532,12 @@ export async function handleDeleteSingleQuestion(idSoal) {
         showToast(res.message || 'Soal berhasil dihapus.', 'success');
       } catch (refreshErr) {
         hideLoader();
+        if (refreshErr?.isSessionExpired) return;
         showToast((res.message || 'Soal berhasil dihapus.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menghapus soal: ' + err.message, 'error');
     }
   });
@@ -573,10 +577,12 @@ export async function handleBatchDeleteQuestions(deleteAll) {
         showToast(res.message || 'Penghapusan soal berhasil.', 'success');
       } catch (refreshErr) {
         hideLoader();
+        if (refreshErr?.isSessionExpired) return;
         showToast((res.message || 'Penghapusan soal berhasil.') + ' Namun gagal menyegarkan tabel: ' + refreshErr.message, 'warning');
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menghapus soal: ' + err.message, 'error');
     }
   });
