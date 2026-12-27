@@ -14,7 +14,7 @@ import {
   exitExamFullscreenSafe,
   clearPersistedSyncQueue
 } from './exam-student.js';
-import { loadAdminDashboard, switchAdminTab } from './admin-core.js';
+import { loadAdminDashboard, switchAdminTab, invalidateAdminDashboardSeq } from './admin-core.js';
 
 // =========================================================================
 // LOGIN, LOGOUT & INISIALISASI DATABASE
@@ -188,6 +188,7 @@ export async function triggerInitialSetup() {
     }
   } catch (err) {
     hideLoader();
+    if (err?.isSessionExpired) return;
     showLoginAlert('Gagal setup database: ' + err.message, true);
     showToast('Gagal setup database: ' + err.message, 'error');
   }
@@ -423,6 +424,7 @@ export async function handleStudentLogin(e) {
     showToast(res.message || 'Berhasil masuk ke sesi ujian.', 'success');
   } catch (err) {
     hideLoader();
+    if (err?.isSessionExpired) return;
     showLoginAlert('Kesalahan jaringan: ' + err.message, true);
   }
 }
@@ -459,7 +461,9 @@ export async function handleAdminLogin(e) {
     };
 
     APP_STATE.role = staffProfile.role;
+    APP_STATE.adminRole = staffProfile.role;
     APP_STATE.staffProfile = staffProfile;
+    APP_STATE.adminUser = staffProfile;
     APP_STATE.token = res.token;
     APP_STATE.selectedExamId = null;
 
@@ -472,9 +476,12 @@ export async function handleAdminLogin(e) {
   } catch (err) {
     hideLoader();
     APP_STATE.role = null;
+    APP_STATE.adminRole = null;
     APP_STATE.staffProfile = null;
+    APP_STATE.adminUser = null;
     APP_STATE.token = null;
     APP_STATE.selectedExamId = null;
+    if (err?.isSessionExpired) return;
     showLoginAlert('Gagal login pengelola: ' + err.message, true);
   }
 }
@@ -509,6 +516,7 @@ export function resetToLogin() {
   if (typeof window.stopProctoringTimers === 'function') {
     window.stopProctoringTimers();
   }
+  invalidateAdminDashboardSeq();
   clearPersistedSyncQueue(APP_STATE.idSesi);
   hideLoader();
   closeExamPreStartModal();
@@ -560,6 +568,9 @@ export function resetToLogin() {
   APP_STATE.proctoringWaitingSessions = [];
   APP_STATE.proctoringWaitingCount = 0;
   APP_STATE.proctoringWaitingLoaded = false;
+  APP_STATE.proctoringLastFetchedAt = null;
+  const proctorUpdatedEl = document.getElementById('proctor-last-updated-label');
+  if (proctorUpdatedEl) proctorUpdatedEl.textContent = 'Terakhir diperbarui: -';
   APP_STATE.activeAdminTab = 'questions';
   if (APP_STATE.adminData && typeof APP_STATE.adminData === 'object') {
     APP_STATE.adminData = {
@@ -588,6 +599,10 @@ export function resetToLogin() {
   const newAdminPassEl = document.getElementById('cfg-new-admin-pass');
   if (oldAdminPassEl) oldAdminPassEl.value = '';
   if (newAdminPassEl) newAdminPassEl.value = '';
+  const loginAdminPassEl = document.getElementById('input-admin-pass');
+  const loginStudentPassEl = document.getElementById('input-student-pass');
+  if (loginAdminPassEl) loginAdminPassEl.value = '';
+  if (loginStudentPassEl) loginStudentPassEl.value = '';
   hideLoginAlert();
   switchView('view-login');
   loadPublicExamList();
