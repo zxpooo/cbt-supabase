@@ -5,6 +5,7 @@ import {
   showToast,
   escapeHtml,
   runServer,
+  setSessionExpiredHandler,
   switchView
 } from './api.js';
 import * as AuthModule from './auth.js';
@@ -29,6 +30,7 @@ Object.assign(
   AdminResultsModule,
   AdminStudentsModule
 );
+setSessionExpiredHandler(AuthModule.forceLogoutKickedSession);
 
 function attachGlobalExamListeners() {
   if (window.__CBT_GLOBAL_LISTENERS_ATTACHED__) return;
