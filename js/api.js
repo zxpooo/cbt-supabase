@@ -97,10 +97,88 @@ export function sanitizeStimulusHtml(rawHtml) {
 }
 
 const DEFAULT_SERVER_TIMEOUT_MS = 30000;
+const LOGOUT_TIMEOUT_MS = 4000;
+
+const SESSION_EXEMPT_ACTIONS = new Set([
+  'verifyStudentLogin',
+  'verifyStaffLogin',
+  'getActiveExamsPublic',
+  'logoutSession'
+]);
+
+const SESSION_EXPIRED_CODES = new Set([
+  'SESSION_EXPIRED',
+  'SESSION_KICKED',
+  'SESSION_INVALID',
+  'SESSION_REVOKED',
+  'INVALID_TOKEN',
+  'TOKEN_EXPIRED',
+  'UNAUTHORIZED_SESSION'
+]);
+
+const SESSION_INVALID_EXCLUSION_RE =
+  /hanya super admin|password lama|kata sandi lama|password baru|kredensial|tidak memiliki akses ke mata kuliah|tidak ditugaskan|(?:peserta|mahasiswa|siswa|target|id sesi)[^.]{0,30}(?:tidak ditemukan|sudah selesai|telah berakhir|telah selesai)/i;
+
+const SESSION_INVALID_STRONG_RE =
+  /(?:^|\.\s*)sesi\s+(?:(?:anda|login)\s+)?(?:telah\s+|sudah\s+)?(?:berakhir|kadaluarsa|kedaluwarsa|habis|tidak\s+valid|tidak\s+ditemukan|dihentikan|dicabut|direset)|sesi\s+(?:anda|login)\s+(?:telah\s+|sudah\s+)?(?:berakhir|kadaluarsa|kedaluwarsa|habis|tidak\s+valid|tidak\s+ditemukan|dihentikan|dicabut|direset)|token\s+(?:anda\s+)?(?:tidak\s+valid|kadaluarsa|kedaluwarsa|berakhir|kosong|wajib|hilang|dicabut)|login\s+(?:di|pada)\s+perangkat\s+lain|silakan\s+login\s+(?:ulang|kembali)|harus\s+login\s+(?:ulang|kembali)|password\s+(?:anda\s+)?(?:telah|sudah)\s+diubah|session\s*(?:expired|invalid|terminated|revoked)|invalid\s+token|token\s+expired/i;
+
+let sessionExpiredHandler = null;
+let isHandlingSessionExpiry = false;
+
+export function setSessionExpiredHandler(handler) {
+  sessionExpiredHandler = typeof handler === 'function' ? handler : null;
+}
+
+function createSessionExpiredError(message) {
+  const err = new Error(message || 'Sesi Anda telah berakhir. Silakan login kembali.');
+  err.isSessionExpired = true;
+  return err;
+}
+
+function isSessionExpiredResponse(funcName, httpStatus, data) {
+  if (SESSION_EXEMPT_ACTIONS.has(funcName)) return false;
+  if (data && data.success === true) return false;
+
+  const rawCode = String(data?.code ?? data?.errorCode ?? '').trim().toUpperCase();
+  const hasExplicitFlag =
+    data?.sessionExpired === true ||
+    data?.forceLogout === true ||
+    data?.kicked === true ||
+    SESSION_EXPIRED_CODES.has(rawCode);
+
+  if (hasExplicitFlag) return true;
+
+  const msg = String(data?.message || '').trim();
+  if (msg && SESSION_INVALID_EXCLUSION_RE.test(msg)) return false;
+  if (httpStatus === 401) return true;
+  if (msg && SESSION_INVALID_STRONG_RE.test(msg)) return true;
+
+  return false;
+}
+
+function notifySessionExpired(message) {
+  if (isHandlingSessionExpiry) return;
+  const handler =
+    sessionExpiredHandler ||
+    (typeof window !== 'undefined' && typeof window.forceLogoutKickedSession === 'function'
+      ? window.forceLogoutKickedSession
+      : null);
+  if (!handler) return;
+
+  isHandlingSessionExpiry = true;
+  try {
+    handler(message || 'Sesi Anda telah berakhir. Silakan login kembali.');
+  } finally {
+    setTimeout(() => {
+      isHandlingSessionExpiry = false;
+    }, 1000);
+  }
+}
 
 export async function runServer(funcName, ...args) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), DEFAULT_SERVER_TIMEOUT_MS);
+  const timeoutMs = funcName === 'logoutSession' ? LOGOUT_TIMEOUT_MS : DEFAULT_SERVER_TIMEOUT_MS;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   let data;
   try {
@@ -114,7 +192,18 @@ export async function runServer(funcName, ...args) {
     try {
       data = await response.json();
     } catch (e) {
+      if (response.status === 401 && !SESSION_EXEMPT_ACTIONS.has(funcName)) {
+        const msg = 'Sesi Anda telah berakhir. Silakan login kembali.';
+        notifySessionExpired(msg);
+        throw createSessionExpiredError(msg);
+      }
       throw new Error(`Respons server tidak valid (HTTP ${response.status}). Pastikan endpoint /api/cbt telah terdeploy.`);
+    }
+
+    if (isSessionExpiredResponse(funcName, response.status, data)) {
+      const msg = (data && data.message) || 'Sesi Anda telah berakhir. Silakan login kembali.';
+      notifySessionExpired(msg);
+      throw createSessionExpiredError(msg);
     }
 
     if (!response.ok) {
@@ -123,6 +212,9 @@ export async function runServer(funcName, ...args) {
 
     return data;
   } catch (err) {
+    if (err && err.isSessionExpired) {
+      throw err;
+    }
     if (err && err.name === 'AbortError') {
       throw new Error('Permintaan ke server melebihi batas waktu (timeout). Periksa koneksi internet Anda.');
     }
