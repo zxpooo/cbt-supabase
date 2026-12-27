@@ -577,6 +577,7 @@ export async function refreshAdminData() {
     showToast('Data dashboard berhasil diperbarui.', 'success');
   } catch (err) {
     hideLoader();
+    if (err?.isSessionExpired) return;
     showToast('Gagal menyegarkan data: ' + err.message, 'error');
   }
 }
@@ -591,10 +592,11 @@ export async function handleAdminExamSwitch(newExamId) {
     const mapelName = APP_STATE.adminData?.config?.namaMapel || APP_STATE.selectedExamId;
     showToast(`Beralih ke mata kuliah: ${mapelName}`, 'info');
   } catch (err) {
+    hideLoader();
+    if (err?.isSessionExpired) return;
     APP_STATE.selectedExamId = prevExamId;
     const selector = document.getElementById('admin-exam-selector');
     if (selector) selector.value = prevExamId || '';
-    hideLoader();
     showToast('Gagal mengganti mata kuliah: ' + err.message, 'error');
   }
 }
@@ -691,6 +693,7 @@ export async function handleCreateNewExam(e) {
       await refreshDashboardAfterMutation(res.message || 'Paket mata kuliah baru berhasil dibuat.');
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menambah mata kuliah: ' + err.message, 'error');
     }
   });
@@ -733,6 +736,7 @@ export async function handleDeleteCurrentExam() {
       await refreshDashboardAfterMutation(res.message || 'Mata kuliah berhasil dihapus.');
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menghapus mata kuliah: ' + err.message, 'error');
     }
   });
@@ -1299,6 +1303,7 @@ export async function handleSaveDosenAccount(e) {
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menyimpan akun dosen: ' + err.message, 'error');
     }
   });
@@ -1343,6 +1348,7 @@ export async function handleDeleteDosenAccount(dosenId) {
       }
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menghapus akun dosen: ' + err.message, 'error');
     }
   });
@@ -2269,6 +2275,7 @@ export async function handleAddExtraTimeSubmit(e) {
       showToast(res.message || `Berhasil menambahkan +${extraMinutes} menit untuk ${targetName}.`, 'success');
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menambahkan waktu ekstra: ' + err.message, 'error');
     }
   });
@@ -2307,6 +2314,7 @@ export async function handleForceFinishSession(sessionId) {
       await refreshDashboardAfterMutation(res.message || `Sesi ujian ${label} berhasil diselesaikan.`);
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menyelesaikan sesi ujian peserta: ' + err.message, 'error');
     }
   });
@@ -2353,6 +2361,7 @@ export async function handleResetStudentSessionFromProctor(sessionId) {
       showToast(res.message || `Sesi ujian ${label} berhasil direset.`, 'success');
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal mereset sesi ujian peserta: ' + err.message, 'error');
     }
   });
@@ -2659,6 +2668,7 @@ export async function handleSaveConfig(e) {
       await refreshDashboardAfterMutation(res.message || 'Konfigurasi mata kuliah berhasil disimpan.');
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal menyimpan konfigurasi: ' + err.message, 'error');
     }
   });
@@ -2838,6 +2848,10 @@ export async function handleExcelImport(event, type) {
           try {
             await loadAdminDashboard(false);
           } catch (refreshErr) {
+            if (refreshErr?.isSessionExpired) {
+              hideLoader();
+              return;
+            }
             console.error('[ExcelImport] Gagal menyegarkan dashboard setelah impor parsial:', refreshErr);
           }
         }
@@ -2849,6 +2863,7 @@ export async function handleExcelImport(event, type) {
       await refreshDashboardAfterMutation(res.message || 'Data dari file Excel berhasil diimpor.');
     } catch (err) {
       hideLoader();
+      if (err?.isSessionExpired) return;
       showToast('Gagal membaca atau mengimpor file Excel: ' + err.message, 'error');
     }
   });
@@ -2999,6 +3014,7 @@ export function initAdminGuideEditorEvents() {
           }
         } catch (err) {
           hideLoader();
+          if (err?.isSessionExpired) return;
           showToast(err.message || 'Terjadi kesalahan saat menyimpan petunjuk CBT.', 'error');
         }
       });
@@ -3017,6 +3033,7 @@ const windowAdminCoreBindings = {
   handleCreateNewExam,
   handleDeleteCurrentExam,
   loadAdminDashboard,
+  invalidateAdminDashboardSeq,
   switchAdminTab,
   renderAdminDosenTable,
   openDosenAccountModal,
