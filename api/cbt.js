@@ -423,11 +423,14 @@ async function logoutSession(supabase, token) {
   try {
     const tokenHash = hashTokenForRevocation(token);
     const expiresIso = new Date(decoded.exp || Date.now() + 12 * 60 * 60 * 1000).toISOString();
-    await supabase.from('staff_token_revocations').upsert([{
+    const { error: revErr } = await supabase.from('staff_token_revocations').upsert([{
       token_hash: tokenHash,
       expires_at: expiresIso,
       revoked_at: new Date().toISOString()
     }], { onConflict: 'token_hash' });
+    if (revErr) {
+      console.error('[LOGOUT REVOCATION ERROR]:', revErr.message);
+    }
   } catch (e) {
     console.error('[LOGOUT REVOCATION ERROR]:', e.message);
   }
@@ -435,19 +438,26 @@ async function logoutSession(supabase, token) {
   return { success: true };
 }
 
+function createSessionExpiredError(message) {
+  const err = new Error(message);
+  err.sessionExpired = true;
+  err.code = 'SESSION_EXPIRED';
+  return err;
+}
+
 async function requireStaffContext(supabase, token) {
   const decoded = decodeAndVerifyStaffToken(token);
   if (!decoded) {
-    throw new Error('Sesi pengelola telah berakhir atau tidak valid. Silakan login ulang.');
+    throw createSessionExpiredError('Sesi pengelola telah berakhir atau tidak valid. Silakan login ulang.');
   }
   if (await isStaffTokenRevoked(supabase, token)) {
-    throw new Error('Sesi pengelola telah dikeluarkan. Silakan login kembali.');
+    throw createSessionExpiredError('Sesi pengelola telah dikeluarkan. Silakan login kembali.');
   }
 
   if (decoded.role === 'superadmin') {
     const currentAdminTv = await getAdminTokenVersion(supabase);
     if (decoded.tokenVersion === null || decoded.tokenVersion !== currentAdminTv) {
-      throw new Error('Sesi Super Administrator telah berakhir karena kredensial diperbarui. Silakan login kembali.');
+      throw createSessionExpiredError('Sesi Super Administrator telah berakhir karena kredensial diperbarui. Silakan login kembali.');
     }
     return {
       role: 'superadmin',
@@ -482,18 +492,18 @@ async function requireStaffContext(supabase, token) {
     }
     const data = dosenRes.data;
     if (!data || data.length === 0) {
-      throw new Error('Akun dosen tidak ditemukan atau telah dihapus. Silakan login kembali.');
+      throw createSessionExpiredError('Akun dosen tidak ditemukan atau telah dihapus. Silakan login kembali.');
     }
 
     const dosenRow = data[0];
     if (dosenRow.is_active === false) {
-      throw new Error('Akun dosen Anda telah dinonaktifkan oleh Super Administrator.');
+      throw createSessionExpiredError('Akun dosen Anda telah dinonaktifkan oleh Super Administrator.');
     }
 
     if (hasTvCol) {
       const dbTv = normalizeTokenVersion(dosenRow.token_version);
       if (decoded.tokenVersion === null || decoded.tokenVersion !== dbTv) {
-        throw new Error('Sesi dosen telah berakhir karena kredensial atau status akun diperbarui. Silakan login kembali.');
+        throw createSessionExpiredError('Sesi dosen telah berakhir karena kredensial atau status akun diperbarui. Silakan login kembali.');
       }
     }
 
@@ -512,7 +522,7 @@ async function requireStaffContext(supabase, token) {
     };
   }
 
-  throw new Error('Peran sesi pengelola tidak valid.');
+  throw createSessionExpiredError('Peran sesi pengelola tidak valid.');
 }
 
 function requireSuperAdmin(staffCtx) {
@@ -1362,6 +1372,9 @@ module.exports = async function handler(req, res) {
       case 'saveDosenAccount':
         result = await saveDosenAccount(supabase, args[0], args[1]);
         break;
+      case 'deleteDosenAccount':
+        result = await deleteDosenAccount(supabase, args[0], args[1]);
+        break;
       case 'cleanupSecurityLogs':
         result = await cleanupSecurityLogsAction(supabase, args[0], args[1]);
         break;
@@ -1440,10 +1453,15 @@ module.exports = async function handler(req, res) {
     return res.status(200).json(result);
   } catch (err) {
     console.error('[CBT API ERROR]:', err);
-    return res.status(200).json({
+    const payload = {
       success: false,
       message: err.message || 'Terjadi kesalahan internal pada server.'
-    });
+    };
+    if (err && err.sessionExpired === true) {
+      payload.sessionExpired = true;
+      payload.code = err.code || 'SESSION_EXPIRED';
+    }
+    return res.status(200).json(payload);
   }
 };
 
@@ -2532,8 +2550,29 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
     syncQuery = syncQuery.eq('token', cleanToken);
   }
 
-  const { data: syncedRows, error: syncErr } = await syncQuery
-.select('id_sesi, durasi_menit, extra_minutes');
+  let { data: syncedRows, error: syncErr } = await syncQuery
+    .select('id_sesi, durasi_menit, extra_minutes');
+
+  if (syncErr && isMissingOptionalColumnError(syncErr, ['extra_minutes'])) {
+    let fallbackSyncQuery = supabase
+      .from('log_sesi_ujian')
+      .update({
+        jawaban_sementara: mergedAnswers,
+        ragu_ragu: cleanDoubtful,
+        waktu_per_soal: mergedWaktuPerSoal,
+        last_ping_at: nowIso
+      })
+      .eq('id_sesi', session.id_sesi)
+      .eq('status', 'BERLANGSUNG');
+    if (session.active_token) {
+      fallbackSyncQuery = fallbackSyncQuery.eq('active_token', cleanToken);
+    } else if (session.token) {
+      fallbackSyncQuery = fallbackSyncQuery.eq('token', cleanToken);
+    }
+    const retrySync = await fallbackSyncQuery.select('id_sesi, durasi_menit');
+    syncedRows = retrySync.data;
+    syncErr = retrySync.error;
+  }
 
   if (syncErr) {
     return {
@@ -2602,10 +2641,12 @@ async function syncStudentProgress(supabase, token, answersObj, doubtfulArr, wak
     success: true,
     sisaDetik: latestSisaDetik,
     durasiMenit: latestDurasi,
-extraMinutes:
-  syncedRows[0].extra_minutes !== undefined && syncedRows[0].extra_minutes !== null
-    ? (Number(syncedRows[0].extra_minutes) || 0)
-    : (Number(session.extra_minutes) || 0),
+    extraMinutes:
+      syncedRows[0].extra_minutes !== undefined && syncedRows[0].extra_minutes !== null
+        ? (Number(syncedRows[0].extra_minutes) || 0)
+        : (session.extra_minutes !== undefined && session.extra_minutes !== null
+            ? (Number(session.extra_minutes) || 0)
+            : null),
     lastPingAt: nowIso
   };
 }
