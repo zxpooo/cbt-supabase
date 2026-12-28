@@ -207,6 +207,9 @@ function ensureAdminStateDefaults() {
   if (!Array.isArray(APP_STATE.adminData.dosenList)) {
     APP_STATE.adminData.dosenList = [];
   }
+  if (APP_STATE.adminData.cpmkAnalysis === undefined) {
+    APP_STATE.adminData.cpmkAnalysis = null;
+  }
   if (!Array.isArray(APP_STATE.proctoringSessions)) {
     APP_STATE.proctoringSessions = [];
   }
@@ -510,14 +513,122 @@ function formatWaitingElapsed(createdAt) {
   return { label: `${hrs} jam ${mins % 60} mnt`, isStale };
 }
 
-function parseSafeKkmInput(elementId) {
+function normalizeMixedModeToken(raw) {
+  const mode = String(raw || '').trim().toUpperCase();
+  if (mode === 'FIXED_SECTION_RATIO') return 'FIXED_SECTION_RATIO';
+  if (mode === 'FIXED_RATIO_HURDLE') return 'FIXED_RATIO_HURDLE';
+  return 'PROPORTIONAL_WEIGHT';
+}
+
+function normalizeReleasePolicyToken(raw) {
+  const policy = String(raw || '').trim().toUpperCase();
+  if (policy === 'SHOW_PG_ONLY') return 'SHOW_PG_ONLY';
+  if (policy === 'SHOW_PROVISIONAL_SCORE') return 'SHOW_PROVISIONAL_SCORE';
+  return 'PENDING_LOCK';
+}
+
+function parsePercentValueOrDefault(raw, fallback = 0) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return fallback;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.round(Math.min(100, Math.max(0, num)) * 100) / 100;
+}
+
+function parseSafePercentInput(elementId, fallback = 0) {
   const raw = String(document.getElementById(elementId)?.value ?? '').trim();
-  if (raw === '') return { ok: true, value: 70 };
+  if (raw === '') return { ok: true, value: fallback };
   const num = Number(raw);
   if (!Number.isFinite(num) || num < 0 || num > 100) {
-    return { ok: false, value: 70 };
+    return { ok: false, value: fallback };
   }
-  return { ok: true, value: num };
+  return { ok: true, value: Math.round(num * 100) / 100 };
+}
+
+export function updateMixedWeightSumBadge(prefix = 'cfg') {
+  const badge = document.getElementById(`${prefix}-weight-sum-badge`);
+  const pgEl = document.getElementById(`${prefix}-bobot-pg`);
+  const esaiEl = document.getElementById(`${prefix}-bobot-esai`);
+  if (!badge || !pgEl || !esaiEl) return;
+
+  const pgVal = parsePercentValueOrDefault(pgEl.value, 60);
+  const esaiVal = parsePercentValueOrDefault(esaiEl.value, 40);
+  const total = Math.round((pgVal + esaiVal) * 100) / 100;
+
+  if (Math.abs(total - 100) <= 0.01) {
+    badge.textContent = `Total: ${total}% (Valid)`;
+    badge.className = 'notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 text-[12px] font-semibold tabular';
+  } else {
+    badge.textContent = `Total: ${total}% (Harus 100%)`;
+    badge.className = 'notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[12px] font-semibold tabular';
+  }
+}
+
+export function onMixedGradingModeChange(prefix = 'cfg') {
+  const modeEl = document.getElementById(`${prefix}-mode-campuran`);
+  const mode = normalizeMixedModeToken(modeEl ? modeEl.value : 'PROPORTIONAL_WEIGHT');
+  const ratioWrap = document.getElementById(`${prefix}-ratio-wrap`);
+  const hurdleWrap = document.getElementById(`${prefix}-hurdle-wrap`);
+
+  const useFixedRatio = mode === 'FIXED_SECTION_RATIO' || mode === 'FIXED_RATIO_HURDLE';
+  const useHurdle = mode === 'FIXED_RATIO_HURDLE';
+
+  if (ratioWrap) ratioWrap.classList.toggle('hidden', !useFixedRatio);
+  if (hurdleWrap) hurdleWrap.classList.toggle('hidden', !useHurdle);
+  updateMixedWeightSumBadge(prefix);
+}
+
+function readAndValidateMixedGradingFields(prefix = 'cfg') {
+  const modeEl = document.getElementById(`${prefix}-mode-campuran`);
+  const wPgEl = document.getElementById(`${prefix}-bobot-pg`);
+  const wEsaiEl = document.getElementById(`${prefix}-bobot-esai`);
+  const minPgEl = document.getElementById(`${prefix}-min-pg`);
+  const minEsaiEl = document.getElementById(`${prefix}-min-esai`);
+  const policyEl = document.getElementById(`${prefix}-kebijakan-rilis`);
+
+  if (!modeEl && !wPgEl && !wEsaiEl && !minPgEl && !minEsaiEl && !policyEl) {
+    return { ok: true, hasAny: false, fields: {} };
+  }
+
+  const fields = {};
+  if (modeEl) {
+    fields.modePenilaianCampuran = normalizeMixedModeToken(modeEl.value);
+  }
+  if (wPgEl) {
+    const check = parseSafePercentInput(`${prefix}-bobot-pg`, 60);
+    if (!check.ok) return { ok: false, message: 'Bobot PG (%) harus berupa angka antara 0 hingga 100.' };
+    fields.bobotPgPersen = check.value;
+  }
+  if (wEsaiEl) {
+    const check = parseSafePercentInput(`${prefix}-bobot-esai`, 40);
+    if (!check.ok) return { ok: false, message: 'Bobot Esai (%) harus berupa angka antara 0 hingga 100.' };
+    fields.bobotEsaiPersen = check.value;
+  }
+  if (minPgEl) {
+    const check = parseSafePercentInput(`${prefix}-min-pg`, 0);
+    if (!check.ok) return { ok: false, message: 'Syarat nilai minimal PG harus antara 0 hingga 100.' };
+    fields.minNilaiPg = check.value;
+  }
+  if (minEsaiEl) {
+    const check = parseSafePercentInput(`${prefix}-min-esai`, 0);
+    if (!check.ok) return { ok: false, message: 'Syarat nilai minimal Esai harus antara 0 hingga 100.' };
+    fields.minNilaiEsai = check.value;
+  }
+  if (policyEl) {
+    fields.kebijakanRilisNilai = normalizeReleasePolicyToken(policyEl.value);
+  }
+
+  const effMode = fields.modePenilaianCampuran || 'PROPORTIONAL_WEIGHT';
+  if ((effMode === 'FIXED_SECTION_RATIO' || effMode === 'FIXED_RATIO_HURDLE') && wPgEl && wEsaiEl) {
+    const sum = Math.round(((fields.bobotPgPersen ?? 60) + (fields.bobotEsaiPersen ?? 40)) * 100) / 100;
+    if (Math.abs(sum - 100) > 0.01) {
+      return {
+        ok: false,
+        message: `Untuk model ${effMode}, jumlah Bobot PG (%) dan Bobot Esai (%) wajib tepat 100% (saat ini: ${sum}%).`
+      };
+    }
+  }
+
+  return { ok: true, hasAny: true, fields };
 }
 
 async function refreshDashboardAfterMutation(successMessage) {
@@ -618,6 +729,7 @@ export function openNewExamModal() {
   if (!modal) return;
   form?.reset();
   const nextIdx = (APP_STATE.adminData?.exams ? APP_STATE.adminData.exams.length : 0) + 1;
+  onMixedGradingModeChange('new-exam');
   if (codeInput) codeInput.value = 'MK-' + String(nextIdx).padStart(2, '0');
   modal.classList.remove('hidden');
 }
@@ -675,6 +787,14 @@ export async function handleCreateNewExam(e) {
   const newGunakanKelompokEl = document.getElementById('new-exam-gunakan-kelompok');
   if (newGunakanKelompokEl) {
     payload.gunakanKelompokSoal = readBooleanField(newGunakanKelompokEl);
+  }
+  const newMixedCheck = readAndValidateMixedGradingFields('new-exam');
+  if (!newMixedCheck.ok) {
+    showToast(newMixedCheck.message, 'warning');
+    return;
+  }
+  if (newMixedCheck.hasAny) {
+    Object.assign(payload, newMixedCheck.fields);
   }
 
   if (!payload.kodeUjian || !payload.namaMapel) {
@@ -814,6 +934,7 @@ export async function loadAdminDashboard(resetFormAfter) {
   APP_STATE.adminData.hasNimColumn = Boolean(res.hasNimColumn);
   APP_STATE.adminData.results = res.results || [];
   APP_STATE.adminData.analysis = res.analysis || null;
+  APP_STATE.adminData.cpmkAnalysis = res.cpmkAnalysis || null;
 
   if (!isDosenRoleActive()) {
     if (Array.isArray(res.dosenList)) {
@@ -2595,6 +2716,19 @@ export function populateAdminConfigForm() {
       ? 'PARTIAL_CORRECT'
       : 'ALL_OR_NOTHING'
   );
+  setVal(
+    'cfg-mode-campuran',
+    normalizeMixedModeToken(cfg.modePenilaianCampuran ?? cfg.mode_penilaian_campuran)
+  );
+  setVal('cfg-bobot-pg', parsePercentValueOrDefault(cfg.bobotPgPersen ?? cfg.bobot_pg_persen, 60));
+  setVal('cfg-bobot-esai', parsePercentValueOrDefault(cfg.bobotEsaiPersen ?? cfg.bobot_esai_persen, 40));
+  setVal('cfg-min-pg', parsePercentValueOrDefault(cfg.minNilaiPg ?? cfg.min_nilai_pg, 0));
+  setVal('cfg-min-esai', parsePercentValueOrDefault(cfg.minNilaiEsai ?? cfg.min_nilai_esai, 0));
+  setVal(
+    'cfg-kebijakan-rilis',
+    normalizeReleasePolicyToken(cfg.kebijakanRilisNilai ?? cfg.kebijakan_rilis_nilai)
+  );
+  onMixedGradingModeChange('cfg');
 }
 
 export async function handleSaveConfig(e) {
@@ -2654,6 +2788,14 @@ export async function handleSaveConfig(e) {
   const gunakanKelompokEl = document.getElementById('cfg-gunakan-kelompok');
   if (gunakanKelompokEl) {
     payload.gunakanKelompokSoal = readBooleanField(gunakanKelompokEl);
+  }
+  const cfgMixedCheck = readAndValidateMixedGradingFields('cfg');
+  if (!cfgMixedCheck.ok) {
+    showToast(cfgMixedCheck.message, 'warning');
+    return;
+  }
+  if (cfgMixedCheck.hasAny) {
+    Object.assign(payload, cfgMixedCheck.fields);
   }
 
   if (!payload.kodeUjian || !payload.namaMapel) {
@@ -2761,7 +2903,11 @@ export function downloadExcelTemplate(type) {
         Bobot: 10,
         Ambang_Waktu_Detik: 0,
         Aktif: 'YA',
-        Kelompok_Soal: ''
+        Kelompok_Soal: '',
+        Kode_CPMK: 'CPMK-01',
+        Indikator_CPMK: 'Menjelaskan konsep dasar',
+        Rubrik_Penilaian: '',
+        Panduan_Koreksi: ''
       },
       {
         ID_Soal: '',
@@ -2781,7 +2927,35 @@ export function downloadExcelTemplate(type) {
         Bobot: 15,
         Ambang_Waktu_Detik: 0,
         Aktif: 'YA',
-        Kelompok_Soal: ''
+        Kelompok_Soal: '',
+        Kode_CPMK: 'CPMK-01',
+        Indikator_CPMK: 'Menganalisis pernyataan majemuk',
+        Rubrik_Penilaian: '',
+        Panduan_Koreksi: ''
+      },
+      {
+        ID_Soal: '',
+        Nomor_Soal: 3,
+        Jenis_Soal: 'Esai',
+        Teks_Stimulus: 'Contoh kasus singkat untuk dianalisis peserta.',
+        Gambar_Stimulus_URL: '',
+        Teks_Soal: 'Jelaskan mekanisme kerja dan berikan contoh penerapannya.',
+        Gambar_Soal_URL: '',
+        Pilihan_A: '',
+        Pilihan_B: '',
+        Pilihan_C: '',
+        Pilihan_D: '',
+        Pilihan_E: '',
+        Kunci_Jawaban: '',
+        Pembahasan: 'Ringkasan jawaban ideal untuk referensi pasca-ujian.',
+        Bobot: 20,
+        Ambang_Waktu_Detik: 60,
+        Aktif: 'YA',
+        Kelompok_Soal: '',
+        Kode_CPMK: 'CPMK-02',
+        Indikator_CPMK: 'Mengevaluasi kasus secara tertulis',
+        Rubrik_Penilaian: 'Ketepatan Konsep:10 | Kedalaman Analisis:10',
+        Panduan_Koreksi: 'Skor penuh bila konsep tepat dan disertai minimal 1 contoh relevan.'
       }
     ];
   } else {
@@ -3064,6 +3238,8 @@ const windowAdminCoreBindings = {
   openProctorItemTimingModal,
   closeProctorItemTimingModal,
   populateAdminConfigForm,
+  onMixedGradingModeChange,
+  updateMixedWeightSumBadge,
   handleSaveConfig,
   handleChangeAdminPassword,
   downloadExcelTemplate,
