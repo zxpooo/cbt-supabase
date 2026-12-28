@@ -605,32 +605,133 @@ async function fetchAllRows(queryFactory, pageSize = 1000) {
   return { data: allRows, error: null };
 }
 
-async function fetchMasterSoalRows(supabase, idUjian, baseColumns) {
-  const colsWithMeta = `${baseColumns}, aktif, kelompok_soal`;
-  const primary = await fetchAllRows(() =>
-    supabase
-      .from('master_soal')
-      .select(colsWithMeta)
-      .eq('id_ujian', idUjian)
-      .order('nomor_soal', { ascending: true })
-      .order('id_soal', { ascending: true })
-  );
+const MASTER_SOAL_5C_OPTIONAL_COLS = [
+  'aktif',
+  'kelompok_soal',
+  'kode_cpmk',
+  'indikator_cpmk',
+  'rubrik_penilaian',
+  'panduan_koreksi'
+];
 
-  if (!primary.error) return primary;
+const HASIL_UJIAN_BASE_COLS =
+  'id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp';
 
-  const msg = String(primary.error.message || '').toLowerCase();
-  if (msg.includes('aktif') || msg.includes('kelompok_soal') || msg.includes('column')) {
-    return await fetchAllRows(() =>
+const HASIL_UJIAN_5C_OPTIONAL_COLS = [
+  'skor_pg',
+  'skor_pg_maks',
+  'nilai_pg',
+  'skor_esai',
+  'skor_esai_maks',
+  'nilai_esai',
+  'jumlah_soal_pg',
+  'jumlah_soal_esai',
+  'esai_sudah_dikoreksi',
+  'status_koreksi',
+  'dikoreksi_oleh',
+  'dikoreksi_pada',
+  'rekap_cpmk',
+  'assigned_question_ids'
+];
+
+async function fetchMasterSoalRows(supabase, idUjian, baseColumns, extraOptionalCols = ['aktif', 'kelompok_soal']) {
+  let optionalCols = Array.isArray(extraOptionalCols) ? extraOptionalCols.slice() : ['aktif', 'kelompok_soal'];
+  const maxAttempts = optionalCols.length + 1;
+  let lastRes = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const selectStr = optionalCols.length > 0
+      ? `${baseColumns}, ${optionalCols.join(', ')}`
+      : baseColumns;
+    const res = await fetchAllRows(() =>
       supabase
         .from('master_soal')
-        .select(baseColumns)
+        .select(selectStr)
         .eq('id_ujian', idUjian)
         .order('nomor_soal', { ascending: true })
         .order('id_soal', { ascending: true })
     );
+    lastRes = res;
+    if (!res.error) return res;
+
+    const msg = String(res.error.message || '').toLowerCase();
+    const isColError = msg.includes('column') || msg.includes('does not exist');
+    if (!isColError || optionalCols.length === 0) return res;
+
+    const matchedMissing = optionalCols.filter(c => msg.includes(c.toLowerCase()));
+    optionalCols = matchedMissing.length > 0
+      ? optionalCols.filter(c => !matchedMissing.includes(c))
+      : optionalCols.slice(0, -1);
   }
 
-  return primary;
+  return lastRes || { data: [], error: null };
+}
+
+async function fetchHasilRowsByStudentWith5C(supabase, idUjian, studentObj, limit = 5) {
+  let optionalCols = HASIL_UJIAN_5C_OPTIONAL_COLS.slice();
+  const maxAttempts = optionalCols.length + 1;
+  let lastRes = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const selectStr = optionalCols.length > 0
+      ? `${HASIL_UJIAN_BASE_COLS}, ${optionalCols.join(', ')}`
+      : HASIL_UJIAN_BASE_COLS;
+    const res = await fetchRowsByStudentIdentity(
+      supabase,
+      'hasil_ujian',
+      selectStr,
+      idUjian,
+      studentObj,
+      { limit }
+    );
+    lastRes = res;
+    if (!res.error) return res;
+
+    const msg = String(res.error.message || '').toLowerCase();
+    const isColError = msg.includes('column') || msg.includes('does not exist');
+    if (!isColError || optionalCols.length === 0) return res;
+
+    const matchedMissing = optionalCols.filter(c => msg.includes(c.toLowerCase()));
+    optionalCols = matchedMissing.length > 0
+      ? optionalCols.filter(c => !matchedMissing.includes(c))
+      : optionalCols.slice(0, -1);
+  }
+
+  return lastRes || { data: [], error: null };
+}
+
+async function fetchAdminHasilRowsWith5C(supabase, activeExamId) {
+  const baseCols =
+    'id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, waktu_per_soal, timestamp';
+  let optionalCols = HASIL_UJIAN_5C_OPTIONAL_COLS.slice();
+  const maxAttempts = optionalCols.length + 1;
+  let lastRes = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const selectStr = optionalCols.length > 0
+      ? `${baseCols}, ${optionalCols.join(', ')}`
+      : baseCols;
+    const res = await fetchAllRows(() =>
+      supabase
+        .from('hasil_ujian')
+        .select(selectStr)
+        .eq('id_ujian', activeExamId)
+        .order('id', { ascending: true })
+    );
+    lastRes = res;
+    if (!res.error) return res;
+
+    const msg = String(res.error.message || '').toLowerCase();
+    const isColError = msg.includes('column') || msg.includes('does not exist');
+    if (!isColError || optionalCols.length === 0) return res;
+
+    const matchedMissing = optionalCols.filter(c => msg.includes(c.toLowerCase()));
+    optionalCols = matchedMissing.length > 0
+      ? optionalCols.filter(c => !matchedMissing.includes(c))
+      : optionalCols.slice(0, -1);
+  }
+
+  return lastRes || { data: [], error: null };
 }
 
 async function fetchRowsByStudentIdentity(supabase, tableName, selectCols, idUjian, studentObj, options = {}) {
@@ -897,6 +998,437 @@ function scoreQuestionAnswer(question, studentAnsRaw, modePenilaianPgk = 'ALL_OR
   return { isCorrect: isExactMatch, earnedScore };
 }
 
+// =========================================================================
+// SUB-FASE 5C: HELPER ESAI, RUBRIK, CPMK, & MODEL PENILAIAN CAMPURAN
+// =========================================================================
+const MAX_ESSAY_LENGTH = 20000;
+
+function normalizeJenisSoal(rawJenis) {
+  const token = String(rawJenis || '').trim().toLowerCase();
+  if (token === 'esai' || token === 'essay' || token === 'uraian') {
+    return 'Esai';
+  }
+  if (token === 'pilihan ganda kompleks' || token === 'pgk') {
+    return 'Pilihan Ganda Kompleks';
+  }
+  return 'Pilihan Ganda';
+}
+
+function normalizeMixedGradingMode(rawMode) {
+  const mode = String(rawMode || '').trim().toUpperCase();
+  if (mode === 'FIXED_SECTION_RATIO') return 'FIXED_SECTION_RATIO';
+  if (mode === 'FIXED_RATIO_HURDLE') return 'FIXED_RATIO_HURDLE';
+  return 'PROPORTIONAL_WEIGHT';
+}
+
+function normalizeReleasePolicy(rawPolicy) {
+  const policy = String(rawPolicy || '').trim().toUpperCase();
+  if (policy === 'SHOW_PG_ONLY') return 'SHOW_PG_ONLY';
+  if (policy === 'SHOW_PROVISIONAL_SCORE') return 'SHOW_PROVISIONAL_SCORE';
+  return 'PENDING_LOCK';
+}
+
+function normalizePercentageValue(val, fallback = 0) {
+  if (val === null || val === undefined || String(val).trim() === '') return fallback;
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.round(Math.min(100, Math.max(0, num)) * 100) / 100;
+}
+
+function sanitizeEssayAnswer(rawVal) {
+  if (rawVal === null || rawVal === undefined) return '';
+  return String(rawVal).replace(/\r\n/g, '\n').trim().slice(0, MAX_ESSAY_LENGTH);
+}
+
+function normalizeKodeCpmk(rawVal) {
+  return String(rawVal || '').trim().toUpperCase().slice(0, 50);
+}
+
+function normalizeRubrikPenilaian(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === '') return [];
+
+  let arr = rawVal;
+  if (typeof rawVal === 'string') {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const parsed = parseJsonSafe(trimmed, null);
+      if (Array.isArray(parsed)) {
+        arr = parsed;
+      } else if (parsed && typeof parsed === 'object') {
+        arr = [parsed];
+      } else {
+        arr = [];
+      }
+    } else {
+      // Dukung format ringkas Excel: "Ketepatan Analisis:10 | Sistematika:5"
+      arr = trimmed
+        .split(/\s*[|\n;]+\s*/)
+        .map((seg, idx) => {
+          const cleanSeg = seg.trim();
+          if (!cleanSeg) return null;
+          const m = cleanSeg.match(/^(.*?)\s*[:=]\s*(\d+(?:[.,]\d+)?)$/);
+          if (m) {
+            return {
+              id: `K${idx + 1}`,
+              kriteria: m[1].trim(),
+              deskripsi: '',
+              skorMaksimal: Number(m[2].replace(',', '.')) || 0
+            };
+          }
+          return {
+            id: `K${idx + 1}`,
+            kriteria: cleanSeg,
+            deskripsi: '',
+            skorMaksimal: 0
+          };
+        })
+        .filter(Boolean);
+    }
+  }
+
+  if (!Array.isArray(arr)) return [];
+
+  return arr
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null;
+      const kriteria = String(item.kriteria || item.nama || item.aspek || '').trim();
+      if (!kriteria) return null;
+      const deskripsi = String(item.deskripsi || item.keterangan || '').trim();
+      const rawMax = item.skorMaksimal !== undefined ? item.skorMaksimal : (item.skor_maksimal ?? item.maxScore ?? 0);
+      const skorMaksimal = Math.max(0, Math.round((Number(rawMax) || 0) * 100) / 100);
+      const rawId = String(item.id || `K${idx + 1}`).trim();
+      return {
+        id: rawId || `K${idx + 1}`,
+        kriteria: kriteria.slice(0, 200),
+        deskripsi: deskripsi.slice(0, 500),
+        skorMaksimal
+      };
+    })
+    .filter(Boolean);
+}
+
+function evaluateGraduationStatus(nilaiAkhir, examInfo, nilaiPg, nilaiEsai, hasPg, hasEsai, statusKoreksi) {
+  if (statusKoreksi !== 'SELESAI') {
+    return {
+      statusKelulusan: 'MENUNGGU_KOREKSI',
+      alasanKelulusan: 'Menunggu penyelesaian koreksi manual soal esai.'
+    };
+  }
+
+  const kkmValue = normalizeKkmValue(examInfo && examInfo.kkm, 70);
+  const mode = normalizeMixedGradingMode(examInfo && examInfo.modePenilaianCampuran);
+  const minPg = normalizePercentageValue(examInfo && examInfo.minNilaiPg, 0);
+  const minEsai = normalizePercentageValue(examInfo && examInfo.minNilaiEsai, 0);
+
+  if (nilaiAkhir < kkmValue) {
+    return {
+      statusKelulusan: 'TIDAK_LULUS',
+      alasanKelulusan: `Nilai akhir (${nilaiAkhir}) di bawah KKM (${kkmValue}).`
+    };
+  }
+
+  if (mode === 'FIXED_RATIO_HURDLE') {
+    if (hasPg && minPg > 0 && nilaiPg < minPg) {
+      return {
+        statusKelulusan: 'TIDAK_LULUS',
+        alasanKelulusan: `Nilai bagian PG (${nilaiPg}) di bawah syarat minimal (${minPg}).`
+      };
+    }
+    if (hasEsai && minEsai > 0 && nilaiEsai !== null && nilaiEsai < minEsai) {
+      return {
+        statusKelulusan: 'TIDAK_LULUS',
+        alasanKelulusan: `Nilai bagian Esai (${nilaiEsai}) di bawah syarat minimal (${minEsai}).`
+      };
+    }
+  }
+
+  return {
+    statusKelulusan: 'LULUS',
+    alasanKelulusan: `Memenuhi KKM (${kkmValue})` + (mode === 'FIXED_RATIO_HURDLE' ? ' dan batas minimal tiap bagian.' : '.')
+  };
+}
+
+function computeMixedScoresAndCpmk(questions, detailJawaban, examInfo) {
+  const safeQuestions = Array.isArray(questions) ? questions : [];
+  const detMap = ensurePlainObject(detailJawaban);
+
+  let totalBenarPg = 0;
+  let totalSalahPg = 0;
+  let skorPg = 0;
+  let skorPgMaks = 0;
+  let skorEsai = 0;
+  let skorEsaiMaks = 0;
+  let jumlahSoalPg = 0;
+  let jumlahSoalEsai = 0;
+  let esaiSudahDikoreksi = 0;
+  const cpmkBuckets = {};
+
+  safeQuestions.forEach(q => {
+    const idSoal = q.id_soal || q.idSoal;
+    const jenis = normalizeJenisSoal(q.jenis_soal || q.jenisSoal);
+    const bobot = Number(q.bobot) || 0;
+    const kodeCpmk = normalizeKodeCpmk(q.kode_cpmk || q.kodeCpmk || (detMap[idSoal] && detMap[idSoal].kodeCpmk));
+    const indikatorCpmk = String(q.indikator_cpmk || q.indikatorCpmk || '').trim();
+    const det = ensurePlainObject(detMap[idSoal]);
+
+    if (kodeCpmk) {
+      if (!cpmkBuckets[kodeCpmk]) {
+        cpmkBuckets[kodeCpmk] = {
+          kodeCpmk,
+          indikator: indikatorCpmk,
+          skorDiperoleh: 0,
+          skorMaksimal: 0,
+          jumlahSoal: 0,
+          jumlahEsaiPending: 0
+        };
+      } else if (!cpmkBuckets[kodeCpmk].indikator && indikatorCpmk) {
+        cpmkBuckets[kodeCpmk].indikator = indikatorCpmk;
+      }
+      cpmkBuckets[kodeCpmk].jumlahSoal += 1;
+      cpmkBuckets[kodeCpmk].skorMaksimal += bobot;
+    }
+
+    if (jenis === 'Esai') {
+      jumlahSoalEsai += 1;
+      skorEsaiMaks += bobot;
+      const isGraded = det.dikoreksi === true && det.skor !== null && det.skor !== undefined && !Number.isNaN(Number(det.skor));
+      if (isGraded) {
+        const clampedScore = Math.max(0, Math.min(bobot > 0 ? bobot : Number(det.skor), Number(det.skor)));
+        skorEsai += clampedScore;
+        esaiSudahDikoreksi += 1;
+        if (kodeCpmk) cpmkBuckets[kodeCpmk].skorDiperoleh += clampedScore;
+      } else if (kodeCpmk) {
+        cpmkBuckets[kodeCpmk].jumlahEsaiPending += 1;
+      }
+    } else {
+      jumlahSoalPg += 1;
+      skorPgMaks += bobot;
+      const isCorrect = det.benar === true;
+      const earned = Math.max(0, Number(det.skor) || 0);
+      if (isCorrect) totalBenarPg += 1;
+      else totalSalahPg += 1;
+      skorPg += earned;
+      if (kodeCpmk) cpmkBuckets[kodeCpmk].skorDiperoleh += earned;
+    }
+  });
+
+  skorPg = Math.round(skorPg * 100) / 100;
+  skorPgMaks = Math.round(skorPgMaks * 100) / 100;
+  skorEsai = Math.round(skorEsai * 100) / 100;
+  skorEsaiMaks = Math.round(skorEsaiMaks * 100) / 100;
+
+  const hasPg = jumlahSoalPg > 0 && skorPgMaks > 0;
+  const hasEsai = jumlahSoalEsai > 0 && skorEsaiMaks > 0;
+  const nilaiPg = hasPg ? Math.round((skorPg / skorPgMaks) * 10000) / 100 : 0;
+
+  let statusKoreksi = 'SELESAI';
+  if (jumlahSoalEsai > 0) {
+    if (esaiSudahDikoreksi === 0) statusKoreksi = 'MENUNGGU_KOREKSI';
+    else if (esaiSudahDikoreksi < jumlahSoalEsai) statusKoreksi = 'SEBAGIAN_DIKOREKSI';
+  }
+
+  const nilaiEsaiFinal = hasEsai && statusKoreksi === 'SELESAI'
+    ? Math.round((skorEsai / skorEsaiMaks) * 10000) / 100
+    : null;
+  const nilaiEsaiSementara = hasEsai
+    ? Math.round((skorEsai / skorEsaiMaks) * 10000) / 100
+    : 0;
+
+  const mode = normalizeMixedGradingMode(examInfo && examInfo.modePenilaianCampuran);
+  const wPg = normalizePercentageValue(examInfo && examInfo.bobotPgPersen, 60);
+  const wEsai = normalizePercentageValue(examInfo && examInfo.bobotEsaiPersen, 40);
+
+  const calcCombined = (esValForRatio) => {
+    if (hasPg && !hasEsai) return nilaiPg;
+    if (!hasPg && hasEsai) return esValForRatio;
+    if (!hasPg && !hasEsai) return 0;
+
+    if (mode === 'FIXED_SECTION_RATIO' || mode === 'FIXED_RATIO_HURDLE') {
+      const denom = wPg + wEsai > 0 ? wPg + wEsai : 100;
+      return Math.round(((nilaiPg * (wPg / denom)) + (esValForRatio * (wEsai / denom))) * 100) / 100;
+    }
+
+    const totalMaks = skorPgMaks + skorEsaiMaks;
+    return totalMaks > 0 ? Math.round(((skorPg + skorEsai) / totalMaks) * 10000) / 100 : 0;
+  };
+
+  const nilaiSementara = calcCombined(nilaiEsaiSementara);
+  const nilaiAkhir = statusKoreksi === 'SELESAI' ? calcCombined(nilaiEsaiFinal !== null ? nilaiEsaiFinal : 0) : nilaiSementara;
+
+  const grad = evaluateGraduationStatus(nilaiAkhir, examInfo, nilaiPg, nilaiEsaiFinal, hasPg, hasEsai, statusKoreksi);
+
+  const rekapCpmk = {};
+  Object.keys(cpmkBuckets).sort().forEach(kode => {
+    const b = cpmkBuckets[kode];
+    const maks = Math.round(b.skorMaksimal * 100) / 100;
+    const perolehan = Math.round(b.skorDiperoleh * 100) / 100;
+    const isPending = b.jumlahEsaiPending > 0;
+    rekapCpmk[kode] = {
+      kodeCpmk: b.kodeCpmk,
+      indikator: b.indikator,
+      skorDiperoleh: perolehan,
+      skorMaksimal: maks,
+      persentase: isPending ? null : (maks > 0 ? Math.round((perolehan / maks) * 10000) / 100 : 0),
+      jumlahSoal: b.jumlahSoal,
+      jumlahEsaiPending: b.jumlahEsaiPending,
+      status: isPending ? 'MENUNGGU_KOREKSI' : 'FINAL'
+    };
+  });
+
+  return {
+    totalBenarPg,
+    totalSalahPg,
+    skorPg,
+    skorPgMaks,
+    nilaiPg,
+    skorEsai,
+    skorEsaiMaks,
+    nilaiEsai: nilaiEsaiFinal,
+    jumlahSoalPg,
+    jumlahSoalEsai,
+    esaiSudahDikoreksi,
+    statusKoreksi,
+    nilaiSementara,
+    nilaiAkhir,
+    statusKelulusan: grad.statusKelulusan,
+    alasanKelulusan: grad.alasanKelulusan,
+    rekapCpmk
+  };
+}
+
+function buildStudentVisibleResultFields(metrics, examInfo) {
+  const kebijakan = normalizeReleasePolicy(examInfo && examInfo.kebijakanRilisNilai);
+  const kkmValue = normalizeKkmValue(examInfo && examInfo.kkm, 70);
+  const isFinal = metrics.statusKoreksi === 'SELESAI';
+  const showReviewSetting = Boolean(examInfo && examInfo.tampilkanPembahasan === 'YA');
+
+  if (isFinal) {
+    return {
+      nilaiAkhir: metrics.nilaiAkhir,
+      kkm: kkmValue,
+      statusKelulusan: metrics.statusKelulusan,
+      alasanKelulusan: metrics.alasanKelulusan,
+      statusKoreksi: 'SELESAI',
+      kebijakanRilisNilai: kebijakan,
+      isProvisionalScore: false,
+      totalBenar: metrics.totalBenarPg,
+      totalSalah: metrics.totalSalahPg,
+      skorPg: metrics.skorPg,
+      skorPgMaks: metrics.skorPgMaks,
+      nilaiPg: metrics.jumlahSoalPg > 0 ? metrics.nilaiPg : null,
+      skorEsai: metrics.skorEsai,
+      skorEsaiMaks: metrics.skorEsaiMaks,
+      nilaiEsai: metrics.nilaiEsai,
+      jumlahSoalPg: metrics.jumlahSoalPg,
+      jumlahSoalEsai: metrics.jumlahSoalEsai,
+      esaiSudahDikoreksi: metrics.esaiSudahDikoreksi,
+      allowFullReview: showReviewSetting,
+      allowPgOnlyReview: showReviewSetting
+    };
+  }
+
+  if (kebijakan === 'SHOW_PG_ONLY') {
+    return {
+      nilaiAkhir: null,
+      kkm: kkmValue,
+      statusKelulusan: 'MENUNGGU_KOREKSI',
+      alasanKelulusan: 'Menunggu koreksi manual soal esai oleh dosen.',
+      statusKoreksi: metrics.statusKoreksi,
+      kebijakanRilisNilai: kebijakan,
+      isProvisionalScore: false,
+      totalBenar: metrics.totalBenarPg,
+      totalSalah: metrics.totalSalahPg,
+      skorPg: metrics.skorPg,
+      skorPgMaks: metrics.skorPgMaks,
+      nilaiPg: metrics.jumlahSoalPg > 0 ? metrics.nilaiPg : null,
+      skorEsai: null,
+      skorEsaiMaks: metrics.skorEsaiMaks,
+      nilaiEsai: null,
+      jumlahSoalPg: metrics.jumlahSoalPg,
+      jumlahSoalEsai: metrics.jumlahSoalEsai,
+      esaiSudahDikoreksi: metrics.esaiSudahDikoreksi,
+      allowFullReview: false,
+      allowPgOnlyReview: showReviewSetting
+    };
+  }
+
+  if (kebijakan === 'SHOW_PROVISIONAL_SCORE') {
+    return {
+      nilaiAkhir: metrics.jumlahSoalPg > 0 || metrics.esaiSudahDikoreksi > 0 ? metrics.nilaiSementara : null,
+      kkm: kkmValue,
+      statusKelulusan: 'MENUNGGU_KOREKSI',
+      alasanKelulusan: 'Nilai sementara belum final karena sebagian/seluruh soal esai belum dikoreksi.',
+      statusKoreksi: metrics.statusKoreksi,
+      kebijakanRilisNilai: kebijakan,
+      isProvisionalScore: true,
+      totalBenar: metrics.totalBenarPg,
+      totalSalah: metrics.totalSalahPg,
+      skorPg: metrics.skorPg,
+      skorPgMaks: metrics.skorPgMaks,
+      nilaiPg: metrics.jumlahSoalPg > 0 ? metrics.nilaiPg : null,
+      skorEsai: null,
+      skorEsaiMaks: metrics.skorEsaiMaks,
+      nilaiEsai: null,
+      jumlahSoalPg: metrics.jumlahSoalPg,
+      jumlahSoalEsai: metrics.jumlahSoalEsai,
+      esaiSudahDikoreksi: metrics.esaiSudahDikoreksi,
+      allowFullReview: false,
+      allowPgOnlyReview: showReviewSetting
+    };
+  }
+
+  // Default: PENDING_LOCK
+  return {
+    nilaiAkhir: null,
+    kkm: kkmValue,
+    statusKelulusan: 'MENUNGGU_KOREKSI',
+    alasanKelulusan: 'Nilai akhir akan ditampilkan setelah seluruh soal esai selesai dikoreksi.',
+    statusKoreksi: metrics.statusKoreksi,
+    kebijakanRilisNilai: 'PENDING_LOCK',
+    isProvisionalScore: false,
+    totalBenar: null,
+    totalSalah: null,
+    skorPg: null,
+    skorPgMaks: metrics.skorPgMaks,
+    nilaiPg: null,
+    skorEsai: null,
+    skorEsaiMaks: metrics.skorEsaiMaks,
+    nilaiEsai: null,
+    jumlahSoalPg: metrics.jumlahSoalPg,
+    jumlahSoalEsai: metrics.jumlahSoalEsai,
+    esaiSudahDikoreksi: metrics.esaiSudahDikoreksi,
+    allowFullReview: false,
+    allowPgOnlyReview: false
+  };
+}
+
+function validateMixedGradingFields(fields, existingRow = null) {
+  const mode = fields.mode_penilaian_campuran !== undefined
+    ? fields.mode_penilaian_campuran
+    : normalizeMixedGradingMode(existingRow && existingRow.mode_penilaian_campuran);
+
+  if (mode !== 'FIXED_SECTION_RATIO' && mode !== 'FIXED_RATIO_HURDLE') {
+    return { valid: true };
+  }
+
+  const wPg = fields.bobot_pg_persen !== undefined
+    ? Number(fields.bobot_pg_persen)
+    : normalizePercentageValue(existingRow && existingRow.bobot_pg_persen, 60);
+  const wEsai = fields.bobot_esai_persen !== undefined
+    ? Number(fields.bobot_esai_persen)
+    : normalizePercentageValue(existingRow && existingRow.bobot_esai_persen, 40);
+  const total = Math.round((wPg + wEsai) * 100) / 100;
+
+  if (Math.abs(total - 100) > 0.01) {
+    return {
+      valid: false,
+      message: `Untuk model ${mode}, jumlah Bobot PG (%) dan Bobot Esai (%) wajib tepat 100% (saat ini: ${wPg}% + ${wEsai}% = ${total}%).`
+    };
+  }
+  return { valid: true };
+}
+
 function normalizeAnswerKey(str) {
   if (!str) return '';
   return Array.from(
@@ -1071,6 +1603,12 @@ function mapExamRow(row) {
     aksiPelanggaranTab: row.aksi_pelanggaran_tab === 'AUTO_SUBMIT' ? 'AUTO_SUBMIT' : 'PERINGATAN',
     wajibFullscreen: Boolean(row.wajib_fullscreen),
     modePenilaianPgk: row.mode_penilaian_pgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING',
+    modePenilaianCampuran: normalizeMixedGradingMode(row.mode_penilaian_campuran),
+    bobotPgPersen: normalizePercentageValue(row.bobot_pg_persen, 60),
+    bobotEsaiPersen: normalizePercentageValue(row.bobot_esai_persen, 40),
+    minNilaiPg: normalizePercentageValue(row.min_nilai_pg, 0),
+    minNilaiEsai: normalizePercentageValue(row.min_nilai_esai, 0),
+    kebijakanRilisNilai: normalizeReleasePolicy(row.kebijakan_rilis_nilai),
     kkm: normalizeKkmValue(row.kkm, 70)
   };
 }
@@ -1232,7 +1770,7 @@ function sanitizeNonEmptyAnswers(rawObj) {
     if (!cleanKey) return;
     const val = rawObj[k];
     if (val !== null && val !== undefined && String(val).trim() !== '') {
-      clean[cleanKey] = String(val);
+      clean[cleanKey] = String(val).slice(0, MAX_ESSAY_LENGTH);
     }
   });
   return clean;
@@ -1250,7 +1788,7 @@ function mergeSubmittedAnswers(savedRaw, incomingRaw) {
       if (val === null || val === undefined || String(val).trim() === '') {
         delete merged[cleanKey]; // Tombstone: hapus jawaban lama yang dikosongkan peserta
       } else {
-        merged[cleanKey] = String(val);
+        merged[cleanKey] = String(val).slice(0, MAX_ESSAY_LENGTH);
       }
     });
   }
@@ -1444,6 +1982,9 @@ module.exports = async function handler(req, res) {
       // --- MANAJEMEN REKAP HASIL (PER MATA KULIAH) ---
       case 'deleteExamResultsBatch':
         result = await deleteExamResultsBatch(supabase, args[0], args[1], args[2], args[3]);
+        break;
+      case 'gradeEssaySubmission':
+        result = await gradeEssaySubmission(supabase, args[0], args[1]);
         break;
 
       default:
@@ -1842,14 +2383,12 @@ if (!studentRow || !verifyPassword(passClean, studentRow.password)) {
     kelas: studentRow.kelas || '-'
   };
 
-  // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI
-  const { data: examResults, error: examResultsErr } = await fetchRowsByStudentIdentity(
+   // 3. Cek apakah mahasiswa sudah mengumpulkan ujian untuk MATA KULIAH INI
+  const { data: examResults, error: examResultsErr } = await fetchHasilRowsByStudentWith5C(
     supabase,
-    'hasil_ujian',
-    'id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp',
     examInfo.idUjian,
     student,
-    { limit: 5 }
+    5
   );
   if (examResultsErr) {
     return { success: false, message: 'Gagal memeriksa riwayat pengumpulan ujian: ' + examResultsErr.message };
@@ -2078,6 +2617,12 @@ async function getSessionAndExamByToken(supabase, token) {
         acakOpsi: false,
         jumlahSoalTampil: 0,
         gunakanKelompokSoal: false,
+        modePenilaianCampuran: 'PROPORTIONAL_WEIGHT',
+        bobotPgPersen: 60,
+        bobotEsaiPersen: 40,
+        minNilaiPg: 0,
+        minNilaiEsai: 0,
+        kebijakanRilisNilai: 'PENDING_LOCK',
         kkm: 70
       };
 
@@ -2387,7 +2932,7 @@ if (pingErr && (needSaveSnapshot || needSaveOptOrders)) {
   const questions = assignedRows.map(row => ({
     idSoal: row.id_soal,
     nomorSoal: Number(row.nomor_soal),
-    jenisSoal: row.jenis_soal || 'Pilihan Ganda',
+    jenisSoal: normalizeJenisSoal(row.jenis_soal),
     teksStimulus: row.teks_stimulus || '',
     gambarStimulusUrl: row.gambar_stimulus_url || '',
     teksSoal: row.teks_soal || '',
@@ -2902,13 +3447,11 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     nama: session.nama_mahasiswa || ''
   };
 
-  const { data: examResults, error: examResultsErr } = await fetchRowsByStudentIdentity(
+  const { data: examResults, error: examResultsErr } = await fetchHasilRowsByStudentWith5C(
     supabase,
-    'hasil_ujian',
-    'id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp',
     examInfo.idUjian,
     studentIdentity,
-    { limit: 5 }
+    5
   );
   if (examResultsErr) {
     throw new Error('Gagal memverifikasi status hasil ujian: ' + examResultsErr.message);
@@ -2932,7 +3475,8 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const { data: soalRows, error: soalFetchErr } = await fetchMasterSoalRows(
     supabase,
     examInfo.idUjian,
-    'id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot'
+    'id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot',
+    MASTER_SOAL_5C_OPTIONAL_COLS
   );
   if (soalFetchErr) {
     throw new Error('Gagal memuat master soal untuk penilaian: ' + soalFetchErr.message);
@@ -2941,61 +3485,51 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
   const questions = getAssignedQuestionsForSession(soalRows || [], session, examInfo);
   const assignedIds = questions.map(q => String(q.id_soal));
   const mergedWaktuPerSoal = mergeItemTimeMaps(session.waktu_per_soal, finalWaktuPerSoalObj, assignedIds);
-
-  let totalBenar = 0;
-  let totalSalah = 0;
-  let skorDiperoleh = 0;
-  let skorMaksimal = 0;
+  const modePgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
   const detailJawaban = {};
-  const reviewSoal = [];
 
-  questions.forEach((q, idx) => {
+  questions.forEach(q => {
     const bobot = Number(q.bobot) || 0;
-    skorMaksimal += bobot;
+    const jenis = normalizeJenisSoal(q.jenis_soal);
+    const kodeCpmk = normalizeKodeCpmk(q.kode_cpmk || '');
+    const durasiDetik = Number(mergedWaktuPerSoal[q.id_soal]) || 0;
 
-    const modePgk = examInfo.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
-    const studentAnsNorm = normalizeAnswerKey(mergedAnswers[q.id_soal] || '');
-    const keyAnsNorm = normalizeAnswerKey(q.kunci_jawaban || '');
-    const scored = scoreQuestionAnswer(q, studentAnsNorm, modePgk);
-    const isCorrect = scored.isCorrect;
-    const earnedScore = scored.earnedScore;
-
-    if (isCorrect) totalBenar += 1;
-    else totalSalah += 1;
-    skorDiperoleh += earnedScore;
-
-    detailJawaban[q.id_soal] = {
-      jawaban: studentAnsNorm || '-',
-      benar: isCorrect,
-      skor: earnedScore,
-      durasiDetik: Number(mergedWaktuPerSoal[q.id_soal]) || 0
-    };
-
-    if (examInfo.tampilkanPembahasan === 'YA') {
-      reviewSoal.push({
-        nomorSoal: idx + 1,
-        jenisSoal: q.jenis_soal || 'Pilihan Ganda',
-        teksSoal: q.teks_soal || '',
-        pilihan: {
-          A: q.pilihan_a || '',
-          B: q.pilihan_b || '',
-          C: q.pilihan_c || '',
-          D: q.pilihan_d || '',
-          E: q.pilihan_e || ''
-        },
-        jawabanPeserta: studentAnsNorm || 'Tidak Dijawab',
-        kunciJawaban: keyAnsNorm,
-        benar: isCorrect,
-        pembahasan: q.pembahasan || ''
-      });
+    if (jenis === 'Esai') {
+      const essayText = sanitizeEssayAnswer(mergedAnswers[q.id_soal] || '');
+      detailJawaban[q.id_soal] = {
+        jenisSoal: 'Esai',
+        jawaban: essayText || '-',
+        benar: null,
+        skor: null,
+        skorMaks: bobot,
+        kodeCpmk,
+        dikoreksi: false,
+        skorRubrik: {},
+        catatanKoreksi: '',
+        dikoreksiOleh: '',
+        dikoreksiPada: '',
+        durasiDetik
+      };
+    } else {
+      const studentAnsNorm = normalizeAnswerKey(mergedAnswers[q.id_soal] || '');
+      const scored = scoreQuestionAnswer(q, studentAnsNorm, modePgk);
+      detailJawaban[q.id_soal] = {
+        jenisSoal: jenis,
+        jawaban: studentAnsNorm || '-',
+        benar: scored.isCorrect,
+        skor: scored.earnedScore,
+        skorMaks: bobot,
+        kodeCpmk,
+        dikoreksi: true,
+        durasiDetik
+      };
     }
   });
 
-  const nilaiAkhir = skorMaksimal > 0 ? Math.round((skorDiperoleh / skorMaksimal) * 100 * 100) / 100 : 0;
+  const metrics = computeMixedScoresAndCpmk(questions, detailJawaban, examInfo);
   const pelanggaranTab = Number(session.pelanggaran_tab) || 0;
   const statusPengumpulan = customStatus || (isAutoSubmit ? 'Otomatis (Waktu Habis)' : 'Dikumpulkan Peserta');
   const nowIso = new Date().toISOString();
-  const kkmValue = normalizeKkmValue(examInfo.kkm, 70);
 
   const hasilInsertPayload = {
     id_ujian: examInfo.idUjian,
@@ -3005,41 +3539,60 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     nim: session.nim || null,
     nama_mahasiswa: session.nama_mahasiswa,
     kelas: session.kelas || '-',
-    nilai_akhir: nilaiAkhir,
-    total_benar: totalBenar,
-    total_salah: totalSalah,
+    nilai_akhir: metrics.nilaiAkhir,
+    total_benar: metrics.totalBenarPg,
+    total_salah: metrics.totalSalahPg,
     pelanggaran_tab: pelanggaranTab,
     log_pelanggaran: Array.isArray(sessionViolationsLog) ? sessionViolationsLog : [],
     status_pengumpulan: statusPengumpulan,
     detail_jawaban: detailJawaban,
     waktu_per_soal: mergedWaktuPerSoal,
-    assigned_question_ids: assignedIds
+    assigned_question_ids: assignedIds,
+    skor_pg: metrics.skorPg,
+    skor_pg_maks: metrics.skorPgMaks,
+    nilai_pg: metrics.nilaiPg,
+    skor_esai: metrics.skorEsai,
+    skor_esai_maks: metrics.skorEsaiMaks,
+    nilai_esai: metrics.nilaiEsai,
+    jumlah_soal_pg: metrics.jumlahSoalPg,
+    jumlah_soal_esai: metrics.jumlahSoalEsai,
+    esai_sudah_dikoreksi: metrics.esaiSudahDikoreksi,
+    status_koreksi: metrics.statusKoreksi,
+    rekap_cpmk: metrics.rekapCpmk
   };
 
-  let { data: insertedRows, error: insertResErr } = await supabase
-    .from('hasil_ujian')
-    .insert([hasilInsertPayload])
-    .select('timestamp');
+  let insertedRows = null;
+  let insertResErr = null;
+  let remainingOptionalCols = HASIL_UJIAN_5C_OPTIONAL_COLS.slice();
 
-  if (insertResErr && isMissingOptionalColumnError(insertResErr, ['assigned_question_ids'])) {
-    delete hasilInsertPayload.assigned_question_ids;
-    const retryIns = await supabase
+  for (let attempt = 0; attempt <= HASIL_UJIAN_5C_OPTIONAL_COLS.length; attempt++) {
+    const insRes = await supabase
       .from('hasil_ujian')
       .insert([hasilInsertPayload])
       .select('timestamp');
-    insertedRows = retryIns.data;
-    insertResErr = retryIns.error;
+    insertedRows = insRes.data;
+    insertResErr = insRes.error;
+    if (!insertResErr) break;
+
+    const errMsg = String(insertResErr.message || '').toLowerCase();
+    const isColErr = errMsg.includes('column') || errMsg.includes('does not exist');
+    if (!isColErr || remainingOptionalCols.length === 0) break;
+
+    const matched = remainingOptionalCols.filter(c => errMsg.includes(c.toLowerCase()));
+    const toDrop = matched.length > 0 ? matched : [remainingOptionalCols[remainingOptionalCols.length - 1]];
+    toDrop.forEach(col => {
+      delete hasilInsertPayload[col];
+    });
+    remainingOptionalCols = remainingOptionalCols.filter(c => !toDrop.includes(c));
   }
 
   if (insertResErr) {
     if (String(insertResErr.code || '') === '23505') {
-      const { data: dupRows } = await fetchRowsByStudentIdentity(
+      const { data: dupRows } = await fetchHasilRowsByStudentWith5C(
         supabase,
-        'hasil_ujian',
-        'id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, status_pengumpulan, detail_jawaban, timestamp',
         examInfo.idUjian,
         studentIdentity,
-        { limit: 5 }
+        5
       );
       const dupExisting = (dupRows || []).find(r =>
         r.id_sesi === session.id_sesi || isSameStudentRecord(r, studentIdentity)
@@ -3091,70 +3644,17 @@ async function finalizeSessionSubmission(supabase, session, examInfo, finalAnswe
     ? (insertedRows[0].timestamp || nowIso)
     : nowIso;
 
-  return {
-    timestamp: formatDateTimeId(savedTs),
-    nilaiAkhir,
-    kkm: kkmValue,
-    statusKelulusan: nilaiAkhir >= kkmValue ? 'LULUS' : 'TIDAK_LULUS',
-    totalBenar,
-    totalSalah,
-    pelanggaranTab,
-    statusPengumpulan,
-    tampilkanPembahasan: examInfo.tampilkanPembahasan === 'YA',
-    reviewSoal
-  };
-}
+  const visible = buildStudentVisibleResultFields(metrics, examInfo);
+  const reviewSoal = [];
 
-async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
-  const detailJawaban = ensurePlainObject(parseJsonSafe(resRow.detail_jawaban, {}));
-  const kkmValue = normalizeKkmValue(examInfo.kkm, 70);
-  let reviewSoal = [];
-
-  if (examInfo.tampilkanPembahasan === 'YA') {
-    const { data: soalRows } = await fetchMasterSoalRows(
-      supabase,
-      examInfo.idUjian,
-      'id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan'
-    );
-
-    const allSoal = soalRows || [];
-    let assignedSoal = [];
-
-    if (resRow.id_sesi) {
-      let snapshotIds = null;
-      const { data: sessRows, error: sessErr } = await supabase
-        .from('log_sesi_ujian')
-        .select('assigned_question_ids')
-        .eq('id_sesi', resRow.id_sesi)
-        .limit(1);
-
-      if (!sessErr && sessRows && sessRows.length > 0) {
-        const parsedSnap = parseJsonSafe(sessRows[0].assigned_question_ids, null);
-        if (Array.isArray(parsedSnap) && parsedSnap.length > 0) {
-          snapshotIds = parsedSnap;
-        }
-      }
-
-      if (snapshotIds) {
-        assignedSoal = getAssignedQuestionsForSession(
-          allSoal,
-          { id_sesi: resRow.id_sesi, assigned_question_ids: snapshotIds },
-          examInfo
-        );
-      } else if (Object.keys(detailJawaban).length > 0) {
-        assignedSoal = allSoal.filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
-      } else {
-        assignedSoal = getAssignedQuestionsForSession(allSoal, { id_sesi: resRow.id_sesi }, examInfo);
-      }
-    } else {
-      assignedSoal = allSoal.filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
-    }
-
-    reviewSoal = assignedSoal.map((q, idx) => {
+  if (visible.allowFullReview || visible.allowPgOnlyReview) {
+    questions.forEach((q, idx) => {
+      const jenis = normalizeJenisSoal(q.jenis_soal);
+      if (jenis === 'Esai' && !visible.allowFullReview) return;
       const det = detailJawaban[q.id_soal] || {};
-      return {
+      reviewSoal.push({
         nomorSoal: idx + 1,
-        jenisSoal: q.jenis_soal || 'Pilihan Ganda',
+        jenisSoal: jenis,
         teksSoal: q.teks_soal || '',
         pilihan: {
           A: q.pilihan_a || '',
@@ -3164,24 +3664,135 @@ async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
           E: q.pilihan_e || ''
         },
         jawabanPeserta: det.jawaban && det.jawaban !== '-' ? det.jawaban : 'Tidak Dijawab',
-        kunciJawaban: normalizeAnswerKey(q.kunci_jawaban || ''),
-        benar: Boolean(det.benar),
+        kunciJawaban: jenis === 'Esai' ? '' : normalizeAnswerKey(q.kunci_jawaban || ''),
+        benar: jenis === 'Esai' ? null : Boolean(det.benar),
+        skor: det.skor !== undefined ? det.skor : null,
+        skorMaks: Number(q.bobot) || 0,
+        catatanKoreksi: jenis === 'Esai' ? (det.catatanKoreksi || '') : '',
         pembahasan: q.pembahasan || ''
-      };
+      });
     });
   }
 
-  const nilaiAkhir = Number(resRow.nilai_akhir) || 0;
+  return {
+    timestamp: formatDateTimeId(savedTs),
+    ...visible,
+    pelanggaranTab,
+    statusPengumpulan,
+    tampilkanPembahasan: visible.allowFullReview || visible.allowPgOnlyReview,
+    reviewSoal
+  };
+}
+
+async function buildResultSummaryFromRow(supabase, resRow, examInfo) {
+  const detailJawaban = ensurePlainObject(parseJsonSafe(resRow.detail_jawaban, {}));
+  const { data: soalRows } = await fetchMasterSoalRows(
+    supabase,
+    examInfo.idUjian,
+    'id_soal, nomor_soal, jenis_soal, teks_soal, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot',
+    MASTER_SOAL_5C_OPTIONAL_COLS
+  );
+
+  const allSoal = soalRows || [];
+  let assignedSoal = [];
+  const rowSnap = parseJsonSafe(resRow.assigned_question_ids, null);
+
+  if (Array.isArray(rowSnap) && rowSnap.length > 0) {
+    assignedSoal = getAssignedQuestionsForSession(
+      allSoal,
+      { id_sesi: resRow.id_sesi, assigned_question_ids: rowSnap },
+      examInfo
+    );
+  } else if (resRow.id_sesi) {
+    let snapshotIds = null;
+    const { data: sessRows, error: sessErr } = await supabase
+      .from('log_sesi_ujian')
+      .select('assigned_question_ids')
+      .eq('id_sesi', resRow.id_sesi)
+      .limit(1);
+
+    if (!sessErr && sessRows && sessRows.length > 0) {
+      const parsedSnap = parseJsonSafe(sessRows[0].assigned_question_ids, null);
+      if (Array.isArray(parsedSnap) && parsedSnap.length > 0) {
+        snapshotIds = parsedSnap;
+      }
+    }
+
+    if (snapshotIds) {
+      assignedSoal = getAssignedQuestionsForSession(
+        allSoal,
+        { id_sesi: resRow.id_sesi, assigned_question_ids: snapshotIds },
+        examInfo
+      );
+    } else if (Object.keys(detailJawaban).length > 0) {
+      assignedSoal = allSoal.filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
+    } else {
+      assignedSoal = getAssignedQuestionsForSession(allSoal, { id_sesi: resRow.id_sesi }, examInfo);
+    }
+  } else {
+    assignedSoal = allSoal.filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
+  }
+
+  // Hitung ulang secara konsisten dari detail_jawaban (fallback akurat untuk data sebelum 5C)
+  const metrics = assignedSoal.length > 0
+    ? computeMixedScoresAndCpmk(assignedSoal, detailJawaban, examInfo)
+    : {
+        totalBenarPg: Number(resRow.total_benar) || 0,
+        totalSalahPg: Number(resRow.total_salah) || 0,
+        skorPg: Number(resRow.skor_pg) || 0,
+        skorPgMaks: Number(resRow.skor_pg_maks) || 0,
+        nilaiPg: Number(resRow.nilai_pg) || Number(resRow.nilai_akhir) || 0,
+        skorEsai: Number(resRow.skor_esai) || 0,
+        skorEsaiMaks: Number(resRow.skor_esai_maks) || 0,
+        nilaiEsai: resRow.nilai_esai !== null && resRow.nilai_esai !== undefined ? Number(resRow.nilai_esai) : null,
+        jumlahSoalPg: Number(resRow.jumlah_soal_pg) || 0,
+        jumlahSoalEsai: Number(resRow.jumlah_soal_esai) || 0,
+        esaiSudahDikoreksi: Number(resRow.esai_sudah_dikoreksi) || 0,
+        statusKoreksi: resRow.status_koreksi || 'SELESAI',
+        nilaiSementara: Number(resRow.nilai_akhir) || 0,
+        nilaiAkhir: Number(resRow.nilai_akhir) || 0,
+        statusKelulusan: (resRow.status_koreksi && resRow.status_koreksi !== 'SELESAI')
+          ? 'MENUNGGU_KOREKSI'
+          : ((Number(resRow.nilai_akhir) || 0) >= normalizeKkmValue(examInfo.kkm, 70) ? 'LULUS' : 'TIDAK_LULUS'),
+        alasanKelulusan: ''
+      };
+
+  const visible = buildStudentVisibleResultFields(metrics, examInfo);
+  const reviewSoal = [];
+
+  if (visible.allowFullReview || visible.allowPgOnlyReview) {
+    assignedSoal.forEach((q, idx) => {
+      const jenis = normalizeJenisSoal(q.jenis_soal);
+      if (jenis === 'Esai' && !visible.allowFullReview) return;
+      const det = detailJawaban[q.id_soal] || {};
+      reviewSoal.push({
+        nomorSoal: idx + 1,
+        jenisSoal: jenis,
+        teksSoal: q.teks_soal || '',
+        pilihan: {
+          A: q.pilihan_a || '',
+          B: q.pilihan_b || '',
+          C: q.pilihan_c || '',
+          D: q.pilihan_d || '',
+          E: q.pilihan_e || ''
+        },
+        jawabanPeserta: det.jawaban && det.jawaban !== '-' ? det.jawaban : 'Tidak Dijawab',
+        kunciJawaban: jenis === 'Esai' ? '' : normalizeAnswerKey(q.kunci_jawaban || ''),
+        benar: jenis === 'Esai' ? null : Boolean(det.benar),
+        skor: det.skor !== undefined ? det.skor : null,
+        skorMaks: Number(q.bobot) || 0,
+        catatanKoreksi: jenis === 'Esai' ? (det.catatanKoreksi || '') : '',
+        pembahasan: q.pembahasan || ''
+      });
+    });
+  }
+
   return {
     timestamp: formatDateTimeId(resRow.timestamp),
-    nilaiAkhir,
-    kkm: kkmValue,
-    statusKelulusan: nilaiAkhir >= kkmValue ? 'LULUS' : 'TIDAK_LULUS',
-    totalBenar: Number(resRow.total_benar) || 0,
-    totalSalah: Number(resRow.total_salah) || 0,
+    ...visible,
     pelanggaranTab: Number(resRow.pelanggaran_tab) || 0,
     statusPengumpulan: resRow.status_pengumpulan || 'Selesai',
-    tampilkanPembahasan: examInfo.tampilkanPembahasan === 'YA',
+    tampilkanPembahasan: visible.allowFullReview || visible.allowPgOnlyReview,
     reviewSoal
   };
 }
@@ -4019,7 +4630,8 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     fetchMasterSoalRows(
       supabase,
       activeExamId,
-      'id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot, ambang_waktu_detik'
+      'id_soal, id_ujian, nomor_soal, jenis_soal, teks_stimulus, gambar_stimulus_url, teks_soal, gambar_soal_url, pilihan_a, pilihan_b, pilihan_c, pilihan_d, pilihan_e, kunci_jawaban, pembahasan, bobot, ambang_waktu_detik',
+      MASTER_SOAL_5C_OPTIONAL_COLS
     ),
     fetchAllMasterSoalMeta(supabase),
     fetchAllRows(() =>
@@ -4037,15 +4649,10 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
         .order('waktu_mulai', { ascending: false })
         .order('id_sesi', { ascending: true })
     ),
-    fetchAllRows(() =>
-      supabase
-        .from('hasil_ujian')
-        .select('id, id_ujian, id_sesi, kode_sesi, mahasiswa_id, nim, nama_mahasiswa, kelas, nilai_akhir, total_benar, total_salah, pelanggaran_tab, log_pelanggaran, status_pengumpulan, detail_jawaban, waktu_per_soal, timestamp')
-        .eq('id_ujian', activeExamId)
-        .order('id', { ascending: true })
-    ),
+    fetchAdminHasilRowsWith5C(supabase, activeExamId),
     getGlobalCbtGuideHtml(supabase),
     staffCtx.isSuperAdmin ? fetchDosenListArray(supabase).catch(() => []) : Promise.resolve([]),
+
     fetchAllRows(() =>
       supabase
         .from('log_sesi_ujian')
@@ -4095,7 +4702,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     idSoal: q.id_soal,
     idUjian: q.id_ujian,
     nomorSoal: Number(q.nomor_soal),
-    jenisSoal: q.jenis_soal || 'Pilihan Ganda',
+    jenisSoal: normalizeJenisSoal(q.jenis_soal),
     teksStimulus: q.teks_stimulus || '',
     gambarStimulusUrl: q.gambar_stimulus_url || '',
     teksSoal: q.teks_soal || '',
@@ -4110,7 +4717,11 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     bobot: Number(q.bobot) || 0,
     ambangWaktuDetik: Math.max(0, Number(q.ambang_waktu_detik) || 0),
     aktif: q.aktif !== false,
-    kelompokSoal: q.kelompok_soal || ''
+    kelompokSoal: q.kelompok_soal || '',
+    kodeCpmk: normalizeKodeCpmk(q.kode_cpmk || ''),
+    indikatorCpmk: q.indikator_cpmk || '',
+    rubrikPenilaian: normalizeRubrikPenilaian(q.rubrik_penilaian),
+    panduanKoreksi: q.panduan_koreksi || ''
   }));
 
   const nowMs = Date.now();
@@ -4190,6 +4801,23 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
 
   const results = sortedResRows.map(r => {
     const rawLogs = parseJsonSafe(r.log_pelanggaran, []);
+    const detObj = ensurePlainObject(parseJsonSafe(r.detail_jawaban, {}));
+    const rekapCpmkObj = ensurePlainObject(parseJsonSafe(r.rekap_cpmk, {}));
+    const statusKoreksi = r.status_koreksi || 'SELESAI';
+    const hasPg = (Number(r.jumlah_soal_pg) || 0) > 0 || (Number(r.skor_pg_maks) || 0) > 0;
+    const hasEsai = (Number(r.jumlah_soal_esai) || 0) > 0 || (Number(r.skor_esai_maks) || 0) > 0;
+    const nilaiAkhir = Number(r.nilai_akhir) || 0;
+    const nilaiPg = r.nilai_pg !== undefined && r.nilai_pg !== null ? Number(r.nilai_pg) : nilaiAkhir;
+    const nilaiEsai = r.nilai_esai !== undefined && r.nilai_esai !== null ? Number(r.nilai_esai) : null;
+    const grad = evaluateGraduationStatus(
+      nilaiAkhir,
+      targetExam || { kkm: 70 },
+      nilaiPg,
+      nilaiEsai,
+      hasPg,
+      hasEsai,
+      statusKoreksi
+    );
     return {
       id: r.id || '',
       idUjian: r.id_ujian || activeExamId,
@@ -4201,13 +4829,28 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
       namaMahasiswa: r.nama_mahasiswa || '-',
       nim: r.nim || '',
       kelas: r.kelas || '-',
-      nilaiAkhir: Number(r.nilai_akhir) || 0,
+      nilaiAkhir,
       totalBenar: Number(r.total_benar) || 0,
       totalSalah: Number(r.total_salah) || 0,
+      skorPg: Number(r.skor_pg) || 0,
+      skorPgMaks: Number(r.skor_pg_maks) || 0,
+      nilaiPg,
+      skorEsai: Number(r.skor_esai) || 0,
+      skorEsaiMaks: Number(r.skor_esai_maks) || 0,
+      nilaiEsai,
+      jumlahSoalPg: Number(r.jumlah_soal_pg) || 0,
+      jumlahSoalEsai: Number(r.jumlah_soal_esai) || 0,
+      esaiSudahDikoreksi: Number(r.esai_sudah_dikoreksi) || 0,
+      statusKoreksi,
+      dikoreksiOleh: r.dikoreksi_oleh || '',
+      dikoreksiPada: r.dikoreksi_pada ? formatDateTimeId(r.dikoreksi_pada) : '',
+      statusKelulusan: grad.statusKelulusan,
+      alasanKelulusan: grad.alasanKelulusan,
+      rekapCpmk: rekapCpmkObj,
       pelanggaranTab: Number(r.pelanggaran_tab) || 0,
       logPelanggaran: Array.isArray(rawLogs) ? rawLogs : [],
       statusPengumpulan: r.status_pengumpulan || 'Selesai',
-      detailJawaban: ensurePlainObject(parseJsonSafe(r.detail_jawaban, {})),
+      detailJawaban: detObj,
       waktuPerSoal: normalizeWaktuPerSoalMap(r.waktu_per_soal)
     };
   });
@@ -4229,6 +4872,7 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
   );
 
   const analysis = computeItemAnalysis(questions, sortedResRows);
+  const cpmkAnalysis = computeCpmkAnalysis(questions, sortedResRows, targetExam || { kkm: 70 });
 
   return {
     success: true,
@@ -4252,7 +4896,8 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     proctoringSessions,
     waitingSessions,
     waitingCount: waitingSessions.length,
-    analysis
+    analysis,
+    cpmkAnalysis
   };
 }
 
@@ -4501,6 +5146,24 @@ function extractOptionalExamFields(p) {
   if (Object.prototype.hasOwnProperty.call(p, 'modePenilaianPgk')) {
     opt.mode_penilaian_pgk = p.modePenilaianPgk === 'PARTIAL_CORRECT' ? 'PARTIAL_CORRECT' : 'ALL_OR_NOTHING';
   }
+  if (Object.prototype.hasOwnProperty.call(p, 'modePenilaianCampuran')) {
+    opt.mode_penilaian_campuran = normalizeMixedGradingMode(p.modePenilaianCampuran);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'bobotPgPersen')) {
+    opt.bobot_pg_persen = normalizePercentageValue(p.bobotPgPersen, 60);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'bobotEsaiPersen')) {
+    opt.bobot_esai_persen = normalizePercentageValue(p.bobotEsaiPersen, 40);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'minNilaiPg')) {
+    opt.min_nilai_pg = normalizePercentageValue(p.minNilaiPg, 0);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'minNilaiEsai')) {
+    opt.min_nilai_esai = normalizePercentageValue(p.minNilaiEsai, 0);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'kebijakanRilisNilai')) {
+    opt.kebijakan_rilis_nilai = normalizeReleasePolicy(p.kebijakanRilisNilai);
+  }
   return opt;
 }
 
@@ -4558,6 +5221,10 @@ async function createNewExam(supabase, token, payload) {
   };
 
   const optionalFields = extractOptionalExamFields(p);
+  const gradingCheckCreate = validateMixedGradingFields(optionalFields, null);
+  if (!gradingCheckCreate.valid) {
+    return { success: false, message: gradingCheckCreate.message };
+  }
   const hasOptional = Object.keys(optionalFields).length > 0;
   let usedRow = hasOptional ? Object.assign({}, baseRow, optionalFields) : baseRow;
   let { error } = await supabase.from('daftar_ujian').insert([usedRow]);
@@ -4686,6 +5353,22 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
   const optionalFields = extractOptionalExamFields(p);
   const hasOptional = Object.keys(optionalFields).length > 0;
   let { error } = await supabase
+  if (
+    optionalFields.mode_penilaian_campuran !== undefined ||
+    optionalFields.bobot_pg_persen !== undefined ||
+    optionalFields.bobot_esai_persen !== undefined
+  ) {
+    const { data: existingMixRows, error: mixErr } = await supabase
+      .from('daftar_ujian')
+      .select('mode_penilaian_campuran, bobot_pg_persen, bobot_esai_persen')
+      .eq('id_ujian', targetId)
+      .limit(1);
+    const existingMix = (!mixErr && existingMixRows && existingMixRows[0]) ? existingMixRows[0] : null;
+    const gradingCheckSave = validateMixedGradingFields(optionalFields, existingMix);
+    if (!gradingCheckSave.valid) {
+      return { success: false, message: gradingCheckSave.message };
+    }
+  }
     .from('daftar_ujian')
     .update(hasOptional ? Object.assign({}, baseFields, optionalFields) : baseFields)
     .eq('id_ujian', targetId);
@@ -4758,21 +5441,22 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
     }
   }
 
+  const normalizedJenis = normalizeJenisSoal(p.jenisSoal);
   const baseRow = {
     id_soal: idSoal,
     id_ujian: targetIdUjian,
     nomor_soal: Number(p.nomorSoal) || 1,
-    jenis_soal: p.jenisSoal === 'Pilihan Ganda Kompleks' ? 'Pilihan Ganda Kompleks' : 'Pilihan Ganda',
+    jenis_soal: normalizedJenis,
     teks_stimulus: String(p.teksStimulus || ''),
     gambar_stimulus_url: String(p.gambarStimulusUrl || '').trim(),
     teks_soal: String(p.teksSoal || '').trim(),
     gambar_soal_url: String(p.gambarSoalUrl || '').trim(),
-    pilihan_a: String(p.pilihanA || '').trim(),
-    pilihan_b: String(p.pilihanB || '').trim(),
-    pilihan_c: String(p.pilihanC || '').trim(),
-    pilihan_d: String(p.pilihanD || '').trim(),
-    pilihan_e: String(p.pilihanE || '').trim(),
-    kunci_jawaban: normalizeAnswerKey(p.kunciJawaban || ''),
+    pilihan_a: normalizedJenis === 'Esai' ? '' : String(p.pilihanA || '').trim(),
+    pilihan_b: normalizedJenis === 'Esai' ? '' : String(p.pilihanB || '').trim(),
+    pilihan_c: normalizedJenis === 'Esai' ? '' : String(p.pilihanC || '').trim(),
+    pilihan_d: normalizedJenis === 'Esai' ? '' : String(p.pilihanD || '').trim(),
+    pilihan_e: normalizedJenis === 'Esai' ? '' : String(p.pilihanE || '').trim(),
+    kunci_jawaban: normalizedJenis === 'Esai' ? '' : normalizeAnswerKey(p.kunciJawaban || ''),
     pembahasan: String(p.pembahasan || '').trim(),
     bobot: parseBobotOrDefault(p.bobot, 10),
     ambang_waktu_detik: Math.max(0, parseInt(p.ambangWaktuDetik, 10) || 0)
@@ -4783,29 +5467,52 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
     optionalMeta.aktif = parseAktifFlag(p.aktif);
   }
   if (Object.prototype.hasOwnProperty.call(p, 'kelompokSoal')) {
-    optionalMeta.kelompok_soal = String(p.kelompokSoal || '').trim() || null;
+    optionalMeta.kelompok_soal = String(p.kelompokSoal || '').trim() || '';
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'kodeCpmk')) {
+    optionalMeta.kode_cpmk = normalizeKodeCpmk(p.kodeCpmk);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'indikatorCpmk')) {
+    optionalMeta.indikator_cpmk = String(p.indikatorCpmk || '').trim().slice(0, 500);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'rubrikPenilaian')) {
+    optionalMeta.rubrik_penilaian = normalizeRubrikPenilaian(p.rubrikPenilaian);
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'panduanKoreksi')) {
+    optionalMeta.panduan_koreksi = String(p.panduanKoreksi || '').trim().slice(0, 5000);
   }
 
-  const hasOptional = Object.keys(optionalMeta).length > 0;
-  let optionalSkipped = false;
-  let { error } = await supabase
-    .from('master_soal')
-    .upsert([hasOptional ? Object.assign({}, baseRow, optionalMeta) : baseRow], { onConflict: 'id_soal' });
+  let upsertPayload = Object.assign({}, baseRow, optionalMeta);
+  let remainingOptKeys = Object.keys(optionalMeta);
+  const droppedCols = [];
+  let error = null;
 
-  if (error && hasOptional && isMissingOptionalColumnError(error, Object.keys(optionalMeta))) {
-    const retry = await supabase
+  for (let attempt = 0; attempt <= remainingOptKeys.length; attempt++) {
+    const res = await supabase
       .from('master_soal')
-      .upsert([baseRow], { onConflict: 'id_soal' });
-    error = retry.error;
-    optionalSkipped = true;
+      .upsert([upsertPayload], { onConflict: 'id_soal' });
+    error = res.error;
+    if (!error) break;
+
+    const msg = String(error.message || '').toLowerCase();
+    const isColErr = msg.includes('column') || msg.includes('does not exist');
+    if (!isColErr || remainingOptKeys.length === 0) break;
+
+    const matched = remainingOptKeys.filter(k => msg.includes(k.toLowerCase()));
+    const toDrop = matched.length > 0 ? matched : [remainingOptKeys[remainingOptKeys.length - 1]];
+    toDrop.forEach(k => {
+      delete upsertPayload[k];
+      droppedCols.push(k);
+    });
+    remainingOptKeys = remainingOptKeys.filter(k => !toDrop.includes(k));
   }
 
   if (error) {
     return { success: false, message: 'Gagal menyimpan soal: ' + error.message };
   }
 
-  const note = optionalSkipped
-    ? ' (Catatan: kolom aktif/kelompok_soal belum tersedia di schema master_soal sehingga tidak tersimpan.)'
+  const note = droppedCols.length > 0
+    ? ` (Catatan: kolom [${droppedCols.join(', ')}] belum tersedia di schema master_soal.)`
     : '';
   return {
     success: true,
@@ -4847,26 +5554,30 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
   const validRows = rows.filter(r => String(r.Teks_Soal || r.teks_soal || '').trim() !== '');
   const anyHasAktif = validRows.some(r => r.Aktif !== undefined || r.aktif !== undefined);
   const anyHasKelompok = validRows.some(r => r.Kelompok_Soal !== undefined || r.kelompok_soal !== undefined);
-  const hasOptionalCols = anyHasAktif || anyHasKelompok;
+  const anyHasKodeCpmk = validRows.some(r => r.Kode_CPMK !== undefined || r.kode_cpmk !== undefined);
+  const anyHasIndikatorCpmk = validRows.some(r => r.Indikator_CPMK !== undefined || r.indikator_cpmk !== undefined);
+  const anyHasRubrik = validRows.some(r => r.Rubrik_Penilaian !== undefined || r.rubrik_penilaian !== undefined);
+  const anyHasPanduan = validRows.some(r => r.Panduan_Koreksi !== undefined || r.panduan_koreksi !== undefined);
+  const hasOptionalCols = anyHasAktif || anyHasKelompok || anyHasKodeCpmk || anyHasIndikatorCpmk || anyHasRubrik || anyHasPanduan;
 
   const formattedPairs = validRows.map((r, idx) => {
     const rawId = String(r.ID_Soal || r.id_soal || '').trim();
-    const rawJenis = String(r.Jenis_Soal || r.jenis_soal || 'Pilihan Ganda').trim();
+    const jenisNorm = normalizeJenisSoal(r.Jenis_Soal || r.jenis_soal || 'Pilihan Ganda');
     const base = {
       id_soal: rawId || generateRandomId('SOAL'),
       id_ujian: targetIdUjian,
       nomor_soal: Number(r.Nomor_Soal || r.nomor_soal) || (idx + 1),
-      jenis_soal: rawJenis === 'Pilihan Ganda Kompleks' ? 'Pilihan Ganda Kompleks' : 'Pilihan Ganda',
+      jenis_soal: jenisNorm,
       teks_stimulus: String(r.Teks_Stimulus || r.teks_stimulus || ''),
       gambar_stimulus_url: String(r.Gambar_Stimulus_URL || r.gambar_stimulus_url || '').trim(),
       teks_soal: String(r.Teks_Soal || r.teks_soal || '').trim(),
       gambar_soal_url: String(r.Gambar_Soal_URL || r.gambar_soal_url || '').trim(),
-      pilihan_a: String(r.Pilihan_A || r.pilihan_a || '').trim(),
-      pilihan_b: String(r.Pilihan_B || r.pilihan_b || '').trim(),
-      pilihan_c: String(r.Pilihan_C || r.pilihan_c || '').trim(),
-      pilihan_d: String(r.Pilihan_D || r.pilihan_d || '').trim(),
-      pilihan_e: String(r.Pilihan_E || r.pilihan_e || '').trim(),
-      kunci_jawaban: normalizeAnswerKey(r.Kunci_Jawaban || r.kunci_jawaban || 'A'),
+      pilihan_a: jenisNorm === 'Esai' ? '' : String(r.Pilihan_A || r.pilihan_a || '').trim(),
+      pilihan_b: jenisNorm === 'Esai' ? '' : String(r.Pilihan_B || r.pilihan_b || '').trim(),
+      pilihan_c: jenisNorm === 'Esai' ? '' : String(r.Pilihan_C || r.pilihan_c || '').trim(),
+      pilihan_d: jenisNorm === 'Esai' ? '' : String(r.Pilihan_D || r.pilihan_d || '').trim(),
+      pilihan_e: jenisNorm === 'Esai' ? '' : String(r.Pilihan_E || r.pilihan_e || '').trim(),
+      kunci_jawaban: jenisNorm === 'Esai' ? '' : normalizeAnswerKey(r.Kunci_Jawaban || r.kunci_jawaban || 'A'),
       pembahasan: String(r.Pembahasan || r.pembahasan || '').trim(),
       bobot: parseBobotOrDefault(r.Bobot ?? r.bobot, 10),
       ambang_waktu_detik: Math.max(0, parseInt(r.Ambang_Waktu_Detik || r.ambang_waktu_detik, 10) || 0)
@@ -4879,7 +5590,27 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
     if (anyHasKelompok) {
       withMeta.kelompok_soal = stripFormulaGuardApostrophe(
         String(r.Kelompok_Soal ?? r.kelompok_soal ?? '').trim()
-      ).trim() || null;
+      ).trim() || '';
+    }
+    if (anyHasKodeCpmk) {
+      withMeta.kode_cpmk = normalizeKodeCpmk(
+        stripFormulaGuardApostrophe(r.Kode_CPMK !== undefined ? r.Kode_CPMK : r.kode_cpmk)
+      );
+    }
+    if (anyHasIndikatorCpmk) {
+      withMeta.indikator_cpmk = stripFormulaGuardApostrophe(
+        String(r.Indikator_CPMK ?? r.indikator_cpmk ?? '').trim()
+      ).slice(0, 500);
+    }
+    if (anyHasRubrik) {
+      withMeta.rubrik_penilaian = normalizeRubrikPenilaian(
+        r.Rubrik_Penilaian !== undefined ? r.Rubrik_Penilaian : r.rubrik_penilaian
+      );
+    }
+    if (anyHasPanduan) {
+      withMeta.panduan_koreksi = stripFormulaGuardApostrophe(
+        String(r.Panduan_Koreksi ?? r.panduan_koreksi ?? '').trim()
+      ).slice(0, 5000);
     }
 
     return { base, withMeta };
@@ -4918,23 +5649,42 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
     }
   }
 
-  let useBaseOnly = !hasOptionalCols;
-  let optionalSkipped = false;
+  const droppedCols = new Set();
+  const activeOptCols = [];
+  if (anyHasAktif) activeOptCols.push('aktif');
+  if (anyHasKelompok) activeOptCols.push('kelompok_soal');
+  if (anyHasKodeCpmk) activeOptCols.push('kode_cpmk');
+  if (anyHasIndikatorCpmk) activeOptCols.push('indikator_cpmk');
+  if (anyHasRubrik) activeOptCols.push('rubrik_penilaian');
+  if (anyHasPanduan) activeOptCols.push('panduan_koreksi');
+
   const UPSERT_CHUNK_SIZE = 200;
   for (let i = 0; i < formattedPairs.length; i += UPSERT_CHUNK_SIZE) {
     const slice = formattedPairs.slice(i, i + UPSERT_CHUNK_SIZE);
-    const chunk = slice.map(item => (useBaseOnly ? item.base : item.withMeta));
-    let { error } = await supabase
-      .from('master_soal')
-      .upsert(chunk, { onConflict: 'id_soal' });
+    let error = null;
 
-    if (error && !useBaseOnly && isMissingOptionalColumnError(error, ['aktif', 'kelompok_soal'])) {
-      useBaseOnly = true;
-      optionalSkipped = true;
-      const retry = await supabase
+    for (let attempt = 0; attempt <= activeOptCols.length; attempt++) {
+      const chunk = slice.map(item => {
+        const rowObj = Object.assign({}, hasOptionalCols ? item.withMeta : item.base);
+        droppedCols.forEach(col => {
+          delete rowObj[col];
+        });
+        return rowObj;
+      });
+      const res = await supabase
         .from('master_soal')
-        .upsert(slice.map(item => item.base), { onConflict: 'id_soal' });
-      error = retry.error;
+        .upsert(chunk, { onConflict: 'id_soal' });
+      error = res.error;
+      if (!error) break;
+
+      const msg = String(error.message || '').toLowerCase();
+      const isColErr = msg.includes('column') || msg.includes('does not exist');
+      const remaining = activeOptCols.filter(c => !droppedCols.has(c));
+      if (!isColErr || remaining.length === 0) break;
+
+      const matched = remaining.filter(c => msg.includes(c.toLowerCase()));
+      const toDrop = matched.length > 0 ? matched : [remaining[remaining.length - 1]];
+      toDrop.forEach(c => droppedCols.add(c));
     }
 
     if (error) {
@@ -4942,8 +5692,8 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
     }
   }
 
-  const note = optionalSkipped
-    ? ' (Catatan: kolom aktif/kelompok_soal belum tersedia di schema master_soal sehingga diabaikan.)'
+  const note = droppedCols.size > 0
+    ? ` (Catatan: kolom [${Array.from(droppedCols).join(', ')}] belum tersedia di schema master_soal sehingga dilewati.)`
     : '';
   return {
     success: true,
@@ -5484,6 +6234,12 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
         acakOpsi: false,
         jumlahSoalTampil: 0,
         gunakanKelompokSoal: false,
+        modePenilaianCampuran: 'PROPORTIONAL_WEIGHT',
+        bobotPgPersen: 60,
+        bobotEsaiPersen: 40,
+        minNilaiPg: 0,
+        minNilaiEsai: 0,
+        kebijakanRilisNilai: 'PENDING_LOCK',
         kkm: 70
       };
 
@@ -5499,6 +6255,254 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
   return {
     success: true,
     message: `Ujian "${sess.nama_mahasiswa}" berhasil dihentikan paksa dengan nilai akhir ${summary.nilaiAkhir}.`
+  };
+}
+
+// =========================================================================
+// 6B. SUB-FASE 5C: KOREKSI MANUAL ESAI BERBASIS RUBRIK & REKALKULASI CPMK
+// =========================================================================
+async function gradeEssaySubmission(supabase, token, payload) {
+  const staffCtx = await requireStaffContext(supabase, token);
+  const p = payload || {};
+  const resultId = p.resultId !== undefined && p.resultId !== null ? String(p.resultId).trim() : '';
+  const idSesi = String(p.idSesi || '').trim();
+  const gradesMap = ensurePlainObject(p.grades);
+
+  if (!resultId && !idSesi) {
+    return { success: false, message: 'ID hasil atau ID sesi peserta wajib disertakan.' };
+  }
+  if (Object.keys(gradesMap).length === 0) {
+    return { success: false, message: 'Belum ada nilai koreksi esai yang dikirim.' };
+  }
+
+  let fetchQ = supabase.from('hasil_ujian').select('*').limit(1);
+  if (resultId) fetchQ = fetchQ.eq('id', /^\d+$/.test(resultId) ? Number(resultId) : resultId);
+  else fetchQ = fetchQ.eq('id_sesi', idSesi);
+
+  const { data: resRows, error: fetchErr } = await fetchQ;
+  if (fetchErr || !resRows || resRows.length === 0) {
+    return { success: false, message: 'Data hasil ujian peserta tidak ditemukan.' };
+  }
+
+  const resRow = resRows[0];
+  assertExamAccess(staffCtx, resRow.id_ujian);
+
+  const [{ data: examRows }, { data: soalRows, error: soalErr }] = await Promise.all([
+    supabase.from('daftar_ujian').select('*').eq('id_ujian', resRow.id_ujian).limit(1),
+    fetchMasterSoalRows(
+      supabase,
+      resRow.id_ujian,
+      'id_soal, nomor_soal, jenis_soal, teks_soal, bobot, kunci_jawaban, pembahasan',
+      MASTER_SOAL_5C_OPTIONAL_COLS
+    )
+  ]);
+
+  if (soalErr) {
+    return { success: false, message: 'Gagal memuat master soal: ' + soalErr.message };
+  }
+
+  const examInfo = examRows && examRows.length > 0
+    ? mapExamRow(examRows[0])
+    : {
+        idUjian: resRow.id_ujian,
+        kodeUjian: resRow.kode_sesi || resRow.id_ujian,
+        kkm: 70,
+        modePenilaianCampuran: 'PROPORTIONAL_WEIGHT',
+        bobotPgPersen: 60,
+        bobotEsaiPersen: 40,
+        minNilaiPg: 0,
+        minNilaiEsai: 0,
+        kebijakanRilisNilai: 'PENDING_LOCK'
+      };
+
+  const detailJawaban = ensurePlainObject(parseJsonSafe(resRow.detail_jawaban, {}));
+  const allSoal = soalRows || [];
+  let assignedSoal = [];
+  const snapIds = parseJsonSafe(resRow.assigned_question_ids, null);
+
+  if (Array.isArray(snapIds) && snapIds.length > 0) {
+    assignedSoal = getAssignedQuestionsForSession(
+      allSoal,
+      { id_sesi: resRow.id_sesi, assigned_question_ids: snapIds },
+      examInfo
+    );
+  } else if (Object.keys(detailJawaban).length > 0) {
+    assignedSoal = allSoal.filter(q => Object.prototype.hasOwnProperty.call(detailJawaban, q.id_soal));
+  } else {
+    assignedSoal = allSoal;
+  }
+
+  const essayById = new Map();
+  assignedSoal.forEach(q => {
+    if (normalizeJenisSoal(q.jenis_soal) === 'Esai') {
+      essayById.set(String(q.id_soal), q);
+    }
+  });
+
+  if (essayById.size === 0) {
+    return { success: false, message: 'Paket ujian peserta ini tidak memiliki butir soal esai.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const graderLabel = String(staffCtx.nama || staffCtx.nidn || staffCtx.role || 'Dosen').trim().slice(0, 120);
+  let appliedCount = 0;
+
+  for (const [idSoalRaw, inputObj] of Object.entries(gradesMap)) {
+    const idSoal = String(idSoalRaw || '').trim();
+    const q = essayById.get(idSoal);
+    if (!q || !inputObj || typeof inputObj !== 'object') continue;
+
+    const bobot = Number(q.bobot) || 0;
+    const rubrikList = normalizeRubrikPenilaian(q.rubrik_penilaian);
+    const inputRubrik = ensurePlainObject(inputObj.skorRubrik);
+    const hasRubrikInput = rubrikList.length > 0 && Object.keys(inputRubrik).length > 0;
+
+    let finalItemScore = 0;
+    const cleanRubrikScores = {};
+
+    if (hasRubrikInput) {
+      let sumRubrik = 0;
+      let maxRubrikSum = 0;
+      for (const crit of rubrikList) {
+        const critMax = Number(crit.skorMaksimal) || 0;
+        maxRubrikSum += critMax;
+        const rawCritScore = inputRubrik[crit.id];
+        if (rawCritScore === undefined || rawCritScore === null || String(rawCritScore).trim() === '') {
+          return {
+            success: false,
+            message: `Skor kriteria "${crit.kriteria}" pada soal nomor ${q.nomor_soal} belum diisi.`
+          };
+        }
+        const parsedCrit = Number(rawCritScore);
+        if (!Number.isFinite(parsedCrit) || parsedCrit < 0 || (critMax > 0 && parsedCrit > critMax)) {
+          return {
+            success: false,
+            message: `Skor kriteria "${crit.kriteria}" pada soal nomor ${q.nomor_soal} harus berada di rentang 0 hingga ${critMax}.`
+          };
+        }
+        cleanRubrikScores[crit.id] = Math.round(parsedCrit * 100) / 100;
+        sumRubrik += parsedCrit;
+      }
+
+      if (maxRubrikSum > 0 && Math.abs(maxRubrikSum - bobot) > 0.01) {
+        finalItemScore = Math.round((sumRubrik / maxRubrikSum) * bobot * 100) / 100;
+      } else {
+        finalItemScore = Math.round(Math.min(bobot, sumRubrik) * 100) / 100;
+      }
+    } else {
+      const rawScore = inputObj.skor;
+      if (rawScore === undefined || rawScore === null || String(rawScore).trim() === '') {
+        return {
+          success: false,
+          message: `Skor manual untuk soal esai nomor ${q.nomor_soal} belum diisi.`
+        };
+      }
+      const parsedScore = Number(rawScore);
+      if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > bobot) {
+        return {
+          success: false,
+          message: `Skor manual soal esai nomor ${q.nomor_soal} harus antara 0 hingga ${bobot}.`
+        };
+      }
+      finalItemScore = Math.round(parsedScore * 100) / 100;
+    }
+
+    const prevDet = ensurePlainObject(detailJawaban[idSoal]);
+    detailJawaban[idSoal] = Object.assign({}, prevDet, {
+      jenisSoal: 'Esai',
+      jawaban: prevDet.jawaban || '-',
+      benar: null,
+      skor: finalItemScore,
+      skorMaks: bobot,
+      kodeCpmk: normalizeKodeCpmk(q.kode_cpmk || prevDet.kodeCpmk || ''),
+      dikoreksi: true,
+      skorRubrik: cleanRubrikScores,
+      catatanKoreksi: String(inputObj.catatanKoreksi || '').trim().slice(0, 2000),
+      dikoreksiOleh: graderLabel,
+      dikoreksiPada: nowIso,
+      durasiDetik: Number(prevDet.durasiDetik) || 0
+    });
+    appliedCount += 1;
+  }
+
+  if (appliedCount === 0) {
+    return { success: false, message: 'Tidak ada ID soal esai yang cocok untuk dikoreksi pada sesi ini.' };
+  }
+
+  const metrics = computeMixedScoresAndCpmk(assignedSoal, detailJawaban, examInfo);
+  const updatePayload = {
+    detail_jawaban: detailJawaban,
+    nilai_akhir: metrics.nilaiAkhir,
+    total_benar: metrics.totalBenarPg,
+    total_salah: metrics.totalSalahPg,
+    skor_pg: metrics.skorPg,
+    skor_pg_maks: metrics.skorPgMaks,
+    nilai_pg: metrics.nilaiPg,
+    skor_esai: metrics.skorEsai,
+    skor_esai_maks: metrics.skorEsaiMaks,
+    nilai_esai: metrics.nilaiEsai,
+    jumlah_soal_pg: metrics.jumlahSoalPg,
+    jumlah_soal_esai: metrics.jumlahSoalEsai,
+    esai_sudah_dikoreksi: metrics.esaiSudahDikoreksi,
+    status_koreksi: metrics.statusKoreksi,
+    dikoreksi_oleh: graderLabel,
+    dikoreksi_pada: nowIso,
+    rekap_cpmk: metrics.rekapCpmk
+  };
+
+  let updQ = supabase.from('hasil_ujian').update(updatePayload).eq('id_ujian', resRow.id_ujian);
+  if (resRow.id !== undefined && resRow.id !== null) updQ = updQ.eq('id', resRow.id);
+  else updQ = updQ.eq('id_sesi', resRow.id_sesi);
+
+  const { error: updErr } = await updQ;
+  if (updErr) {
+    return {
+      success: false,
+      message: isMissingOptionalColumnError(updErr, HASIL_UJIAN_5C_OPTIONAL_COLS)
+        ? 'Kolom migrasi Sub-Fase 5C pada tabel hasil_ujian belum tersedia. Jalankan migrasi SQL terlebih dahulu.'
+        : ('Gagal menyimpan nilai koreksi esai: ' + updErr.message)
+    };
+  }
+
+  // Hitung ulang analitik CPMK terkini untuk mata kuliah ini
+  const { data: allExamResults } = await fetchAdminHasilRowsWith5C(supabase, resRow.id_ujian);
+  const allSoalFormatted = allSoal.map(q => ({
+    idSoal: q.id_soal,
+    nomorSoal: Number(q.nomor_soal),
+    jenisSoal: normalizeJenisSoal(q.jenis_soal),
+    kodeCpmk: normalizeKodeCpmk(q.kode_cpmk || ''),
+    indikatorCpmk: q.indikator_cpmk || '',
+    bobot: Number(q.bobot) || 0
+  }));
+  const cpmkAnalysis = computeCpmkAnalysis(allSoalFormatted, allExamResults || [], examInfo);
+
+  return {
+    success: true,
+    message: metrics.statusKoreksi === 'SELESAI'
+      ? `Koreksi esai selesai. Nilai akhir ${resRow.nama_mahasiswa}: ${metrics.nilaiAkhir} (${metrics.statusKelulusan}).`
+      : `Koreksi tersimpan (${metrics.esaiSudahDikoreksi}/${metrics.jumlahSoalEsai} esai selesai dikoreksi).`,
+    updatedResult: {
+      id: resRow.id || '',
+      idSesi: resRow.id_sesi || '',
+      nilaiAkhir: metrics.nilaiAkhir,
+      skorPg: metrics.skorPg,
+      skorPgMaks: metrics.skorPgMaks,
+      nilaiPg: metrics.nilaiPg,
+      skorEsai: metrics.skorEsai,
+      skorEsaiMaks: metrics.skorEsaiMaks,
+      nilaiEsai: metrics.nilaiEsai,
+      jumlahSoalPg: metrics.jumlahSoalPg,
+      jumlahSoalEsai: metrics.jumlahSoalEsai,
+      esaiSudahDikoreksi: metrics.esaiSudahDikoreksi,
+      statusKoreksi: metrics.statusKoreksi,
+      statusKelulusan: metrics.statusKelulusan,
+      alasanKelulusan: metrics.alasanKelulusan,
+      dikoreksiOleh: graderLabel,
+      dikoreksiPada: formatDateTimeId(nowIso),
+      rekapCpmk: metrics.rekapCpmk,
+      detailJawaban
+    },
+    cpmkAnalysis
   };
 }
 
@@ -5594,13 +6598,19 @@ async function deleteExamResultsBatch(supabase, token, targets, deleteAll, idUji
 // =========================================================================
 function computeItemAnalysis(questions, resultRows) {
   const N = Array.isArray(resultRows) ? resultRows.length : 0;
-  const K = Array.isArray(questions) ? questions.length : 0;
+  const allQuestions = Array.isArray(questions) ? questions : [];
+  const objectiveQuestions = allQuestions.filter(q => normalizeJenisSoal(q.jenisSoal) !== 'Esai');
+  const essayQuestions = allQuestions.filter(q => normalizeJenisSoal(q.jenisSoal) === 'Esai');
+  const K = allQuestions.length;
+  const KObj = objectiveQuestions.length;
   const metodeDayaPembeda = N >= 10 ? 'Kelompok Atas 27% vs Bawah 27%' : 'Kelompok Atas 50% vs Bawah 50%';
 
   if (K === 0) {
     return {
       jumlahPeserta: N,
       jumlahSoal: 0,
+      jumlahSoalObjektif: 0,
+      jumlahSoalEsai: 0,
       metodeDayaPembeda,
       reliabilitasAlpha: null,
       kategoriReliabilitas: '-',
@@ -5613,15 +6623,18 @@ function computeItemAnalysis(questions, resultRows) {
     return {
       jumlahPeserta: 0,
       jumlahSoal: K,
+      jumlahSoalObjektif: KObj,
+      jumlahSoalEsai: essayQuestions.length,
       metodeDayaPembeda,
       reliabilitasAlpha: null,
       kategoriReliabilitas: 'Menunggu Peserta',
       catatanStatistik: 'Belum ada peserta yang menyelesaikan ujian pada mata kuliah ini.',
-      items: questions.map(q => ({
+      items: allQuestions.map(q => ({
         nomorSoal: q.nomorSoal,
         idSoal: q.idSoal,
-        analisisKualitatif: `${q.jenisSoal} (Bobot ${q.bobot})`,
-        distribusiOpsi: 'A: 0 | B: 0 | C: 0 | D: 0 | E: 0',
+        tipeAnalisis: normalizeJenisSoal(q.jenisSoal) === 'Esai' ? 'ESAI' : 'OBJEKTIF',
+        analisisKualitatif: `${normalizeJenisSoal(q.jenisSoal)} (Bobot ${q.bobot})`,
+        distribusiOpsi: normalizeJenisSoal(q.jenisSoal) === 'Esai' ? 'Skor Esai (Koreksi Manual)' : 'A: 0 | B: 0 | C: 0 | D: 0 | E: 0',
         tingkatKesukaran: null,
         kategoriKesukaran: 'Menunggu Data',
         dayaPembeda: null,
@@ -5634,48 +6647,52 @@ function computeItemAnalysis(questions, resultRows) {
     };
   }
 
+  // Hitung skor dikotomis HANYA pada butir PG/PGK agar KR-20, D, dan r valid secara psikometri
   const parsedParticipants = resultRows.map(r => {
     const det = ensurePlainObject(parseJsonSafe(r.detail_jawaban, {}));
-    let assignedCount = 0;
+    let assignedObjCount = 0;
     let totalRawCorrect = 0;
-    const itemScores = questions.map(q => {
+    const objItemScores = objectiveQuestions.map(q => {
       const hasItem = Object.prototype.hasOwnProperty.call(det, q.idSoal);
       if (!hasItem) return null;
-      assignedCount += 1;
+      assignedObjCount += 1;
       const isBenar = det[q.idSoal] && det[q.idSoal].benar ? 1 : 0;
       totalRawCorrect += isBenar;
       return isBenar;
     });
+    const pgScoreFallback = r.nilai_pg !== undefined && r.nilai_pg !== null
+      ? Number(r.nilai_pg) || 0
+      : Number(r.nilai_akhir) || 0;
     return {
       detail: det,
-      itemScores,
-      assignedCount,
+      objItemScores,
+      assignedObjCount,
       totalRawCorrect,
-      nilaiAkhir: Number(r.nilai_akhir) || 0
+      pgScoreFallback
     };
   });
 
-  const isFixedForm = parsedParticipants.every(pt => pt.assignedCount === K);
-  const sortScore = (pt) => (isFixedForm ? pt.totalRawCorrect : pt.nilaiAkhir);
+  const isFixedObjForm = KObj > 0 && parsedParticipants.every(pt => pt.assignedObjCount === KObj);
+  const sortScore = (pt) => (isFixedObjForm ? pt.totalRawCorrect : pt.pgScoreFallback);
   const sortedByScore = parsedParticipants.slice().sort((a, b) => sortScore(b) - sortScore(a));
   const groupSize = N >= 10 ? Math.max(1, Math.round(N * 0.27)) : Math.max(1, Math.floor(N / 2));
   const upperGroup = sortedByScore.slice(0, groupSize);
   const lowerGroup = sortedByScore.slice(N - groupSize);
 
   let reliabilitasAlpha = null;
-  let kategoriReliabilitas = 'Belum Cukup Data';
-  if (!isFixedForm) {
+  let kategoriReliabilitas = KObj === 0 ? 'Tidak Berlaku (Ujian Esai Murni)' : 'Belum Cukup Data';
+  if (KObj > 0 && !isFixedObjForm) {
     kategoriReliabilitas = 'Tidak Berlaku (Paket Acak/Pool)';
-  } else if (N >= 2 && K >= 2) {
+  } else if (KObj >= 2 && N >= 2) {
     let sumItemVar = 0;
-    for (let j = 0; j < K; j++) {
-      const p = parsedParticipants.reduce((acc, pt) => acc + (pt.itemScores[j] || 0), 0) / N;
+    for (let j = 0; j < KObj; j++) {
+      const p = parsedParticipants.reduce((acc, pt) => acc + (pt.objItemScores[j] || 0), 0) / N;
       sumItemVar += p * (1 - p);
     }
     const meanTotal = parsedParticipants.reduce((acc, pt) => acc + pt.totalRawCorrect, 0) / N;
     const totalVar = parsedParticipants.reduce((acc, pt) => acc + Math.pow(pt.totalRawCorrect - meanTotal, 2), 0) / N;
     if (totalVar > 0) {
-      reliabilitasAlpha = (K / (K - 1)) * (1 - sumItemVar / totalVar);
+      reliabilitasAlpha = (KObj / (KObj - 1)) * (1 - sumItemVar / totalVar);
       if (reliabilitasAlpha >= 0.8) kategoriReliabilitas = 'Sangat Tinggi (Reliabel)';
       else if (reliabilitasAlpha >= 0.6) kategoriReliabilitas = 'Tinggi (Reliabel)';
       else if (reliabilitasAlpha >= 0.4) kategoriReliabilitas = 'Cukup';
@@ -5687,19 +6704,78 @@ function computeItemAnalysis(questions, resultRows) {
   if (N < 5) {
     notes.push(`Perhatian: Jumlah responden pada mata kuliah ini baru ${N} orang. Indeks psikometri masih bersifat indikatif hingga minimal 10–30 peserta terkumpul.`);
   }
-  if (!isFixedForm) {
+  if (essayQuestions.length > 0) {
+    notes.push(`Terdapat ${essayQuestions.length} butir soal Esai; reliabilitas KR-20 dihitung khusus dari ${KObj} butir objektif (PG/PGK) menggunakan skor PG.`);
+  }
+  if (KObj > 0 && !isFixedObjForm) {
     notes.push('Sebagian peserta menerima paket butir berbeda (Question Pooling/Kelompok Soal), sehingga P, D, dan r dihitung hanya dari responden penerima butir tersebut, dan KR-20 klasik dinonaktifkan.');
   }
   const catatanStatistik = notes.join(' ');
 
-  const items = questions.map((q, j) => {
+  const objIndexById = new Map();
+  objectiveQuestions.forEach((q, idx) => objIndexById.set(q.idSoal, idx));
+
+  const items = allQuestions.map(q => {
+    const jenis = normalizeJenisSoal(q.jenisSoal);
+
+    if (jenis === 'Esai') {
+      const skorMaks = Number(q.bobot) || 0;
+      let gradedCount = 0;
+      let pendingCount = 0;
+      let sumScore = 0;
+
+      parsedParticipants.forEach(pt => {
+        if (!Object.prototype.hasOwnProperty.call(pt.detail, q.idSoal)) return;
+        const dItem = ensurePlainObject(pt.detail[q.idSoal]);
+        if (dItem.dikoreksi === true && dItem.skor !== null && dItem.skor !== undefined && !Number.isNaN(Number(dItem.skor))) {
+          gradedCount += 1;
+          sumScore += Number(dItem.skor);
+        } else {
+          pendingCount += 1;
+        }
+      });
+
+      const meanScore = gradedCount > 0 ? Math.round((sumScore / gradedCount) * 100) / 100 : null;
+      const pEssay = gradedCount > 0 && skorMaks > 0 ? (sumScore / gradedCount) / skorMaks : null;
+      let kategoriKesukaran = pendingCount > 0 && gradedCount === 0 ? 'Menunggu Koreksi' : 'Belum Ada Data';
+      if (pEssay !== null) {
+        if (pEssay > 0.7) kategoriKesukaran = 'Mudah';
+        else if (pEssay < 0.3) kategoriKesukaran = 'Sukar';
+        else kategoriKesukaran = 'Sedang (Ideal)';
+      }
+
+      return {
+        nomorSoal: q.nomorSoal,
+        idSoal: q.idSoal,
+        tipeAnalisis: 'ESAI',
+        kodeCpmk: normalizeKodeCpmk(q.kodeCpmk || ''),
+        analisisKualitatif: `Esai • Bobot ${skorMaks}` + (q.kodeCpmk ? ` • ${q.kodeCpmk}` : ''),
+        distribusiOpsi: `Terkoreksi: ${gradedCount} | Pending: ${pendingCount}` + (meanScore !== null ? ` | Rerata: ${meanScore}/${skorMaks}` : ''),
+        tingkatKesukaran: pEssay,
+        kategoriKesukaran,
+        dayaPembeda: null,
+        kategoriDayaPembeda: 'Khusus Butir Objektif',
+        validitasR: null,
+        kategoriValiditas: 'Khusus Butir Objektif',
+        jumlahTerkoreksi: gradedCount,
+        jumlahPending: pendingCount,
+        rataRataSkor: meanScore,
+        skorMaksimal: skorMaks,
+        statusButir: pendingCount > 0 ? 'Menunggu Koreksi' : (gradedCount < 5 ? 'Indikatif (Sampel Kecil)' : 'Terekam (Esai)'),
+        tindakLanjut: pendingCount > 0
+          ? `Selesaikan koreksi manual untuk ${pendingCount} jawaban esai yang masih menunggu.`
+          : 'Gunakan rerata capaian skor dan distribusi CPMK untuk mengevaluasi kualitas rubrik esai.'
+      };
+    }
+
+    const j = objIndexById.get(q.idSoal);
     const counts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
-    const itemRespondentsList = parsedParticipants.filter(pt => pt.itemScores[j] !== null);
+    const itemRespondentsList = parsedParticipants.filter(pt => pt.objItemScores[j] !== null);
     const nResp = itemRespondentsList.length;
     let correctCount = 0;
 
     itemRespondentsList.forEach(pt => {
-      if (pt.itemScores[j] === 1) correctCount += 1;
+      if (pt.objItemScores[j] === 1) correctCount += 1;
       const ansStr = String((pt.detail[q.idSoal] && pt.detail[q.idSoal].jawaban) || '');
       ansStr.split(',').forEach(opt => {
         const k = opt.trim();
@@ -5718,16 +6794,16 @@ function computeItemAnalysis(questions, resultRows) {
     let D = null;
     let kategoriDayaPembeda = 'Belum Cukup Data';
     if (nResp >= 2) {
-      const sortedJ = isFixedForm
+      const sortedJ = isFixedObjForm
         ? null
         : itemRespondentsList.slice().sort((a, b) => sortScore(b) - sortScore(a));
-      const gSizeJ = isFixedForm
+      const gSizeJ = isFixedObjForm
         ? groupSize
         : (nResp >= 10 ? Math.max(1, Math.round(nResp * 0.27)) : Math.max(1, Math.floor(nResp / 2)));
-      const upperJ = isFixedForm ? upperGroup : sortedJ.slice(0, gSizeJ);
-      const lowerJ = isFixedForm ? lowerGroup : sortedJ.slice(nResp - gSizeJ);
-      const pUpper = upperJ.reduce((acc, pt) => acc + (pt.itemScores[j] || 0), 0) / gSizeJ;
-      const pLower = lowerJ.reduce((acc, pt) => acc + (pt.itemScores[j] || 0), 0) / gSizeJ;
+      const upperJ = isFixedObjForm ? upperGroup : sortedJ.slice(0, gSizeJ);
+      const lowerJ = isFixedObjForm ? lowerGroup : sortedJ.slice(nResp - gSizeJ);
+      const pUpper = upperJ.reduce((acc, pt) => acc + (pt.objItemScores[j] || 0), 0) / gSizeJ;
+      const pLower = lowerJ.reduce((acc, pt) => acc + (pt.objItemScores[j] || 0), 0) / gSizeJ;
       D = pUpper - pLower;
       if (D >= 0.4) kategoriDayaPembeda = 'Sangat Baik';
       else if (D >= 0.3) kategoriDayaPembeda = 'Baik';
@@ -5745,7 +6821,7 @@ function computeItemAnalysis(questions, resultRows) {
       let denX = 0;
       let denY = 0;
       itemRespondentsList.forEach(pt => {
-        const dx = (pt.itemScores[j] || 0) - meanXAll;
+        const dx = (pt.objItemScores[j] || 0) - meanXAll;
         const dy = sortScore(pt) - meanY;
         num += dx * dy;
         denX += dx * dx;
@@ -5780,7 +6856,9 @@ function computeItemAnalysis(questions, resultRows) {
     return {
       nomorSoal: q.nomorSoal,
       idSoal: q.idSoal,
-      analisisKualitatif: `${q.jenisSoal} • Kunci: ${q.kunciJawaban}`,
+      tipeAnalisis: 'OBJEKTIF',
+      kodeCpmk: normalizeKodeCpmk(q.kodeCpmk || ''),
+      analisisKualitatif: `${jenis} • Kunci: ${q.kunciJawaban}` + (q.kodeCpmk ? ` • ${q.kodeCpmk}` : ''),
       distribusiOpsi: `A: ${counts.A} | B: ${counts.B} | C: ${counts.C} | D: ${counts.D} | E: ${counts.E}`,
       tingkatKesukaran: P,
       kategoriKesukaran,
@@ -5796,10 +6874,112 @@ function computeItemAnalysis(questions, resultRows) {
   return {
     jumlahPeserta: N,
     jumlahSoal: K,
+    jumlahSoalObjektif: KObj,
+    jumlahSoalEsai: essayQuestions.length,
     metodeDayaPembeda,
     reliabilitasAlpha,
     kategoriReliabilitas,
     catatanStatistik,
+    items
+  };
+}
+
+function computeCpmkAnalysis(questions, resultRows, examInfo) {
+  const kkmValue = normalizeKkmValue(examInfo && examInfo.kkm, 70);
+  const safeQuestions = Array.isArray(questions) ? questions : [];
+  const safeResults = Array.isArray(resultRows) ? resultRows : [];
+  const metaMap = {};
+
+  safeQuestions.forEach(q => {
+    const kode = normalizeKodeCpmk(q.kodeCpmk || q.kode_cpmk || '');
+    if (!kode) return;
+    if (!metaMap[kode]) {
+      metaMap[kode] = {
+        kodeCpmk: kode,
+        indikator: String(q.indikatorCpmk || q.indikator_cpmk || '').trim(),
+        jumlahSoal: 0,
+        jumlahSoalEsai: 0,
+        totalBobot: 0
+      };
+    } else if (!metaMap[kode].indikator && (q.indikatorCpmk || q.indikator_cpmk)) {
+      metaMap[kode].indikator = String(q.indikatorCpmk || q.indikator_cpmk).trim();
+    }
+    metaMap[kode].jumlahSoal += 1;
+    metaMap[kode].totalBobot += Number(q.bobot) || 0;
+    if (normalizeJenisSoal(q.jenisSoal || q.jenis_soal) === 'Esai') {
+      metaMap[kode].jumlahSoalEsai += 1;
+    }
+  });
+
+  const accMap = {};
+  const ensureAcc = (kode, indikator = '') => {
+    if (!accMap[kode]) {
+      accMap[kode] = {
+        kodeCpmk: kode,
+        indikator: indikator || (metaMap[kode] ? metaMap[kode].indikator : ''),
+        finalScores: [],
+        pendingCount: 0,
+        tuntasCount: 0
+      };
+    }
+    return accMap[kode];
+  };
+
+  Object.values(metaMap).forEach(m => ensureAcc(m.kodeCpmk, m.indikator));
+
+  safeResults.forEach(r => {
+    let rekap = ensurePlainObject(parseJsonSafe(r.rekap_cpmk, {}));
+    if (Object.keys(rekap).length === 0 && safeQuestions.length > 0) {
+      const det = ensurePlainObject(parseJsonSafe(r.detail_jawaban, {}));
+      const assigned = safeQuestions.filter(q => Object.prototype.hasOwnProperty.call(det, q.idSoal || q.id_soal));
+      rekap = computeMixedScoresAndCpmk(assigned, det, examInfo).rekapCpmk;
+    }
+
+    Object.entries(rekap).forEach(([kodeRaw, entry]) => {
+      const kode = normalizeKodeCpmk(kodeRaw);
+      if (!kode || !entry || typeof entry !== 'object') return;
+      const acc = ensureAcc(kode, entry.indikator || '');
+      if (entry.status === 'MENUNGGU_KOREKSI' || entry.persentase === null || entry.persentase === undefined) {
+        acc.pendingCount += 1;
+      } else {
+        const pct = Number(entry.persentase) || 0;
+        acc.finalScores.push(pct);
+        if (pct >= kkmValue) acc.tuntasCount += 1;
+      }
+    });
+  });
+
+  const items = Object.keys(accMap).sort().map(kode => {
+    const acc = accMap[kode];
+    const meta = metaMap[kode] || { jumlahSoal: 0, jumlahSoalEsai: 0, totalBobot: 0 };
+    const nFinal = acc.finalScores.length;
+    const rataRata = nFinal > 0
+      ? Math.round((acc.finalScores.reduce((a, b) => a + b, 0) / nFinal) * 100) / 100
+      : null;
+    const minSkor = nFinal > 0 ? Math.min(...acc.finalScores) : null;
+    const maxSkor = nFinal > 0 ? Math.max(...acc.finalScores) : null;
+    const persenTuntas = nFinal > 0 ? Math.round((acc.tuntasCount / nFinal) * 10000) / 100 : null;
+
+    return {
+      kodeCpmk: acc.kodeCpmk,
+      indikator: acc.indikator,
+      jumlahSoal: meta.jumlahSoal,
+      jumlahSoalEsai: meta.jumlahSoalEsai,
+      totalBobot: Math.round(meta.totalBobot * 100) / 100,
+      pesertaFinal: nFinal,
+      pesertaPending: acc.pendingCount,
+      rataRataCapaian: rataRata,
+      minCapaian: minSkor,
+      maxCapaian: maxSkor,
+      jumlahTuntas: acc.tuntasCount,
+      persenTuntas
+    };
+  });
+
+  return {
+    kkm: kkmValue,
+    totalCpmk: items.length,
+    totalPesertaMenungguKoreksi: safeResults.filter(r => r.status_koreksi && r.status_koreksi !== 'SELESAI').length,
     items
   };
 }
