@@ -1,5 +1,5 @@
 import { APP_STATE, DEFAULT_CBT_GUIDE_HTML } from './state.js';
-import { showLoader, hideLoader, showToast, escapeHtml, runServer, switchView } from './api.js';
+import { showLoader, hideLoader, showToast, escapeHtml, runServer, switchView, setSessionExpiredHandler } from './api.js';
 import { restoreExamProgress, clearLocalExamStorage, clearLocalExamBackup, updateExamSyncStatus, sanitizeGuideHtml } from './storage.js';
 import {
   startStudentExamSession,
@@ -624,3 +624,6 @@ export function forceLogoutKickedSession(reasonMessage) {
   showLoginAlert(msg, true);
   showToast(msg, 'error');
 }
+
+setSessionExpiredHandler(forceLogoutKickedSession);
+
