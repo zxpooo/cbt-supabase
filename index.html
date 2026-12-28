@@ -1022,6 +1022,7 @@
                     <select id="q-jenis" onchange="onQuestionTypeChange(); updateLivePreview();" class="notion-input w-full px-3 py-2">
                       <option value="Pilihan Ganda">Pilihan Ganda</option>
                       <option value="Pilihan Ganda Kompleks">Pilihan Ganda Kompleks</option>
+                      <option value="Esai">Esai / Uraian (Koreksi Manual)</option>
                     </select>
                   </div>
                   <div class="sm:col-span-3">
@@ -1046,6 +1047,16 @@
                     </label>
                   </div>
                 </div>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-4">
+                    <label for="q-kode-cpmk" class="block typo-eyebrow text-[#31302e] mb-1.5">Kode CPMK (Opsional)</label>
+                    <input type="text" id="q-kode-cpmk" maxlength="50" oninput="updateLivePreview()" placeholder="Misal: CPMK-1" class="notion-input w-full px-3 py-2 uppercase" />
+                  </div>
+                  <div class="sm:col-span-8">
+                    <label for="q-indikator-cpmk" class="block typo-eyebrow text-[#31302e] mb-1.5">Indikator CPMK (Opsional)</label>
+                    <input type="text" id="q-indikator-cpmk" maxlength="500" oninput="updateLivePreview()" placeholder="Misal: Mampu menganalisis kasus dan menyusun rencana terapi" class="notion-input w-full px-3 py-2" />
+                  </div>
+                </div>
                 <div>
                   <div class="flex items-center justify-between mb-1.5">
                     <label for="q-stimulus-text" class="block typo-eyebrow text-[#31302e]">Teks Stimulus / Tabel (Opsional)</label>
@@ -1065,14 +1076,14 @@
                   <label for="q-soal-img" class="block typo-eyebrow text-[#31302e] mb-1.5">URL Gambar Soal (Opsional)</label>
                   <input type="url" id="q-soal-img" oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" />
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div id="q-pg-options-wrap" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div><label for="q-opt-a" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan A *</label><input type="text" id="q-opt-a" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
                   <div><label for="q-opt-b" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan B *</label><input type="text" id="q-opt-b" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
                   <div><label for="q-opt-c" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan C *</label><input type="text" id="q-opt-c" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
                   <div><label for="q-opt-d" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan D *</label><input type="text" id="q-opt-d" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
                   <div class="sm:col-span-2"><label for="q-opt-e" class="block typo-eyebrow text-[#31302e] mb-1.5">Pilihan E *</label><input type="text" id="q-opt-e" required oninput="updateLivePreview()" class="notion-input w-full px-3 py-2" /></div>
                 </div>
-                <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[18px] p-4">
+                <div id="q-kunci-wrap" class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[18px] p-4">
                   <label class="block typo-eyebrow text-[#31302e] mb-2">Kunci Jawaban * <span id="kunci-helper-text" class="font-normal normal-case text-[#615d59]">(Pilih 1 jawaban benar)</span></label>
                   <div id="kunci-selector-group" class="flex flex-wrap gap-2">
                     <label class="min-h-[42px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[13.5px] font-semibold text-black cursor-pointer hover:bg-[#e8f3fc]"><input type="radio" name="kunci_opt" value="A" onchange="updateLivePreview()" class="accent-[#0075de]" /> A</label>
@@ -1080,6 +1091,24 @@
                     <label class="min-h-[42px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[13.5px] font-semibold text-black cursor-pointer hover:bg-[#e8f3fc]"><input type="radio" name="kunci_opt" value="C" onchange="updateLivePreview()" class="accent-[#0075de]" /> C</label>
                     <label class="min-h-[42px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[13.5px] font-semibold text-black cursor-pointer hover:bg-[#e8f3fc]"><input type="radio" name="kunci_opt" value="D" onchange="updateLivePreview()" class="accent-[#0075de]" /> D</label>
                     <label class="min-h-[42px] px-3.5 py-2 bg-white rounded-full border border-[#e6e6e6] inline-flex items-center gap-2 text-[13.5px] font-semibold text-black cursor-pointer hover:bg-[#e8f3fc]"><input type="radio" name="kunci_opt" value="E" onchange="updateLivePreview()" class="accent-[#0075de]" /> E</label>
+                  </div>
+                </div>
+                <div id="q-essay-config-wrap" class="hidden bg-[#f2ece0]/65 border border-[#e0d5c1] rounded-[18px] p-4 space-y-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e0d5c1]">
+                    <div>
+                      <span class="typo-eyebrow text-[#5c4a2a] block">Rubrik Penilaian Esai</span>
+                      <p class="text-[12px] text-[#615d59] mt-0.5">Opsional. Kosongkan jika ingin koreksi dengan skor langsung 0 hingga Bobot Skor.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span id="q-rubrik-total-badge" class="notion-pill px-2.5 py-1 bg-white border border-[#e0d5c1] text-[#31302e] tabular">Total Rubrik: 0</span>
+                      <button type="button" id="btn-sync-bobot-rubrik" class="notion-btn-utility min-h-[36px] py-1 px-3 text-[12.5px]">Samakan Bobot</button>
+                      <button type="button" id="btn-add-rubrik-row" class="notion-btn-primary min-h-[36px] py-1 px-3 text-[12.5px]">+ Kriteria</button>
+                    </div>
+                  </div>
+                  <div id="q-rubrik-list" class="space-y-2.5"></div>
+                  <div>
+                    <label for="q-panduan-koreksi" class="block typo-eyebrow text-[#5c4a2a] mb-1.5">Panduan Koreksi / Kunci Kata Kunci (Khusus Dosen)</label>
+                    <textarea id="q-panduan-koreksi" rows="3" maxlength="5000" oninput="updateLivePreview()" placeholder="Tuliskan poin-poin jawaban ideal atau patokan skoring untuk korektor (tidak ditampilkan ke peserta saat ujian)." class="notion-input w-full px-3 py-2 bg-white"></textarea>
                   </div>
                 </div>
                 <div>
@@ -1110,6 +1139,9 @@
                   <span id="prev-kelompok-wrap" class="hidden notion-pill px-2.5 py-0.5 bg-[#f6f5f4] border border-[#e6e6e6] text-[#31302e]">
                     Kelompok: <strong id="prev-kelompok" class="text-black">-</strong>
                   </span>
+                  <span id="prev-cpmk-wrap" class="hidden notion-pill px-2.5 py-0.5 bg-[#f3ecfc] border border-[#d6b6f6] text-[#391c57]">
+                    CPMK: <strong id="prev-cpmk" class="text-[#391c57]">-</strong>
+                  </span>
                 </div>
                 <div id="prev-stimulus-box" class="hidden bg-[#f2ece0] border border-[#e0d5c1] rounded-[16px] p-3.5 text-[14px] text-[#31302e] space-y-2 stimulus-content">
                   <div class="typo-eyebrow text-[#5c4a2a]">Stimulus</div>
@@ -1119,6 +1151,14 @@
                 <div id="prev-teks-soal" class="text-[15px] text-black leading-relaxed whitespace-pre-line">(Pratinjau teks pertanyaan...)</div>
                 <div id="prev-soal-img-wrap" class="hidden"></div>
                 <div id="prev-options-list" class="space-y-2 text-[14px]"></div>
+                <div id="prev-essay-rubric-wrap" class="hidden bg-[#f2ece0]/70 border border-[#e0d5c1] rounded-[14px] p-3.5 text-[13px] space-y-2">
+                  <div class="typo-eyebrow text-[#5c4a2a]">Rubrik Penilaian Esai</div>
+                  <div id="prev-essay-rubric-list" class="space-y-1.5 text-[#31302e]"></div>
+                </div>
+                <div id="prev-essay-guide-wrap" class="hidden bg-[#e8f3fc]/70 border border-[#62aef0]/40 rounded-[14px] p-3.5 text-[13px] space-y-1">
+                  <div class="typo-eyebrow text-[#0075de]">Panduan Koreksi (Khusus Dosen)</div>
+                  <div id="prev-essay-guide" class="text-[#31302e] whitespace-pre-line leading-relaxed">-</div>
+                </div>
                 <div class="bg-[#f6f5f4] rounded-[14px] p-3.5 text-[13px] space-y-1">
                   <div class="font-semibold text-black">Kunci: <span id="prev-kunci" class="text-[#0075de]">-</span></div>
                   <div class="text-[#615d59]"><strong class="text-[#31302e]">Pembahasan:</strong> <span id="prev-pembahasan">-</span></div>
@@ -1412,6 +1452,50 @@
                 <div><label for="cfg-wajib-fullscreen" class="block typo-eyebrow text-[#31302e] mb-1.5">Wajib Fullscreen</label><select id="cfg-wajib-fullscreen" class="notion-input w-full px-3 py-2"><option value="TIDAK">TIDAK</option><option value="YA">YA</option></select></div>
                 <div><label for="cfg-mode-pgk" class="block typo-eyebrow text-[#31302e] mb-1.5">Skor PGK</label><select id="cfg-mode-pgk" class="notion-input w-full px-3 py-2"><option value="ALL_OR_NOTHING">ALL_OR_NOTHING</option><option value="PARTIAL_CORRECT">PARTIAL_CORRECT</option></select></div>
               </div>
+              <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[18px] p-4 space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="typo-eyebrow text-[#31302e]">Penilaian Campuran (PG + Esai) &amp; Rilis Nilai</span>
+                  <span id="cfg-weight-sum-badge" class="hidden notion-pill px-2.5 py-0.5 bg-white border border-[#e6e6e6] text-[#31302e] tabular">Total: 100%</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label for="cfg-mode-campuran" class="block typo-eyebrow text-[#31302e] mb-1.5">Model Skor Campuran</label>
+                    <select id="cfg-mode-campuran" onchange="onMixedGradingModeChange('cfg')" class="notion-input w-full px-3 py-2">
+                      <option value="PROPORTIONAL_WEIGHT">Proporsional Bobot Soal</option>
+                      <option value="FIXED_SECTION_RATIO">Rasio Tetap Bagian (PG : Esai)</option>
+                      <option value="FIXED_RATIO_HURDLE">Rasio Tetap + Syarat Minimal (Hurdle)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="cfg-kebijakan-rilis" class="block typo-eyebrow text-[#31302e] mb-1.5">Kebijakan Rilis Sebelum Koreksi Esai</label>
+                    <select id="cfg-kebijakan-rilis" class="notion-input w-full px-3 py-2">
+                      <option value="PENDING_LOCK">Kunci Semua Nilai (Menunggu Koreksi)</option>
+                      <option value="SHOW_PG_ONLY">Tampilkan Nilai PG Saja</option>
+                      <option value="SHOW_PROVISIONAL_SCORE">Tampilkan Nilai Sementara</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="cfg-ratio-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label for="cfg-bobot-pg" class="block typo-eyebrow text-[#31302e] mb-1.5">Bobot PG (%)</label>
+                    <input type="number" id="cfg-bobot-pg" min="0" max="100" step="0.5" value="60" oninput="updateMixedWeightSumBadge('cfg')" class="notion-input w-full px-3 py-2" />
+                  </div>
+                  <div>
+                    <label for="cfg-bobot-esai" class="block typo-eyebrow text-[#31302e] mb-1.5">Bobot Esai (%)</label>
+                    <input type="number" id="cfg-bobot-esai" min="0" max="100" step="0.5" value="40" oninput="updateMixedWeightSumBadge('cfg')" class="notion-input w-full px-3 py-2" />
+                  </div>
+                </div>
+                <div id="cfg-hurdle-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label for="cfg-min-pg" class="block typo-eyebrow text-[#31302e] mb-1.5">Minimal Nilai PG (0–100)</label>
+                    <input type="number" id="cfg-min-pg" min="0" max="100" step="0.5" value="0" class="notion-input w-full px-3 py-2" />
+                  </div>
+                  <div>
+                    <label for="cfg-min-esai" class="block typo-eyebrow text-[#31302e] mb-1.5">Minimal Nilai Esai (0–100)</label>
+                    <input type="number" id="cfg-min-esai" min="0" max="100" step="0.5" value="0" class="notion-input w-full px-3 py-2" />
+                  </div>
+                </div>
+              </div>
               <div class="pt-2 flex justify-end"><button type="submit" class="notion-btn-primary">Simpan Konfigurasi</button></div>
             </form>
 
@@ -1485,6 +1569,50 @@
             <option value="TIDAK">Tidak (Semua Soal Aktif)</option>
             <option value="YA">Ya (1 Soal per Kelompok)</option>
           </select>
+        </div>
+        <div class="bg-[#f6f5f4] border border-[#e6e6e6] rounded-[18px] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="typo-eyebrow text-[#31302e]">Skema Nilai Campuran &amp; Rilis</span>
+            <span id="new-exam-weight-sum-badge" class="hidden notion-pill px-2.5 py-0.5 bg-white border border-[#e6e6e6] text-[#31302e] tabular">Total: 100%</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="new-exam-mode-campuran" class="block typo-eyebrow text-[#31302e] mb-1.5">Model Skor</label>
+              <select id="new-exam-mode-campuran" onchange="onMixedGradingModeChange('new-exam')" class="notion-input w-full px-3 py-2">
+                <option value="PROPORTIONAL_WEIGHT">Proporsional Bobot</option>
+                <option value="FIXED_SECTION_RATIO">Rasio Tetap (PG : Esai)</option>
+                <option value="FIXED_RATIO_HURDLE">Rasio Tetap + Hurdle</option>
+              </select>
+            </div>
+            <div>
+              <label for="new-exam-kebijakan-rilis" class="block typo-eyebrow text-[#31302e] mb-1.5">Rilis Saat Pending</label>
+              <select id="new-exam-kebijakan-rilis" class="notion-input w-full px-3 py-2">
+                <option value="PENDING_LOCK">Kunci Semua Nilai</option>
+                <option value="SHOW_PG_ONLY">Nilai PG Saja</option>
+                <option value="SHOW_PROVISIONAL_SCORE">Nilai Sementara</option>
+              </select>
+            </div>
+          </div>
+          <div id="new-exam-ratio-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="new-exam-bobot-pg" class="block typo-eyebrow text-[#31302e] mb-1.5">Bobot PG (%)</label>
+              <input type="number" id="new-exam-bobot-pg" min="0" max="100" step="0.5" value="60" oninput="updateMixedWeightSumBadge('new-exam')" class="notion-input w-full px-3 py-2" />
+            </div>
+            <div>
+              <label for="new-exam-bobot-esai" class="block typo-eyebrow text-[#31302e] mb-1.5">Bobot Esai (%)</label>
+              <input type="number" id="new-exam-bobot-esai" min="0" max="100" step="0.5" value="40" oninput="updateMixedWeightSumBadge('new-exam')" class="notion-input w-full px-3 py-2" />
+            </div>
+          </div>
+          <div id="new-exam-hurdle-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="new-exam-min-pg" class="block typo-eyebrow text-[#31302e] mb-1.5">Min. Nilai PG</label>
+              <input type="number" id="new-exam-min-pg" min="0" max="100" step="0.5" value="0" class="notion-input w-full px-3 py-2" />
+            </div>
+            <div>
+              <label for="new-exam-min-esai" class="block typo-eyebrow text-[#31302e] mb-1.5">Min. Nilai Esai</label>
+              <input type="number" id="new-exam-min-esai" min="0" max="100" step="0.5" value="0" class="notion-input w-full px-3 py-2" />
+            </div>
+          </div>
         </div>
         <div class="flex justify-end gap-2.5 pt-2"><button type="button" onclick="closeNewExamModal()" class="notion-btn-secondary">Batal</button><button type="submit" class="notion-btn-primary">Buat Mata Kuliah</button></div>
       </form>
