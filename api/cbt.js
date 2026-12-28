@@ -5352,7 +5352,6 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
 
   const optionalFields = extractOptionalExamFields(p);
   const hasOptional = Object.keys(optionalFields).length > 0;
-  let { error } = await supabase
   if (
     optionalFields.mode_penilaian_campuran !== undefined ||
     optionalFields.bobot_pg_persen !== undefined ||
@@ -5369,6 +5368,8 @@ async function saveExamConfig(supabase, token, payload, idUjianParam) {
       return { success: false, message: gradingCheckSave.message };
     }
   }
+
+  let { error } = await supabase
     .from('daftar_ujian')
     .update(hasOptional ? Object.assign({}, baseFields, optionalFields) : baseFields)
     .eq('id_ujian', targetId);
