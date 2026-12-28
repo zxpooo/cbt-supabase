@@ -1524,8 +1524,7 @@ export async function refreshProctoringDataNow(silent = false, force = false) {
         showToast('Gagal mengambil data Live Proctoring: ' + err.message, 'error');
       }
     }
-  }
-} finally {
+  } finally {
     if (currentFetchSeq === proctorFetchSeq) {
       isProctorFetching = false;
       if (syncBtn) {
