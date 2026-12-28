@@ -192,7 +192,7 @@ export function addRubricCriteriaRow(data = {}) {
         placeholder="Indikator / deskripsi penilaian (opsional)" value="${escapeHtml(data.deskripsi || '')}" />
     </div>
     <div class="md:col-span-2">
-      <input type="number" min="0" step="0.5" class="rubric-skor-maks w-full px-2.5 py-1.5 text-[13px] rounded-[8px] border border-[#e6e6e6] focus:outline-none focus:border-[#0075de] tabular"
+      <input type="number" min="0" step="0.01" class="rubric-skor-maks w-full px-2.5 py-1.5 text-[13px] rounded-[8px] border border-[#e6e6e6] focus:outline-none focus:border-[#0075de] tabular"
         placeholder="Skor Maks" value="${escapeHtml(maxVal)}" />
     </div>
     <div class="md:col-span-1 flex md:justify-end">
@@ -441,7 +441,7 @@ export function onQuestionTypeChange() {
     if (inp.dataset.origRequired === undefined) {
       inp.dataset.origRequired = inp.required ? '1' : '0';
     }
-    inp.required = isEssay ? false : inp.dataset.origRequired === '1';
+    inp.required = (!isEssay && !isComplex) ? inp.dataset.origRequired === '1' : false;
     inp.type = isComplex ? 'checkbox' : 'radio';
     if (isEssay) {
       inp.checked = false;
@@ -812,6 +812,17 @@ export async function handleSaveQuestion(e) {
   const finalBobot = Number.isFinite(bobotVal) && bobotVal > 0 ? bobotVal : 10;
 
   let rubrikPayload = [];
+    const rubricRows = Array.from(document.querySelectorAll('#q-rubrik-list .q-rubric-row'));
+    const incompleteIdx = rubricRows.findIndex(row => {
+      const kriteria = (row.querySelector('.rubric-kriteria')?.value || '').trim();
+      const deskripsi = (row.querySelector('.rubric-deskripsi')?.value || '').trim();
+      const rawMax = (row.querySelector('.rubric-skor-maks')?.value || '').trim();
+      return !kriteria && Boolean(deskripsi || rawMax);
+    });
+    if (incompleteIdx !== -1) {
+      showToast(`Nama kriteria pada baris rubrik ke-${incompleteIdx + 1} wajib diisi (atau hapus baris tersebut).`, 'warning');
+      return;
+    }
   if (isEssay && document.getElementById('q-rubrik-list')) {
     rubrikPayload = readRubricRowsFromForm();
     const invalidRubric = rubrikPayload.find(item => !Number.isFinite(item.skorMaksimal));
@@ -1339,3 +1350,23 @@ const windowAdminQuestionBindings = {
 Object.entries(windowAdminQuestionBindings).forEach(([fnName, fnRef]) => {
   window[fnName] = fnRef;
 });
+
+function bindRubricStaticButtons() {
+  const addBtn = document.getElementById('btn-add-rubrik-row');
+  if (addBtn && !addBtn.getAttribute('onclick') && addBtn.dataset.rubricBtnBound !== '1') {
+    addBtn.dataset.rubricBtnBound = '1';
+    addBtn.addEventListener('click', () => addRubricCriteriaRow());
+  }
+  const syncBtn = document.getElementById('btn-sync-bobot-rubrik');
+  if (syncBtn && !syncBtn.getAttribute('onclick') && syncBtn.dataset.rubricBtnBound !== '1') {
+    syncBtn.dataset.rubricBtnBound = '1';
+    syncBtn.addEventListener('click', () => syncQuestionBobotFromRubric());
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bindRubricStaticButtons, { once: true });
+} else {
+  bindRubricStaticButtons();
+}
+
