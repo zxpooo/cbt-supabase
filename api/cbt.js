@@ -6057,7 +6057,14 @@ async function importStudentsBatch(supabase, token, rows) {
       );
       const failedUpdate = updateResults.find(res => res && res.error);
       if (failedUpdate) {
-        return { success: false, message: 'Gagal memperbarui akun lama: ' + failedUpdate.error.message };
+        const errCode = String(failedUpdate.error.code || '');
+        const isNamaConflict = String(failedUpdate.error.message || '').toLowerCase().includes('nama');
+        const msg = errCode === '23505'
+          ? (isNamaConflict
+              ? 'Gagal memperbarui akun lama karena terdapat Nama Mahasiswa kembar (terkunci indeks unik nama). Pastikan tidak ada nama ganda atau tinjau indeks idx_master_mahasiswa_nama_unique.'
+              : 'Gagal memperbarui akun lama karena terdapat NIM duplikat di database.')
+          : ('Gagal memperbarui akun lama: ' + failedUpdate.error.message);
+        return { success: false, message: msg };
       }
     }
   }
@@ -6263,9 +6270,13 @@ async function forceSubmitStudentSession(supabase, token, idSesi) {
     'Dihentikan Pengawas (Force Submit)'
   );
 
+  const finishMsg = summary.statusKoreksi && summary.statusKoreksi !== 'SELESAI'
+    ? `Ujian "${sess.nama_mahasiswa}" berhasil dihentikan paksa (menunggu koreksi manual esai).`
+    : `Ujian "${sess.nama_mahasiswa}" berhasil dihentikan paksa dengan nilai akhir ${summary.nilaiAkhir}.`;
+
   return {
     success: true,
-    message: `Ujian "${sess.nama_mahasiswa}" berhasil dihentikan paksa dengan nilai akhir ${summary.nilaiAkhir}.`
+    message: finishMsg
   };
 }
 
@@ -6475,16 +6486,18 @@ async function gradeEssaySubmission(supabase, token, payload) {
     };
   }
 
-  // Hitung ulang analitik CPMK terkini untuk mata kuliah ini
+  // Hitung ulang analitik CPMK & butir soal terkini untuk mata kuliah ini
   const { data: allExamResults } = await fetchAdminHasilRowsWith5C(supabase, resRow.id_ujian);
   const allSoalFormatted = allSoal.map(q => ({
     idSoal: q.id_soal,
     nomorSoal: Number(q.nomor_soal),
     jenisSoal: normalizeJenisSoal(q.jenis_soal),
+    kunciJawaban: normalizeAnswerKey(q.kunci_jawaban || ''),
     kodeCpmk: normalizeKodeCpmk(q.kode_cpmk || ''),
     indikatorCpmk: q.indikator_cpmk || '',
     bobot: Number(q.bobot) || 0
   }));
+  const analysis = computeItemAnalysis(allSoalFormatted, allExamResults || []);
   const cpmkAnalysis = computeCpmkAnalysis(allSoalFormatted, allExamResults || [], examInfo);
 
   return {
@@ -6496,6 +6509,8 @@ async function gradeEssaySubmission(supabase, token, payload) {
       id: resRow.id || '',
       idSesi: resRow.id_sesi || '',
       nilaiAkhir: metrics.nilaiAkhir,
+      totalBenar: metrics.totalBenarPg,
+      totalSalah: metrics.totalSalahPg,
       skorPg: metrics.skorPg,
       skorPgMaks: metrics.skorPgMaks,
       nilaiPg: metrics.nilaiPg,
@@ -6513,6 +6528,7 @@ async function gradeEssaySubmission(supabase, token, payload) {
       rekapCpmk: metrics.rekapCpmk,
       detailJawaban
     },
+    analysis,
     cpmkAnalysis
   };
 }
@@ -6644,6 +6660,7 @@ function computeItemAnalysis(questions, resultRows) {
         nomorSoal: q.nomorSoal,
         idSoal: q.idSoal,
         tipeAnalisis: normalizeJenisSoal(q.jenisSoal) === 'Esai' ? 'ESAI' : 'OBJEKTIF',
+        kodeCpmk: normalizeKodeCpmk(q.kodeCpmk || ''),
         analisisKualitatif: `${normalizeJenisSoal(q.jenisSoal)} (Bobot ${q.bobot})`,
         distribusiOpsi: normalizeJenisSoal(q.jenisSoal) === 'Esai' ? 'Skor Esai (Koreksi Manual)' : 'A: 0 | B: 0 | C: 0 | D: 0 | E: 0',
         tingkatKesukaran: null,
@@ -6671,9 +6688,10 @@ function computeItemAnalysis(questions, resultRows) {
       totalRawCorrect += isBenar;
       return isBenar;
     });
-    const pgScoreFallback = r.nilai_pg !== undefined && r.nilai_pg !== null
-      ? Number(r.nilai_pg) || 0
-      : Number(r.nilai_akhir) || 0;
+    const pgScoreFallback =
+      r.nilai_pg !== undefined && r.nilai_pg !== null && String(r.nilai_pg).trim() !== ''
+        ? Number(r.nilai_pg) || 0
+        : (assignedObjCount > 0 ? (totalRawCorrect / assignedObjCount) * 100 : 0);
     return {
       detail: det,
       objItemScores,
@@ -6715,8 +6733,10 @@ function computeItemAnalysis(questions, resultRows) {
   if (N < 5) {
     notes.push(`Perhatian: Jumlah responden pada mata kuliah ini baru ${N} orang. Indeks psikometri masih bersifat indikatif hingga minimal 10–30 peserta terkumpul.`);
   }
-  if (essayQuestions.length > 0) {
+  if (essayQuestions.length > 0 && KObj > 0) {
     notes.push(`Terdapat ${essayQuestions.length} butir soal Esai; reliabilitas KR-20 dihitung khusus dari ${KObj} butir objektif (PG/PGK) menggunakan skor PG.`);
+  } else if (essayQuestions.length > 0 && KObj === 0) {
+    notes.push(`Seluruh ${essayQuestions.length} butir adalah soal Esai; statistik dikotomis (KR-20, Daya Pembeda, dan Validitas r) tidak berlaku.`);
   }
   if (KObj > 0 && !isFixedObjForm) {
     notes.push('Sebagian peserta menerima paket butir berbeda (Question Pooling/Kelompok Soal), sehingga P, D, dan r dihitung hanya dari responden penerima butir tersebut, dan KR-20 klasik dinonaktifkan.');
@@ -6738,7 +6758,13 @@ function computeItemAnalysis(questions, resultRows) {
       parsedParticipants.forEach(pt => {
         if (!Object.prototype.hasOwnProperty.call(pt.detail, q.idSoal)) return;
         const dItem = ensurePlainObject(pt.detail[q.idSoal]);
-        if (dItem.dikoreksi === true && dItem.skor !== null && dItem.skor !== undefined && !Number.isNaN(Number(dItem.skor))) {
+        if (
+          dItem.dikoreksi === true &&
+          dItem.skor !== null &&
+          dItem.skor !== undefined &&
+          String(dItem.skor).trim() !== '' &&
+          !Number.isNaN(Number(dItem.skor))
+        ) {
           gradedCount += 1;
           sumScore += Number(dItem.skor);
         } else {
