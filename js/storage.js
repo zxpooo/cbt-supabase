@@ -88,7 +88,7 @@ export function clearLocalExamBackup(idSesi) {
 export function updateExamSyncStatus(status) {
   const preStartModal = document.getElementById('modal-exam-start');
   const isWaitingPreStart = preStartModal && !preStartModal.classList.contains('hidden');
-  if (status === 'done' || APP_STATE.role !== 'student' || !APP_STATE.idSesi || isWaitingPreStart) {
+  if (status === 'done' || APP_STATE.isSimulation || APP_STATE.role !== 'student' || !APP_STATE.idSesi || isWaitingPreStart) {
     const existingPill = document.getElementById('exam-floating-sync-pill');
     if (existingPill) existingPill.remove();
     return;
@@ -248,11 +248,9 @@ export function restoreExamProgress(serverSaved) {
   APP_STATE.waktuPerSoal = mergedWaktu;
   APP_STATE.currentIndex = savedIndex;
 
-  const activeQ = hasQuestions ? APP_STATE.questions[savedIndex] : null;
-  if (activeQ && activeQ.idSoal) {
-    APP_STATE.activeQuestionId = String(activeQ.idSoal);
-    APP_STATE.activeQuestionEnteredAt = Date.now();
-  }
+  // Pelacakan waktu per soal dikelola penuh oleh ITEM_TIMER_RUNTIME di exam-student.js
+  APP_STATE.activeQuestionId = null;
+  APP_STATE.activeQuestionEnteredAt = 0;
 
   saveProgressToLocal();
   updateExamSyncStatus(navigator.onLine ? 'synced' : 'offline');
@@ -413,6 +411,7 @@ export async function syncProgressToServer(forceSync = false) {
     }
   }
   } catch (e) {
+  if (e?.isSessionExpired) return;
     const isSameActiveSession =
       APP_STATE.role === 'student' &&
       APP_STATE.token === reqToken &&
