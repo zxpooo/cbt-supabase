@@ -618,7 +618,14 @@ export function renderStudentResultDetailBody() {
     return;
   }
 
-  const itemsWithStatus = questions.map(q => {
+  const hasAnyDetail = Object.keys(detailMap).length > 0;
+  const assignedQuestions = hasAnyDetail
+    ? questions.filter(q => Object.prototype.hasOwnProperty.call(detailMap, String(q.idSoal ?? '').trim()))
+    : questions;
+  const targetQuestions = assignedQuestions.length > 0 ? assignedQuestions : questions;
+  const isPartialPool = hasAnyDetail && assignedQuestions.length > 0 && assignedQuestions.length < questions.length;
+
+  const itemsWithStatus = targetQuestions.map(q => {
     const qKey = String(q.idSoal ?? '').trim();
     const det = Object.prototype.hasOwnProperty.call(detailMap, qKey) && detailMap[qKey] && typeof detailMap[qKey] === 'object'
       ? detailMap[qKey]
@@ -650,10 +657,9 @@ export function renderStudentResultDetailBody() {
     : '';
   const footerNoteEl = document.getElementById('detail-modal-footer-note');
   if (footerNoteEl) {
-    footerNoteEl.textContent = `Menampilkan ${filteredItems.length} dari ${questions.length} butir soal.${totalTimeNote}`;
+    const poolSuffix = isPartialPool ? ` (paket peserta dari ${questions.length} bank soal)` : '';
+    footerNoteEl.textContent = `Menampilkan ${filteredItems.length} dari ${targetQuestions.length} butir soal${poolSuffix}.${totalTimeNote}`;
   }
-
-  const hasAnyDetail = Object.keys(detailMap).length > 0;
   const legacyNotice = !hasAnyDetail
     ? `<div class="p-3.5 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[13px] text-[#793400]">Catatan: Data riwayat ini tidak memiliki rincian jawaban tersimpan per nomor soal.</div>`
     : '';
@@ -761,7 +767,7 @@ export function renderStudentResultDetailBody() {
     const optionKeys = ['A', 'B', 'C', 'D', 'E'].filter(k => {
       if (k === 'E') {
         const eVal = q.pilihanE ?? q.opsiE ?? '';
-        return Boolean(String(eVal).trim());
+        return Boolean(String(eVal).trim()) || studentChoices.includes('E') || keyChoices.includes('E');
       }
       return true;
     });
@@ -1306,7 +1312,14 @@ export async function handleBatchDeleteResults(deleteAll) {
       showToast((res && res.message) || 'Gagal menghapus rekap hasil ujian.', 'error');
       return;
     }
-    await loadAdminDashboard(false);
+    try {
+      await loadAdminDashboard(false);
+    } catch (reloadErr) {
+      hideLoader();
+      if (reloadErr?.isSessionExpired) return;
+      showToast((res.message || 'Rekap berhasil dihapus.') + ' Namun gagal menyegarkan tampilan: ' + (reloadErr?.message || String(reloadErr)), 'warning');
+      return;
+    }
     hideLoader();
     showToast(res.message, 'success');
   } catch (err) {
@@ -2477,14 +2490,14 @@ export function executePrintExamReport(e) {
       <table class="data-table">
         <thead>
           <tr>
-            <th style="width: 9mm;">No</th>
+            <th style="width: 8mm;">No</th>
             <th>Nama Mahasiswa</th>
-            ${hasNim ? '<th style="width: 28mm;">NIM</th>' : ''}
-            <th style="width: 24mm;">Kelas</th>
-            <th style="width: 34mm;">Waktu Kumpul</th>
-            <th style="width: 18mm;">Nilai</th>
-            <th style="width: 22mm;">Benar/Salah</th>
-            <th style="width: 22mm;">Keterangan</th>
+            ${hasNim ? '<th style="width: 24mm;">NIM</th>' : ''}
+            <th style="width: 16mm;">Kelas</th>
+            <th style="width: 26mm;">Waktu Kumpul</th>
+            <th style="width: 12mm;">Nilai</th>
+            <th style="width: 18mm;">Benar/Salah</th>
+            <th style="width: 20mm;">Keterangan</th>
           </tr>
         </thead>
         <tbody>
