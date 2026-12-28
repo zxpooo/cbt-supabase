@@ -59,6 +59,37 @@ function getSafeKkmValue(cfg) {
   return Number.isFinite(num) && num >= 0 && num <= 100 ? num : 70;
 }
 
+function isEssayQuestionType(val) {
+  const token = String(val || '').trim().toLowerCase();
+  return token === 'esai' || token === 'essay' || token === 'uraian';
+}
+
+function getQuestionEssayStatus(q, det) {
+  if (!isEssayQuestionType(q?.jenisSoal)) return null;
+  const rawStatus = String(det?.statusKoreksi ?? det?.status_koreksi ?? det?.statusPenilaian ?? '').trim().toLowerCase();
+  const hasNumericScore = det?.skor !== undefined && det?.skor !== null && String(det.skor).trim() !== '' && Number.isFinite(Number(det.skor));
+  if (
+    rawStatus === 'graded' ||
+    rawStatus === 'selesai' ||
+    rawStatus === 'dinilai' ||
+    det?.sudahDinilai === true ||
+    det?.koreksiSelesai === true ||
+    (hasNumericScore && Number(det.skor) > 0)
+  ) {
+    return 'graded';
+  }
+  if (
+    rawStatus === 'pending' ||
+    rawStatus === 'belum' ||
+    rawStatus === 'menunggu' ||
+    det?.perluKoreksi === true ||
+    !hasNumericScore
+  ) {
+    return 'pending';
+  }
+  return 'unconfirmed';
+}
+
 export function resolveStudentNim(record, cachedLookup = null) {
   if (!record || typeof record !== 'object') return '';
 
@@ -630,9 +661,16 @@ export function renderStudentResultDetailBody() {
     const det = Object.prototype.hasOwnProperty.call(detailMap, qKey) && detailMap[qKey] && typeof detailMap[qKey] === 'object'
       ? detailMap[qKey]
       : {};
+    const isEssay = isEssayQuestionType(q.jenisSoal);
     const studentAns = det.jawaban && det.jawaban !== '-' ? String(det.jawaban) : '';
     const isCorrect = Boolean(det.benar);
-    const earnedScore = typeof det.skor === 'number' ? det.skor : (isCorrect ? q.bobot : 0);
+    const parsedSkor = det.skor !== undefined && det.skor !== null && String(det.skor).trim() !== ''
+      ? Number(det.skor)
+      : NaN;
+    const earnedScore = Number.isFinite(parsedSkor)
+      ? parsedSkor
+      : (isCorrect ? (Number(q.bobot) || 0) : 0);
+    const essayStatus = isEssay ? getQuestionEssayStatus(q, det) : null;
 
     const hasTimingKey = Object.prototype.hasOwnProperty.call(waktuMap, qKey);
     const itemSeconds = hasTimingKey ? waktuMap[qKey] : null;
@@ -640,7 +678,7 @@ export function renderStudentResultDetailBody() {
     const isFastItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > 0 && itemSeconds <= itemThreshold;
     const isWarnItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > itemThreshold && itemSeconds < SPEEDING_WARNING_AVG_SEC;
 
-    return { q, studentAns, isCorrect, earnedScore, itemSeconds, isFastItem, isWarnItem };
+    return { q, studentAns, isCorrect, earnedScore, isEssay, essayStatus, itemSeconds, isFastItem, isWarnItem };
   });
 
   const stats = evaluateResultTimingStats(record, itemsWithStatus);
@@ -733,13 +771,19 @@ export function renderStudentResultDetailBody() {
     return;
   }
 
-  container.innerHTML = legacyNotice + timingSummaryHtml + filteredItems.map(({ q, studentAns, isCorrect, earnedScore, itemSeconds, isFastItem, isWarnItem }) => {
-    const isPartial = !isCorrect && Number(earnedScore) > 0;
-    const statusBadge = isCorrect
-      ? `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Benar</span>`
-      : isPartial
-        ? `<span class="notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Parsial</span>`
-        : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Salah</span>`;
+  container.innerHTML = legacyNotice + timingSummaryHtml + filteredItems.map(({ q, studentAns, isCorrect, earnedScore, isEssay, essayStatus, itemSeconds, isFastItem, isWarnItem }) => {
+    const isPartial = !isEssay && !isCorrect && Number(earnedScore) > 0;
+    const statusBadge = isEssay
+      ? (essayStatus === 'graded'
+          ? `<span class="notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Sudah Dinilai</span>`
+          : essayStatus === 'pending'
+            ? `<span class="notion-pill px-2.5 py-0.5 bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/40 inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#f59e0b]"></span> Menunggu Koreksi</span>`
+            : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Koreksi Manual</span>`)
+      : isCorrect
+        ? `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#1aae39]"></span> Benar</span>`
+        : isPartial
+          ? `<span class="notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#dd5b00]"></span> Parsial</span>`
+          : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#000000] border border-[#e6e6e6] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ff64c8]"></span> Salah</span>`;
 
     const timingBadgeHtml = itemSeconds !== null
       ? `<span class="notion-pill px-2.5 py-0.5 inline-flex items-center gap-1 text-[11.5px] font-mono ${
@@ -761,43 +805,58 @@ export function renderStudentResultDetailBody() {
         </div>`
       : '';
 
-    const studentChoices = studentAns ? studentAns.split(',').map(s => s.trim().toUpperCase()) : [];
-    const keyChoices = q.kunciJawaban ? String(q.kunciJawaban).split(',').map(s => s.trim().toUpperCase()) : [];
-
-    const optionKeys = ['A', 'B', 'C', 'D', 'E'].filter(k => {
-      if (k === 'E') {
-        const eVal = q.pilihanE ?? q.opsiE ?? '';
-        return Boolean(String(eVal).trim()) || studentChoices.includes('E') || keyChoices.includes('E');
-      }
-      return true;
-    });
-
-    const optionsHtml = optionKeys.map(k => {
-      const isPicked = studentChoices.includes(k);
-      const isKey = keyChoices.includes(k);
-      const optText = q['pilihan' + k] ?? q['opsi' + k] ?? '';
-
-      let rowStyle = 'border-[#e6e6e6] bg-white text-[#31302e]';
-      let tagsHtml = '';
-
-      if (isPicked && isKey) {
-        rowStyle = 'border-[#1aae39] bg-[#1aae39]/[0.06] text-[#000000]';
-        tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#1aae39]/40 text-[#000000] text-[11px]">Jawaban Peserta &bull; Kunci</span>`;
-      } else if (isPicked && !isKey) {
-        rowStyle = 'border-[#dd5b00] bg-[#dd5b00]/[0.06] text-[#000000]';
-        tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#dd5b00]/40 text-[#793400] text-[11px]">Dipilih Peserta</span>`;
-      } else if (!isPicked && isKey) {
-        rowStyle = 'border-[#0075de] bg-[#0075de]/[0.05] text-[#000000]';
-        tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#0075de]/40 text-[#0075de] text-[11px]">Kunci Jawaban</span>`;
-      }
-
-      return `
-        <div class="flex items-start justify-between gap-2 p-2.5 rounded-[8px] border text-[13px] ${rowStyle}">
-          <div><strong class="font-semibold text-[#000000]">${k}.</strong> ${escapeHtml(optText)}</div>
-          <div class="shrink-0">${tagsHtml}</div>
+    const answerBlockHtml = isEssay
+      ? `
+        <div class="rounded-[10px] border border-[#e6e6e6] bg-[#fafafa] p-3.5 space-y-2">
+          <div class="text-[12px] font-semibold uppercase tracking-wide text-[#615d59]">Jawaban Uraian Peserta</div>
+          <div class="text-[13.5px] text-[#000000] leading-relaxed whitespace-pre-line break-words max-h-72 overflow-y-auto">${escapeHtml(studentAns || '(Tidak Dijawab)')}</div>
         </div>
-      `;
-    }).join('');
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] bg-[#fef3c7]/50 px-3.5 py-2 rounded-[8px] border border-[#f59e0b]/30">
+          <span class="text-[#92400e] font-medium">Penilaian: Koreksi Manual (Esai)</span>
+          <div data-slot="essay-grade-action" data-question-id="${escapeHtml(q.idSoal)}"></div>
+        </div>
+      `
+      : (() => {
+          const studentChoices = studentAns ? studentAns.split(',').map(s => s.trim().toUpperCase()) : [];
+          const keyChoices = q.kunciJawaban ? String(q.kunciJawaban).split(',').map(s => s.trim().toUpperCase()) : [];
+          const optionKeys = ['A', 'B', 'C', 'D', 'E'].filter(k => {
+            if (k === 'E') {
+              const eVal = q.pilihanE ?? q.opsiE ?? '';
+              return Boolean(String(eVal).trim()) || studentChoices.includes('E') || keyChoices.includes('E');
+            }
+            return true;
+          });
+          const optionsHtml = optionKeys.map(k => {
+            const isPicked = studentChoices.includes(k);
+            const isKey = keyChoices.includes(k);
+            const optText = q['pilihan' + k] ?? q['opsi' + k] ?? '';
+            let rowStyle = 'border-[#e6e6e6] bg-white text-[#31302e]';
+            let tagsHtml = '';
+            if (isPicked && isKey) {
+              rowStyle = 'border-[#1aae39] bg-[#1aae39]/[0.06] text-[#000000]';
+              tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#1aae39]/40 text-[#000000] text-[11px]">Jawaban Peserta &bull; Kunci</span>`;
+            } else if (isPicked && !isKey) {
+              rowStyle = 'border-[#dd5b00] bg-[#dd5b00]/[0.06] text-[#000000]';
+              tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#dd5b00]/40 text-[#793400] text-[11px]">Dipilih Peserta</span>`;
+            } else if (!isPicked && isKey) {
+              rowStyle = 'border-[#0075de] bg-[#0075de]/[0.05] text-[#000000]';
+              tagsHtml = `<span class="notion-pill px-2 py-0.5 bg-white border border-[#0075de]/40 text-[#0075de] text-[11px]">Kunci Jawaban</span>`;
+            }
+            return `
+              <div class="flex items-start justify-between gap-2 p-2.5 rounded-[8px] border text-[13px] ${rowStyle}">
+                <div><strong class="font-semibold text-[#000000]">${k}.</strong> ${escapeHtml(optText)}</div>
+                <div class="shrink-0">${tagsHtml}</div>
+              </div>
+            `;
+          }).join('');
+          return `
+            <div class="space-y-1.5">${optionsHtml}</div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] bg-[#f6f5f4] px-3.5 py-2 rounded-[8px] border border-[#e6e6e6]">
+              <span>Jawaban Peserta: <strong class="${isCorrect ? 'text-[#000000]' : 'text-[#793400]'}">${escapeHtml(studentAns || 'Tidak Dijawab')}</strong></span>
+              <span>Kunci Jawaban: <strong class="text-[#0075de]">${escapeHtml(q.kunciJawaban || '-')}</strong></span>
+            </div>
+          `;
+        })();
 
     return `
       <div class="border ${isFastItem ? 'border-[#dd5b00]/40' : 'border-[#e6e6e6]'} rounded-[12px] p-4 sm:p-5 space-y-3 bg-white">
@@ -815,14 +874,7 @@ export function renderStudentResultDetailBody() {
 
         <p class="text-[14px] text-[#000000] leading-relaxed whitespace-pre-line">${escapeHtml(q.teksSoal)}</p>
 
-        <div class="space-y-1.5">
-          ${optionsHtml}
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] bg-[#f6f5f4] px-3.5 py-2 rounded-[8px] border border-[#e6e6e6]">
-          <span>Jawaban Peserta: <strong class="${isCorrect ? 'text-[#000000]' : 'text-[#793400]'}">${escapeHtml(studentAns || 'Tidak Dijawab')}</strong></span>
-          <span>Kunci Jawaban: <strong class="text-[#0075de]">${escapeHtml(q.kunciJawaban || '-')}</strong></span>
-        </div>
+        ${answerBlockHtml}
 
         ${q.pembahasan ? `
           <div class="text-[13px] text-[#31302e] bg-[#f6f5f4]/60 border border-[#e6e6e6] p-3 rounded-[8px]">
@@ -1678,9 +1730,16 @@ export function renderItemAnalysisTable() {
 
   const allItems = Array.isArray(analysis.items) ? analysis.items : [];
 
-  const countDiterima = allItems.filter(it => String(it.statusButir || '').toLowerCase().includes('diterima')).length;
-  const countRevisi = allItems.filter(it => String(it.statusButir || '').toLowerCase().includes('revisi')).length;
-  const countDitolak = allItems.filter(it => String(it.statusButir || '').toLowerCase().includes('ditolak')).length;
+  const isRejectedStatus = (s) => s.includes('ditolak') || s.includes('tidak diterima');
+  const countDitolak = allItems.filter(it => isRejectedStatus(String(it.statusButir || '').toLowerCase())).length;
+  const countDiterima = allItems.filter(it => {
+    const s = String(it.statusButir || '').toLowerCase();
+    return s.includes('diterima') && !isRejectedStatus(s);
+  }).length;
+  const countRevisi = allItems.filter(it => {
+    const s = String(it.statusButir || '').toLowerCase();
+    return s.includes('revisi') && !isRejectedStatus(s);
+  }).length;
   const countLainnya = Math.max(0, allItems.length - countDiterima - countRevisi - countDitolak);
 
   const stackedBarEl = document.getElementById('analysis-status-stacked-bar');
@@ -1720,10 +1779,10 @@ export function renderItemAnalysisTable() {
   const filteredItems = allItems
     .map((item, originalIdx) => ({ item, originalIdx }))
     .filter(({ item }) => {
-      const statusLower = String(item.statusButir || '').toLowerCase();
-      if (ANALYSIS_FILTER_STATUS === 'diterima' && !statusLower.includes('diterima')) return false;
-      if (ANALYSIS_FILTER_STATUS === 'revisi' && !statusLower.includes('revisi')) return false;
-      if (ANALYSIS_FILTER_STATUS === 'ditolak' && !statusLower.includes('ditolak')) return false;
+      const isRej = statusLower.includes('ditolak') || statusLower.includes('tidak diterima');
+      if (ANALYSIS_FILTER_STATUS === 'diterima' && (!statusLower.includes('diterima') || isRej)) return false;
+      if (ANALYSIS_FILTER_STATUS === 'revisi' && (!statusLower.includes('revisi') || isRej)) return false;
+      if (ANALYSIS_FILTER_STATUS === 'ditolak' && !isRej) return false;
 
       if (ANALYSIS_SEARCH_QUERY) {
         const qMeta = getQuestionMetaById(item.idSoal);
@@ -1764,8 +1823,8 @@ export function renderItemAnalysisTable() {
     const statusText = String(item.statusButir || 'Menunggu Data');
     const statusLower = statusText.toLowerCase();
     let dotColor = 'bg-[#a39e98]';
-    if (statusLower.includes('diterima')) dotColor = 'bg-[#1aae39]';
-    else if (statusLower.includes('ditolak')) dotColor = 'bg-[#ff64c8]';
+    if (statusLower.includes('ditolak') || statusLower.includes('tidak diterima')) dotColor = 'bg-[#ff64c8]';
+    else if (statusLower.includes('diterima')) dotColor = 'bg-[#1aae39]';
     else if (statusLower.includes('revisi') || statusLower.includes('indikatif')) dotColor = 'bg-[#dd5b00]';
 
     const stemPreview = qMeta && qMeta.teksSoal
@@ -1779,7 +1838,9 @@ export function renderItemAnalysisTable() {
           <div class="text-[13px] font-medium text-[#000000]">${escapeHtml(item.analisisKualitatif)}</div>
           ${stemPreview}
           ${rtBadgeHtml}
-          ${buildInlineOptionBarsHtml(metrics)}
+          ${isEssayItem
+            ? `<div class="pt-1"><span class="notion-pill px-2.5 py-0.5 bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/30 text-[11px] font-medium inline-block">Soal Esai &mdash; Penilaian Manual (tanpa opsi A&ndash;E)</span></div>`
+            : buildInlineOptionBarsHtml(metrics)}
           <div class="pt-1">
             <button type="button" onclick="openItemAnalysisChartModal(${originalIdx})"
               class="notion-btn-utility min-h-[34px] py-1 px-2.5 text-[12px] text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1] inline-flex items-center gap-1.5">
@@ -1812,6 +1873,7 @@ export function openItemAnalysisChartModal(itemIdx) {
   const item = analysis.items[itemIdx];
   const qMeta = getQuestionMetaById(item.idSoal);
   const metrics = computeDetailedDistractorMetrics(item, qMeta, analysis.jumlahPeserta);
+    const isEssayItem = isEssayQuestionType(qMeta?.jenisSoal);
   const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
   document.getElementById('ichart-modal-title').textContent = `Grafik Analisis Soal No. ${item.nomorSoal}`;
@@ -1826,15 +1888,83 @@ export function openItemAnalysisChartModal(itemIdx) {
   if (prevBtn) prevBtn.disabled = itemIdx <= 0;
   if (nextBtn) nextBtn.disabled = itemIdx >= analysis.items.length - 1;
 
+  const isEssayItem = isEssayQuestionType(qMeta?.jenisSoal);
   const distractorAlerts = [];
-  metrics.options.forEach(opt => {
-    if (opt.isDeadDistractor) {
-      distractorAlerts.push(`Opsi <strong>${opt.key}</strong> hanya dipilih oleh ${opt.count} peserta (${opt.pct.toFixed(1)}%) — pengecoh kurang berfungsi (&lt;5%).`);
-    }
-    if (opt.isMisleadingUpper) {
-      distractorAlerts.push(`Opsi <strong>${opt.key}</strong> lebih banyak dipilih kelompok atas (${opt.upperCount}) dibanding kelompok bawah (${opt.lowerCount}) — periksa potensi ambiguitas redaksi.`);
-    }
-  });
+  if (!isEssayItem) {
+    metrics.options.forEach(opt => {
+      if (opt.isDeadDistractor) {
+        distractorAlerts.push(`Opsi <strong>${opt.key}</strong> hanya dipilih oleh ${opt.count} peserta (${opt.pct.toFixed(1)}%) — pengecoh kurang berfungsi (&lt;5%).`);
+      }
+      if (opt.isMisleadingUpper) {
+        distractorAlerts.push(`Opsi <strong>${opt.key}</strong> lebih banyak dipilih kelompok atas (${opt.upperCount}) dibanding kelompok bawah (${opt.lowerCount}) — periksa potensi ambiguitas redaksi.`);
+      }
+    });
+  }
+
+  const essayGuideText = String(qMeta?.panduanKoreksi ?? qMeta?.panduan_koreksi ?? '').trim();
+  const distractorSectionHtml = isEssayItem
+    ? `
+      <div class="p-4 rounded-[10px] border border-[#f59e0b]/40 bg-[#fef3c7]/40 space-y-1.5 text-[13px] text-[#92400e]">
+        <div class="font-semibold">Distribusi Opsi Tidak Berlaku untuk Soal Esai</div>
+        <p>Butir ini bertipe uraian (Esai), sehingga tidak memiliki analisis pengecoh opsi A&ndash;E.</p>
+        ${essayGuideText ? `<div class="pt-1 text-[#31302e]"><strong>Panduan Koreksi:</strong> <span class="whitespace-pre-line">${escapeHtml(essayGuideText)}</span></div>` : ''}
+      </div>
+    `
+    : `
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="notion-eyebrow uppercase text-[#31302e]">Distribusi Jawaban &amp; Efektivitas Pengecoh</h4>
+          ${metrics.hasUpperLowerData ? `
+            <div class="flex items-center gap-3 text-[12px] text-[#615d59]">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-[2px] bg-[#0075de]"></span> Kelompok Atas</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-[2px] bg-[#a39e98]"></span> Kelompok Bawah</span>
+            </div>
+          ` : ''}
+        </div>
+        <div class="space-y-2.5">
+          ${metrics.options.map(opt => {
+            const totalWidth = Math.min(100, Math.max(opt.count > 0 ? 3 : 0, opt.pct));
+            let barColor = 'bg-[#62aef0]';
+            let badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] text-[11px]">Pengecoh</span>';
+            if (opt.isKey) {
+              barColor = 'bg-[#1aae39]';
+              badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#1aae39]/10 text-[#1aae39] border border-[#1aae39]/30 text-[11px]">Kunci Jawaban</span>';
+            } else if (opt.isMisleadingUpper) {
+              barColor = 'bg-[#ff64c8]';
+              badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#ff64c8]/10 text-[#793400] border border-[#ff64c8]/40 text-[11px]">Menjebak Kelompok Atas</span>';
+            } else if (opt.isDeadDistractor) {
+              barColor = 'bg-[#dd5b00]';
+              badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 text-[11px]">Pengecoh Pasif (&lt;5%)</span>';
+            }
+            return `
+              <div class="p-3.5 rounded-[10px] border ${opt.isKey ? 'border-[#1aae39]/50 bg-[#1aae39]/[0.03]' : 'border-[#e6e6e6] bg-white'} space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-[4px] border ${opt.isKey ? 'bg-[#1aae39] text-white border-[#1aae39]' : 'bg-[#f6f5f4] text-[#000000] border-[#e6e6e6]'} font-semibold text-[12px] flex items-center justify-center">
+                      ${opt.key}
+                    </span>
+                    ${badgeHtml}
+                  </div>
+                  <div class="flex items-center gap-3 text-[12px]">
+                    ${metrics.hasUpperLowerData ? `
+                      <span class="text-[#615d59]">
+                        Atas: <strong class="text-[#0075de]">${opt.upperCount}</strong> &bull;
+                        Bawah: <strong class="text-[#31302e]">${opt.lowerCount}</strong>
+                      </span>
+                    ` : ''}
+                    <span class="font-mono font-semibold text-[#000000]">${opt.count} peserta (${opt.pct.toFixed(1)}%)</span>
+                  </div>
+                </div>
+                ${opt.text ? `<p class="text-[13px] text-[#31302e] leading-snug">${escapeHtml(opt.text)}</p>` : ''}
+                <div class="w-full h-3 bg-[#f6f5f4] border border-[#e6e6e6] rounded-full overflow-hidden">
+                  <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${totalWidth}%;"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
 
   const bodyEl = document.getElementById('ichart-modal-body');
   bodyEl.innerHTML = `
@@ -1845,64 +1975,7 @@ export function openItemAnalysisChartModal(itemIdx) {
       </p>
     </div>
 
-    <div class="space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h4 class="notion-eyebrow uppercase text-[#31302e]">Distribusi Jawaban &amp; Efektivitas Pengecoh</h4>
-        ${metrics.hasUpperLowerData ? `
-          <div class="flex items-center gap-3 text-[12px] text-[#615d59]">
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-[2px] bg-[#0075de]"></span> Kelompok Atas</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-[2px] bg-[#a39e98]"></span> Kelompok Bawah</span>
-          </div>
-        ` : ''}
-      </div>
-
-      <div class="space-y-2.5">
-        ${metrics.options.map(opt => {
-          const totalWidth = Math.min(100, Math.max(opt.count > 0 ? 3 : 0, opt.pct));
-          let barColor = 'bg-[#62aef0]';
-          let badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] text-[11px]">Pengecoh</span>';
-
-          if (opt.isKey) {
-            barColor = 'bg-[#1aae39]';
-            badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#1aae39]/10 text-[#1aae39] border border-[#1aae39]/30 text-[11px]">Kunci Jawaban</span>';
-          } else if (opt.isMisleadingUpper) {
-            barColor = 'bg-[#ff64c8]';
-            badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#ff64c8]/10 text-[#793400] border border-[#ff64c8]/40 text-[11px]">Menjebak Kelompok Atas</span>';
-          } else if (opt.isDeadDistractor) {
-            barColor = 'bg-[#dd5b00]';
-            badgeHtml = '<span class="notion-pill px-2 py-0.5 bg-[#dd5b00]/10 text-[#793400] border border-[#dd5b00]/30 text-[11px]">Pengecoh Pasif (&lt;5%)</span>';
-          }
-
-          return `
-            <div class="p-3.5 rounded-[10px] border ${opt.isKey ? 'border-[#1aae39]/50 bg-[#1aae39]/[0.03]' : 'border-[#e6e6e6] bg-white'} space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="w-6 h-6 rounded-[4px] border ${opt.isKey ? 'bg-[#1aae39] text-white border-[#1aae39]' : 'bg-[#f6f5f4] text-[#000000] border-[#e6e6e6]'} font-semibold text-[12px] flex items-center justify-center">
-                    ${opt.key}
-                  </span>
-                  ${badgeHtml}
-                </div>
-                <div class="flex items-center gap-3 text-[12px]">
-                  ${metrics.hasUpperLowerData ? `
-                    <span class="text-[#615d59]">
-                      Atas: <strong class="text-[#0075de]">${opt.upperCount}</strong> &bull;
-                      Bawah: <strong class="text-[#31302e]">${opt.lowerCount}</strong>
-                    </span>
-                  ` : ''}
-                  <span class="font-mono font-semibold text-[#000000]">${opt.count} peserta (${opt.pct.toFixed(1)}%)</span>
-                </div>
-              </div>
-
-              ${opt.text ? `<p class="text-[13px] text-[#31302e] leading-snug">${escapeHtml(opt.text)}</p>` : ''}
-
-              <div class="w-full h-3 bg-[#f6f5f4] border border-[#e6e6e6] rounded-full overflow-hidden">
-                <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${totalWidth}%;"></div>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </div>
+    ${distractorSectionHtml}
 
     ${distractorAlerts.length > 0 ? `
       <div class="p-3.5 rounded-[10px] bg-[#dd5b00]/[0.06] border border-[#dd5b00]/30 space-y-1 text-[13px] text-[#793400]">
@@ -2590,3 +2663,5 @@ function ensureResultsBatchDeleteDropdownUi() {
 window.openStudentResultDetailModal = openStudentResultDetailModal;
 window.closeStudentResultDetailModal = closeStudentResultDetailModal;
 window.exportResultsToCsv = exportResultsToCsv;
+window.handleBatchDeleteResults = handleBatchDeleteResults;
+
