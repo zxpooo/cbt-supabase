@@ -1249,7 +1249,7 @@
                 <p id="analysis-method-note" class="text-[14px] text-[#615d59] mt-1">-</p>
               </div>
               <div class="bg-[#f6f5f4] rounded-[18px] px-4 py-2.5 text-right">
-                <span class="typo-eyebrow text-[#615d59] block">Alpha Cronbach</span>
+                <span id="analysis-reliability-label" class="typo-eyebrow text-[#615d59] block">KR-20 / Alpha</span>
                 <span id="analysis-reliability-value" class="text-xl font-bold text-black">-</span>
                 <span id="analysis-reliability-cat" class="text-[12.5px] text-[#0075de] font-semibold block">-</span>
               </div>
@@ -1974,11 +1974,12 @@
      const syncHeaderText = () => {
        if (!selector || !headingEl || !subtitleEl) return;
        const selectedOpt = selector.options[selector.selectedIndex];
+       const optValue = selectedOpt ? String(selectedOpt.value || '').trim() : '';
        const raw = selectedOpt ? (selectedOpt.textContent || '').trim() : '';
-       selector.title = raw;
-  
-       if (!raw) {
-         headingEl.textContent = 'Pilih Mata Kuliah';
+       selector.title = optValue ? raw : '';
+
+       if (!raw || !optValue) {
+         headingEl.textContent = raw.replace(/^--+\s*|\s*--+$/g, '').trim() || 'Pilih Mata Kuliah';
          subtitleEl.textContent = getActiveTabDesc();
          return;
        }
