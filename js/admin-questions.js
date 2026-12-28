@@ -45,6 +45,264 @@ function isComplexQuestionType(val) {
   return String(val || '').trim().toLowerCase() === 'pilihan ganda kompleks';
 }
 
+function isEssayQuestionType(val) {
+  const token = String(val || '').trim().toLowerCase();
+  return token === 'esai' || token === 'essay' || token === 'uraian';
+}
+
+function normalizeQuestionTypeVal(val) {
+  if (isEssayQuestionType(val)) return 'Esai';
+  if (isComplexQuestionType(val)) return 'Pilihan Ganda Kompleks';
+  return 'Pilihan Ganda';
+}
+
+function getQuestionCpmkCode(q) {
+  return String(q?.kodeCpmk ?? q?.kode_cpmk ?? '').trim().toUpperCase();
+}
+
+function getQuestionCpmkIndicator(q) {
+  return String(q?.indikatorCpmk ?? q?.indikator_cpmk ?? '').trim();
+}
+
+function getQuestionGuideVal(q) {
+  return String(q?.panduanKoreksi ?? q?.panduan_koreksi ?? '').trim();
+}
+
+function normalizeRubrikList(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === '') return [];
+  let arr = rawVal;
+
+  if (typeof rawVal === 'string') {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        arr = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? [parsed] : []);
+      } catch {
+        arr = [];
+      }
+    } else {
+      arr = trimmed
+        .split(/\s*[|\n;]+\s*/)
+        .map((seg, idx) => {
+          const cleanSeg = seg.trim();
+          if (!cleanSeg) return null;
+          const m = cleanSeg.match(/^(.*?)\s*[:=]\s*(\d+(?:[.,]\d+)?)$/);
+          if (m) {
+            return {
+              id: `K${idx + 1}`,
+              kriteria: m[1].trim(),
+              deskripsi: '',
+              skorMaksimal: Number(m[2].replace(',', '.')) || 0
+            };
+          }
+          return { id: `K${idx + 1}`, kriteria: cleanSeg, deskripsi: '', skorMaksimal: 0 };
+        })
+        .filter(Boolean);
+    }
+  }
+
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null;
+      const kriteria = String(item.kriteria || item.nama || item.aspek || '').trim();
+      if (!kriteria) return null;
+      const deskripsi = String(item.deskripsi || item.keterangan || '').trim();
+      const rawMax = item.skorMaksimal !== undefined ? item.skorMaksimal : (item.skor_maksimal ?? item.maxScore ?? 0);
+      const skorMaksimal = Math.max(0, Math.round((Number(rawMax) || 0) * 100) / 100);
+      const id = String(item.id || `K${idx + 1}`).trim() || `K${idx + 1}`;
+      return { id, kriteria, deskripsi, skorMaksimal };
+    })
+    .filter(Boolean);
+}
+
+function formatRubrikForExcel(q) {
+  const list = normalizeRubrikList(q?.rubrikPenilaian ?? q?.rubrik_penilaian);
+  if (!list.length) return '';
+  const hasDesc = list.some(item => item.deskripsi && item.deskripsi.trim() !== '');
+  if (hasDesc) return JSON.stringify(list);
+  return list.map(item => `${item.kriteria}:${item.skorMaksimal}`).join(' | ');
+}
+
+function bindRubricListEvents(container) {
+  if (!container || container.dataset.rubricBound === '1') return;
+  container.dataset.rubricBound = '1';
+  container.addEventListener('input', () => {
+    updateRubricTotalBadge();
+    updateLivePreview();
+  });
+  container.addEventListener('click', e => {
+    const btn = e.target.closest('[data-action="remove-rubric-row"]');
+    if (!btn || !container.contains(btn)) return;
+    removeRubricCriteriaRow(btn);
+  });
+}
+
+function ensureRubricEmptyState(container) {
+  if (!container) return;
+  const rows = container.querySelectorAll('.q-rubric-row');
+  const existingEmpty = container.querySelector('#q-rubrik-empty-state');
+  if (rows.length === 0) {
+    if (!existingEmpty) {
+      const p = document.createElement('p');
+      p.id = 'q-rubrik-empty-state';
+      p.className = 'text-[12.5px] text-[#615d59] italic py-2';
+      p.textContent = 'Belum ada kriteria rubrik. Klik "+ Tambah Kriteria" untuk penilaian esai terstruktur (opsional).';
+      container.appendChild(p);
+    }
+  } else if (existingEmpty) {
+    existingEmpty.remove();
+  }
+}
+
+export function addRubricCriteriaRow(data = {}) {
+  const container = document.getElementById('q-rubrik-list');
+  if (!container) return;
+  bindRubricListEvents(container);
+
+  const existingEmpty = container.querySelector('#q-rubrik-empty-state');
+  if (existingEmpty) existingEmpty.remove();
+
+  const usedIds = new Set(
+    Array.from(container.querySelectorAll('.q-rubric-row')).map(r => (r.dataset.rubricId || '').trim())
+  );
+  let rubricId = String(data.id || '').trim();
+  if (!rubricId || usedIds.has(rubricId)) {
+    let seq = container.querySelectorAll('.q-rubric-row').length + 1;
+    while (usedIds.has(`K${seq}`)) seq += 1;
+    rubricId = `K${seq}`;
+  }
+
+  const maxVal = data.skorMaksimal !== undefined && data.skorMaksimal !== null && data.skorMaksimal !== ''
+    ? String(data.skorMaksimal)
+    : '';
+
+  const row = document.createElement('div');
+  row.className = 'q-rubric-row grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 rounded-[10px] bg-white border border-[#e6e6e6] items-start';
+  row.dataset.rubricId = rubricId;
+  row.innerHTML = `
+    <div class="md:col-span-4">
+      <input type="text" class="rubric-kriteria w-full px-2.5 py-1.5 text-[13px] rounded-[8px] border border-[#e6e6e6] focus:outline-none focus:border-[#0075de]"
+        placeholder="Nama kriteria (mis. Ketepatan Konsep)" value="${escapeHtml(data.kriteria || '')}" />
+    </div>
+    <div class="md:col-span-5">
+      <input type="text" class="rubric-deskripsi w-full px-2.5 py-1.5 text-[13px] rounded-[8px] border border-[#e6e6e6] focus:outline-none focus:border-[#0075de]"
+        placeholder="Indikator / deskripsi penilaian (opsional)" value="${escapeHtml(data.deskripsi || '')}" />
+    </div>
+    <div class="md:col-span-2">
+      <input type="number" min="0" step="0.5" class="rubric-skor-maks w-full px-2.5 py-1.5 text-[13px] rounded-[8px] border border-[#e6e6e6] focus:outline-none focus:border-[#0075de] tabular"
+        placeholder="Skor Maks" value="${escapeHtml(maxVal)}" />
+    </div>
+    <div class="md:col-span-1 flex md:justify-end">
+      <button type="button" data-action="remove-rubric-row" title="Hapus kriteria"
+        class="notion-btn-utility min-h-[34px] px-2.5 py-1 text-[12px] text-[#793400] hover:bg-[#dd5b00]/10">
+        Hapus
+      </button>
+    </div>
+  `;
+  container.appendChild(row);
+  updateRubricTotalBadge();
+  updateLivePreview();
+}
+
+export function removeRubricCriteriaRow(btn) {
+  const row = btn?.closest?.('.q-rubric-row');
+  const container = document.getElementById('q-rubrik-list');
+  if (row) row.remove();
+  if (container) ensureRubricEmptyState(container);
+  updateRubricTotalBadge();
+  updateLivePreview();
+}
+
+function readRubricRowsFromForm() {
+  const container = document.getElementById('q-rubrik-list');
+  if (!container) return [];
+  const usedIds = new Set();
+  const rows = Array.from(container.querySelectorAll('.q-rubric-row'));
+  const result = [];
+
+  rows.forEach((row, idx) => {
+    const kriteria = (row.querySelector('.rubric-kriteria')?.value || '').trim();
+    if (!kriteria) return;
+    const deskripsi = (row.querySelector('.rubric-deskripsi')?.value || '').trim();
+    const rawMax = (row.querySelector('.rubric-skor-maks')?.value || '').trim();
+    const parsedMax = rawMax === '' ? 0 : Number(rawMax);
+    const skorMaksimal = Number.isFinite(parsedMax) && parsedMax >= 0
+      ? Math.round(parsedMax * 100) / 100
+      : NaN;
+
+    let id = String(row.dataset.rubricId || '').trim();
+    if (!id || usedIds.has(id)) {
+      let seq = idx + 1;
+      while (usedIds.has(`K${seq}`)) seq += 1;
+      id = `K${seq}`;
+    }
+    usedIds.add(id);
+    result.push({ id, kriteria, deskripsi, skorMaksimal });
+  });
+
+  return result;
+}
+
+function renderRubricRowsToForm(rubrikArr = []) {
+  const container = document.getElementById('q-rubrik-list');
+  if (!container) return;
+  bindRubricListEvents(container);
+  container.innerHTML = '';
+  const list = normalizeRubrikList(rubrikArr);
+  if (list.length === 0) {
+    ensureRubricEmptyState(container);
+    updateRubricTotalBadge();
+    return;
+  }
+  list.forEach(item => addRubricCriteriaRow(item));
+}
+
+export function updateRubricTotalBadge() {
+  const badge = document.getElementById('q-rubrik-total-badge');
+  const syncBtn = document.getElementById('btn-sync-bobot-rubrik');
+  if (!badge) return;
+
+  const list = readRubricRowsFromForm();
+  const validList = list.filter(item => Number.isFinite(item.skorMaksimal));
+  const total = Math.round(validList.reduce((sum, item) => sum + item.skorMaksimal, 0) * 100) / 100;
+  const bobotVal = Number(document.getElementById('q-bobot')?.value);
+  const bobotNum = Number.isFinite(bobotVal) && bobotVal > 0 ? bobotVal : 0;
+
+  if (validList.length === 0 || total === 0) {
+    badge.textContent = 'Total Rubrik: 0';
+    badge.className = 'notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] text-[12px] tabular';
+    if (syncBtn) syncBtn.classList.add('hidden');
+    return;
+  }
+
+  if (Math.abs(total - bobotNum) <= 0.01) {
+    badge.textContent = `Total Rubrik: ${total} (Cocok)`;
+    badge.className = 'notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 text-[12px] font-semibold tabular';
+    if (syncBtn) syncBtn.classList.add('hidden');
+  } else {
+    badge.textContent = `Total Rubrik: ${total} (Bobot Soal: ${bobotNum})`;
+    badge.className = 'notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[12px] font-semibold tabular';
+    if (syncBtn) syncBtn.classList.remove('hidden');
+  }
+}
+
+export function syncQuestionBobotFromRubric() {
+  const list = readRubricRowsFromForm().filter(item => Number.isFinite(item.skorMaksimal));
+  const total = Math.round(list.reduce((sum, item) => sum + item.skorMaksimal, 0) * 100) / 100;
+  const bobotEl = document.getElementById('q-bobot');
+  if (!bobotEl || total <= 0) {
+    showToast('Total skor maksimal rubrik harus lebih dari 0 untuk menyamakan bobot.', 'warning');
+    return;
+  }
+  bobotEl.value = String(total);
+  updateRubricTotalBadge();
+  updateLivePreview();
+  showToast(`Bobot soal disamakan dengan total rubrik (${total}).`, 'success');
+}
+
 function getQuestionThresholdVal(q) {
   const num = Number(
     q?.ambangWaktuDetik ?? q?.ambangWaktu ?? q?.ambang_waktu_detik ?? q?.ambang_waktu ?? 0
@@ -148,20 +406,53 @@ export function insertSampleTableToStimulus() {
 
 export function onQuestionTypeChange() {
   const jenisEl = document.getElementById('q-jenis');
-  const jenis = jenisEl ? jenisEl.value : 'Pilihan Ganda';
+  const jenis = normalizeQuestionTypeVal(jenisEl ? jenisEl.value : 'Pilihan Ganda');
   const hint = document.getElementById('kunci-helper-text');
   const isComplex = isComplexQuestionType(jenis);
+  const isEssay = isEssayQuestionType(jenis);
+
+  const pgOptsWrap = document.getElementById('q-pg-options-wrap');
+  const kunciWrap = document.getElementById('q-kunci-wrap');
+  const essayConfigWrap = document.getElementById('q-essay-config-wrap');
+
+  if (pgOptsWrap) pgOptsWrap.classList.toggle('hidden', isEssay);
+  if (kunciWrap) kunciWrap.classList.toggle('hidden', isEssay);
+  if (essayConfigWrap) essayConfigWrap.classList.toggle('hidden', !isEssay);
+
   if (hint) {
-    hint.textContent = isComplex ? '(Centang 2 atau lebih kunci benar)' : '(Pilih 1 jawaban benar)';
+    hint.textContent = isEssay
+      ? '(Tidak digunakan untuk soal Esai)'
+      : isComplex
+        ? '(Centang 2 atau lebih kunci benar)'
+        : '(Pilih 1 jawaban benar)';
   }
+
+  ['q-opt-a', 'q-opt-b', 'q-opt-c', 'q-opt-d', 'q-opt-e'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.dataset.origRequired === undefined) {
+      el.dataset.origRequired = el.required ? '1' : '0';
+    }
+    el.required = isEssay ? false : el.dataset.origRequired === '1';
+  });
+
   let hasCheckedSingle = false;
   document.querySelectorAll('input[name="kunci_opt"]').forEach(inp => {
+    if (inp.dataset.origRequired === undefined) {
+      inp.dataset.origRequired = inp.required ? '1' : '0';
+    }
+    inp.required = isEssay ? false : inp.dataset.origRequired === '1';
     inp.type = isComplex ? 'checkbox' : 'radio';
-    if (!isComplex && inp.checked) {
+    if (isEssay) {
+      inp.checked = false;
+    } else if (!isComplex && inp.checked) {
       if (!hasCheckedSingle) hasCheckedSingle = true;
       else inp.checked = false;
     }
   });
+
+  updateRubricTotalBadge();
+  updateLivePreview();
 }
 
 export function toggleQuestionFormCard(forceOpen) {
@@ -215,10 +506,14 @@ export function updateLivePreview() {
   };
 
   const nomor = (document.getElementById('q-nomor')?.value || '1').trim();
-  const jenis = document.getElementById('q-jenis')?.value || 'Pilihan Ganda';
+  const jenis = normalizeQuestionTypeVal(document.getElementById('q-jenis')?.value || 'Pilihan Ganda');
+  const isEssay = isEssayQuestionType(jenis);
   const bobot = (document.getElementById('q-bobot')?.value || '10').trim();
   const ambang = Number(document.getElementById('q-ambang-waktu')?.value || 0);
   const kelompokSoal = (document.getElementById('q-kelompok-soal')?.value || '').trim();
+  const kodeCpmk = (document.getElementById('q-kode-cpmk')?.value || '').trim().toUpperCase();
+  const indikatorCpmk = (document.getElementById('q-indikator-cpmk')?.value || '').trim();
+  const panduanKoreksi = (document.getElementById('q-panduan-koreksi')?.value || '').trim();
   const isAktif = getQuestionAktifInput();
 
   const stimulusRaw = document.getElementById('q-stimulus-text')?.value || '';
@@ -239,6 +534,10 @@ export function updateLivePreview() {
   if (kelompokWrap) kelompokWrap.classList.toggle('hidden', !kelompokSoal);
   setText('prev-kelompok', kelompokSoal || '-');
 
+  const cpmkWrap = document.getElementById('prev-cpmk-wrap');
+  if (cpmkWrap) cpmkWrap.classList.toggle('hidden', !kodeCpmk);
+  setText('prev-cpmk', indikatorCpmk ? `${kodeCpmk} — ${indikatorCpmk}` : (kodeCpmk || '-'));
+
   const aktifBadge = document.getElementById('prev-aktif-badge');
   const aktifDot = document.getElementById('prev-aktif-dot');
   if (aktifBadge) {
@@ -252,9 +551,11 @@ export function updateLivePreview() {
   }
   setText('prev-aktif-text', isAktif ? 'Aktif' : 'Nonaktif');
 
-  const checkedKeys = Array.from(document.querySelectorAll('input[name="kunci_opt"]:checked'))
-    .map(el => String(el.value || '').trim().toUpperCase())
-    .filter(k => ['A', 'B', 'C', 'D', 'E'].includes(k));
+  const checkedKeys = isEssay
+    ? []
+    : Array.from(document.querySelectorAll('input[name="kunci_opt"]:checked'))
+        .map(el => String(el.value || '').trim().toUpperCase())
+        .filter(k => ['A', 'B', 'C', 'D', 'E'].includes(k));
   const keySet = new Set(checkedKeys);
 
   const stimBox = document.getElementById('prev-stimulus-box');
@@ -291,26 +592,65 @@ export function updateLivePreview() {
 
   const optsList = document.getElementById('prev-options-list');
   if (optsList) {
-    const letters = ['A', 'B', 'C', 'D', 'E'];
-    optsList.innerHTML = letters
-      .map(letter => {
-        const val = (document.getElementById(`q-opt-${letter.toLowerCase()}`)?.value || '').trim();
-        const isKey = keySet.has(letter);
-        const cls = isKey
-          ? 'border-[#1aae39] bg-[#e7f6ea] text-[#116424]'
-          : 'border-[#e6e6e6] bg-white text-[#31302e]';
+    if (isEssay) {
+      optsList.innerHTML = `
+        <div class="rounded-[12px] border border-dashed border-[#d4d4d8] bg-[#f6f5f4]/70 px-4 py-3 text-[13px] text-[#615d59]">
+          <div class="font-semibold text-[#31302e] mb-1">Area Jawaban Esai Peserta</div>
+          <div class="min-h-[64px] rounded-[8px] bg-white border border-[#e6e6e6] px-3 py-2 italic text-[#a39e98]">
+            Peserta akan mengetik jawaban uraian panjang di sini (maks. 20.000 karakter)...
+          </div>
+        </div>
+      `;
+    } else {
+      const letters = ['A', 'B', 'C', 'D', 'E'];
+      optsList.innerHTML = letters
+        .map(letter => {
+          const val = (document.getElementById(`q-opt-${letter.toLowerCase()}`)?.value || '').trim();
+          const isKey = keySet.has(letter);
+          const cls = isKey
+            ? 'border-[#1aae39] bg-[#e7f6ea] text-[#116424]'
+            : 'border-[#e6e6e6] bg-white text-[#31302e]';
+          return `
+            <div class="flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-[14px] border ${cls}">
+              <div><strong class="text-black">${letter}.</strong> ${escapeHtml(val || '(Kosong)')}</div>
+              ${isKey ? '<span class="notion-pill px-2 py-0.5 bg-white text-[#116424] border border-[#1aae39]/40 shrink-0">Kunci</span>' : ''}
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  const rubricPrevWrap = document.getElementById('prev-essay-rubric-wrap');
+  const rubricPrevList = document.getElementById('prev-essay-rubric-list');
+  const rubricItems = isEssay ? readRubricRowsFromForm() : [];
+  if (rubricPrevWrap) {
+    rubricPrevWrap.classList.toggle('hidden', !(isEssay && rubricItems.length > 0));
+  }
+  if (rubricPrevList && isEssay && rubricItems.length > 0) {
+    rubricPrevList.innerHTML = rubricItems
+      .map(it => {
+        const skorTxt = Number.isFinite(it.skorMaksimal) ? it.skorMaksimal : 0;
         return `
-          <div class="flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-[14px] border ${cls}">
-            <div><strong class="text-black">${letter}.</strong> ${escapeHtml(val || '(Kosong)')}</div>
-            ${isKey ? '<span class="notion-pill px-2 py-0.5 bg-white text-[#116424] border border-[#1aae39]/40 shrink-0">Kunci</span>' : ''}
+          <div class="flex items-start justify-between gap-2 text-[12.5px] py-1 border-b border-[#efefef] last:border-b-0">
+            <div>
+              <strong class="text-[#000000]">${escapeHtml(it.kriteria)}</strong>
+              ${it.deskripsi ? `<div class="text-[#615d59]">${escapeHtml(it.deskripsi)}</div>` : ''}
+            </div>
+            <span class="font-mono font-semibold text-[#92400e] shrink-0">Maks ${skorTxt}</span>
           </div>
         `;
       })
       .join('');
   }
 
-  setText('prev-kunci', checkedKeys.length ? checkedKeys.join(', ') : '-');
+  const guidePrevWrap = document.getElementById('prev-essay-guide-wrap');
+  if (guidePrevWrap) guidePrevWrap.classList.toggle('hidden', !(isEssay && panduanKoreksi));
+  setText('prev-essay-guide', panduanKoreksi || '-');
+
+  setText('prev-kunci', isEssay ? 'Koreksi Manual (Esai)' : (checkedKeys.length ? checkedKeys.join(', ') : '-'));
   setText('prev-pembahasan', pembahasan || '-');
+  updateRubricTotalBadge();
 }
 
 export function resetQuestionForm() {
@@ -327,6 +667,14 @@ export function resetQuestionForm() {
   const kelompokEl = document.getElementById('q-kelompok-soal');
   if (kelompokEl) kelompokEl.value = '';
   setQuestionAktifInput(true);
+  const cpmkCodeEl = document.getElementById('q-kode-cpmk');
+  if (cpmkCodeEl) cpmkCodeEl.value = '';
+  const cpmkIndEl = document.getElementById('q-indikator-cpmk');
+  if (cpmkIndEl) cpmkIndEl.value = '';
+  const guideEl = document.getElementById('q-panduan-koreksi');
+  if (guideEl) guideEl.value = '';
+  renderRubricRowsToForm([]);
+
   const numEl = document.getElementById('q-nomor');
   if (numEl) {
     const qs = APP_STATE.adminData?.questions || [];
@@ -358,11 +706,16 @@ export function editQuestionInForm(idSoal) {
 
   setVal('q-id-soal', q.idSoal);
   setVal('q-nomor', q.nomorSoal || '');
-  setVal('q-jenis', q.jenisSoal || 'Pilihan Ganda');
+  const normalizedType = normalizeQuestionTypeVal(q.jenisSoal);
+  setVal('q-jenis', normalizedType);
   setVal('q-bobot', q.bobot || 10);
   setVal('q-ambang-waktu', getQuestionThresholdVal(q));
   setVal('q-kelompok-soal', getQuestionGroupVal(q));
   setQuestionAktifInput(isQuestionAktif(q));
+  setVal('q-kode-cpmk', getQuestionCpmkCode(q));
+  setVal('q-indikator-cpmk', getQuestionCpmkIndicator(q));
+  setVal('q-panduan-koreksi', getQuestionGuideVal(q));
+  renderRubricRowsToForm(normalizeRubrikList(q.rubrikPenilaian ?? q.rubrik_penilaian));
   setVal('q-stimulus-text', q.teksStimulus || '');
   setVal('q-stimulus-img', q.gambarStimulusUrl || '');
   setVal('q-teks-soal', q.teksSoal || '');
@@ -378,7 +731,7 @@ export function editQuestionInForm(idSoal) {
   previewQuestionImageInput();
   onQuestionTypeChange();
 
-  const keys = normalizeQuestionKeys(q.kunciJawaban);
+  const keys = isEssayQuestionType(normalizedType) ? [] : normalizeQuestionKeys(q.kunciJawaban);
   document.querySelectorAll('input[name="kunci_opt"]').forEach(inp => {
     inp.checked = keys.includes(String(inp.value || '').toUpperCase());
   });
@@ -400,37 +753,42 @@ export async function handleSaveQuestion(e) {
     return;
   }
 
-  const jenisSoal = document.getElementById('q-jenis')?.value || 'Pilihan Ganda';
-  const checkedKeys = Array.from(document.querySelectorAll('input[name="kunci_opt"]:checked'))
-    .map(el => String(el.value || '').trim().toUpperCase())
-    .filter(k => ['A', 'B', 'C', 'D', 'E'].includes(k));
+  const jenisSoal = normalizeQuestionTypeVal(document.getElementById('q-jenis')?.value || 'Pilihan Ganda');
+  const isEssay = isEssayQuestionType(jenisSoal);
+  const checkedKeys = isEssay
+    ? []
+    : Array.from(document.querySelectorAll('input[name="kunci_opt"]:checked'))
+        .map(el => String(el.value || '').trim().toUpperCase())
+        .filter(k => ['A', 'B', 'C', 'D', 'E'].includes(k));
 
   let kunciJawaban = '';
-  if (isComplexQuestionType(jenisSoal)) {
-    if (checkedKeys.length < 2) {
-      showToast('Untuk Pilihan Ganda Kompleks, centang minimal 2 kunci jawaban benar.', 'warning');
-      return;
+  if (!isEssay) {
+    if (isComplexQuestionType(jenisSoal)) {
+      if (checkedKeys.length < 2) {
+        showToast('Untuk Pilihan Ganda Kompleks, centang minimal 2 kunci jawaban benar.', 'warning');
+        return;
+      }
+      kunciJawaban = normalizeQuestionKeys(checkedKeys.join(',')).join(',');
+    } else {
+      kunciJawaban = checkedKeys[0] || '';
+      if (!kunciJawaban) {
+        showToast('Kunci jawaban wajib dipilih untuk Pilihan Ganda.', 'warning');
+        return;
+      }
     }
-    kunciJawaban = normalizeQuestionKeys(checkedKeys.join(',')).join(',');
-  } else {
-    kunciJawaban = checkedKeys[0] || '';
-    if (!kunciJawaban) {
-      showToast('Kunci jawaban wajib dipilih untuk Pilihan Ganda.', 'warning');
-      return;
-    }
-  }
 
-  const optionValueMap = {
-    A: (document.getElementById('q-opt-a')?.value || '').trim(),
-    B: (document.getElementById('q-opt-b')?.value || '').trim(),
-    C: (document.getElementById('q-opt-c')?.value || '').trim(),
-    D: (document.getElementById('q-opt-d')?.value || '').trim(),
-    E: (document.getElementById('q-opt-e')?.value || '').trim()
-  };
-  const emptyKeyOpts = checkedKeys.filter(k => !optionValueMap[k]);
-  if (emptyKeyOpts.length > 0) {
-    showToast(`Opsi ${emptyKeyOpts.join(', ')} dipilih sebagai kunci tetapi teks jawabannya masih kosong.`, 'warning');
-    return;
+    const optionValueMap = {
+      A: (document.getElementById('q-opt-a')?.value || '').trim(),
+      B: (document.getElementById('q-opt-b')?.value || '').trim(),
+      C: (document.getElementById('q-opt-c')?.value || '').trim(),
+      D: (document.getElementById('q-opt-d')?.value || '').trim(),
+      E: (document.getElementById('q-opt-e')?.value || '').trim()
+    };
+    const emptyKeyOpts = checkedKeys.filter(k => !optionValueMap[k]);
+    if (emptyKeyOpts.length > 0) {
+      showToast(`Opsi ${emptyKeyOpts.join(', ')} dipilih sebagai kunci tetapi teks jawabannya masih kosong.`, 'warning');
+      return;
+    }
   }
 
   const stimulusImgUrl = (document.getElementById('q-stimulus-img')?.value || '').trim();
@@ -451,22 +809,41 @@ export async function handleSaveQuestion(e) {
   }
 
   const bobotVal = Number(document.getElementById('q-bobot')?.value);
+  const finalBobot = Number.isFinite(bobotVal) && bobotVal > 0 ? bobotVal : 10;
+
+  let rubrikPayload = [];
+  if (isEssay && document.getElementById('q-rubrik-list')) {
+    rubrikPayload = readRubricRowsFromForm();
+    const invalidRubric = rubrikPayload.find(item => !Number.isFinite(item.skorMaksimal));
+    if (invalidRubric) {
+      showToast(`Skor maksimal pada kriteria "${invalidRubric.kriteria}" harus berupa angka >= 0.`, 'warning');
+      return;
+    }
+    const totalRubrik = Math.round(rubrikPayload.reduce((sum, it) => sum + it.skorMaksimal, 0) * 100) / 100;
+    if (totalRubrik > 0 && Math.abs(totalRubrik - finalBobot) > 0.01) {
+      const proceed = window.confirm(
+        `Total skor maksimal rubrik (${totalRubrik}) berbeda dengan bobot soal (${finalBobot}).\n\nTetap simpan soal esai ini?`
+      );
+      if (!proceed) return;
+    }
+  }
+
   const payload = {
     idSoal: (document.getElementById('q-id-soal')?.value || '').trim(),
     idUjian: activeExamId,
     nomorSoal: Math.max(1, parseInt(document.getElementById('q-nomor')?.value, 10) || 1),
     jenisSoal,
-    bobot: Number.isFinite(bobotVal) && bobotVal > 0 ? bobotVal : 10,
+    bobot: finalBobot,
     ambangWaktuDetik: Math.max(0, parseInt(document.getElementById('q-ambang-waktu')?.value, 10) || 0),
     teksStimulus: (document.getElementById('q-stimulus-text')?.value || '').trim(),
     gambarStimulusUrl: stimulusImgUrl,
     teksSoal,
     gambarSoalUrl: questionImgUrl,
-    pilihanA: (document.getElementById('q-opt-a')?.value || '').trim(),
-    pilihanB: (document.getElementById('q-opt-b')?.value || '').trim(),
-    pilihanC: (document.getElementById('q-opt-c')?.value || '').trim(),
-    pilihanD: (document.getElementById('q-opt-d')?.value || '').trim(),
-    pilihanE: (document.getElementById('q-opt-e')?.value || '').trim(),
+    pilihanA: isEssay ? '' : (document.getElementById('q-opt-a')?.value || '').trim(),
+    pilihanB: isEssay ? '' : (document.getElementById('q-opt-b')?.value || '').trim(),
+    pilihanC: isEssay ? '' : (document.getElementById('q-opt-c')?.value || '').trim(),
+    pilihanD: isEssay ? '' : (document.getElementById('q-opt-d')?.value || '').trim(),
+    pilihanE: isEssay ? '' : (document.getElementById('q-opt-e')?.value || '').trim(),
     kunciJawaban,
     pembahasan: (document.getElementById('q-pembahasan')?.value || '').trim()
   };
@@ -478,6 +855,22 @@ export async function handleSaveQuestion(e) {
   const aktifEl = document.getElementById('q-aktif');
   if (aktifEl) {
     payload.aktif = getQuestionAktifInput();
+  }
+  const kodeCpmkEl = document.getElementById('q-kode-cpmk');
+  if (kodeCpmkEl) {
+    payload.kodeCpmk = kodeCpmkEl.value.trim().toUpperCase();
+  }
+  const indikatorCpmkEl = document.getElementById('q-indikator-cpmk');
+  if (indikatorCpmkEl) {
+    payload.indikatorCpmk = indikatorCpmkEl.value.trim();
+  }
+  const rubrikListEl = document.getElementById('q-rubrik-list');
+  if (rubrikListEl) {
+    payload.rubrikPenilaian = isEssay ? rubrikPayload : [];
+  }
+  const panduanEl = document.getElementById('q-panduan-koreksi');
+  if (panduanEl) {
+    payload.panduanKoreksi = isEssay ? panduanEl.value.trim() : '';
   }
 
   const submitBtn = e.submitter || e.target?.querySelector?.('[type="submit"]') || null;
@@ -614,9 +1007,14 @@ export function renderAdminQuestionsTable() {
   tbody.innerHTML = questions
     .map(q => {
       const isComplex = isComplexQuestionType(q.jenisSoal);
-      const badgeClass = isComplex
-        ? 'bg-[#62aef0]/15 text-[#0075de] border border-[#62aef0]/40'
-        : 'bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]';
+      const isEssay = isEssayQuestionType(q.jenisSoal);
+      const kodeCpmk = getQuestionCpmkCode(q);
+      const rubrikList = isEssay ? normalizeRubrikList(q.rubrikPenilaian ?? q.rubrik_penilaian) : [];
+      const badgeClass = isEssay
+        ? 'bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/40'
+        : isComplex
+          ? 'bg-[#62aef0]/15 text-[#0075de] border border-[#62aef0]/40'
+          : 'bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6]';
       const hasStimulus = Boolean(
         (q.teksStimulus && String(q.teksStimulus).trim()) ||
           (q.gambarStimulusUrl && String(q.gambarStimulusUrl).trim())
@@ -636,6 +1034,12 @@ export function renderAdminQuestionsTable() {
           : '',
         hasImg
           ? '<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#1aae39]/15 text-[#000000]">Gambar Soal</span>'
+          : '',
+        kodeCpmk
+          ? `<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#e8f3fc] text-[#213183] border border-[#62aef0]/30">CPMK: ${escapeHtml(kodeCpmk)}</span>`
+          : '',
+        isEssay && rubrikList.length > 0
+          ? `<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/30">Rubrik (${rubrikList.length})</span>`
           : ''
       ].join('');
 
@@ -663,7 +1067,11 @@ export function renderAdminQuestionsTable() {
             }
             <div class="text-[#000000] line-clamp-2">${escapeHtml(q.teksSoal)}</div>
           </td>
-          <td class="py-3 px-3 font-semibold text-[#0075de] whitespace-nowrap">${escapeHtml(q.kunciJawaban)}</td>
+          <td class="py-3 px-3 font-semibold text-[#0075de] whitespace-nowrap">${
+            isEssay
+              ? '<span class="text-[12px] font-medium text-[#92400e]">Koreksi Manual</span>'
+              : escapeHtml(q.kunciJawaban)
+          }</td>
           <td class="py-3 px-3 font-semibold text-[#000000] whitespace-nowrap">${escapeHtml(q.bobot ?? 0)}</td>
           <td class="py-3 px-3 text-[#615d59] whitespace-nowrap">${getQuestionThresholdVal(q) > 0 ? escapeHtml(getQuestionThresholdVal(q)) + ' dtk' : '-'}</td>
           <td class="py-3 px-3 text-right whitespace-nowrap">
@@ -711,7 +1119,11 @@ export function exportQuestionsToExcel() {
     Bobot: q.bobot,
     Ambang_Waktu_Detik: getQuestionThresholdVal(q),
     Aktif: isQuestionAktif(q) ? 'YA' : 'TIDAK',
-    Kelompok_Soal: safeCell(getQuestionGroupVal(q))
+    Kelompok_Soal: safeCell(getQuestionGroupVal(q)),
+    Kode_CPMK: safeCell(getQuestionCpmkCode(q)),
+    Indikator_CPMK: safeCell(getQuestionCpmkIndicator(q)),
+    Rubrik_Penilaian: safeCell(isEssayQuestionType(q.jenisSoal) ? formatRubrikForExcel(q) : ''),
+    Panduan_Koreksi: safeCell(isEssayQuestionType(q.jenisSoal) ? getQuestionGuideVal(q) : '')
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -756,17 +1168,26 @@ export function executePrintQuestionBank() {
 
   const questionsHtml = questions
     .map((q, idx) => {
-      const options = [
-        ['A', q.pilihanA ?? q.opsiA],
-        ['B', q.pilihanB ?? q.opsiB],
-        ['C', q.pilihanC ?? q.opsiC],
-        ['D', q.pilihanD ?? q.opsiD],
-        ['E', q.pilihanE ?? q.opsiE]
-      ].filter(([, val]) => val !== undefined && val !== null && String(val).trim() !== '');
+      const isEssay = isEssayQuestionType(q.jenisSoal);
+      const kodeCpmk = getQuestionCpmkCode(q);
+      const rubrikItems = isEssay ? normalizeRubrikList(q.rubrikPenilaian ?? q.rubrik_penilaian) : [];
+      const panduanKoreksi = isEssay ? getQuestionGuideVal(q) : '';
 
-      const optionsHtml = options
-        .map(([lbl, val]) => `<div class="q-opt"><strong>${lbl}.</strong> ${escapeHtml(val)}</div>`)
-        .join('');
+      const options = isEssay
+        ? []
+        : [
+            ['A', q.pilihanA ?? q.opsiA],
+            ['B', q.pilihanB ?? q.opsiB],
+            ['C', q.pilihanC ?? q.opsiC],
+            ['D', q.pilihanD ?? q.opsiD],
+            ['E', q.pilihanE ?? q.opsiE]
+          ].filter(([, val]) => val !== undefined && val !== null && String(val).trim() !== '');
+
+      const optionsHtml = isEssay
+        ? (includeKey ? '' : '<div class="q-essay-box"></div>')
+        : options
+            .map(([lbl, val]) => `<div class="q-opt"><strong>${lbl}.</strong> ${escapeHtml(val)}</div>`)
+            .join('');
 
       const stimHtml =
         includeMedia && (q.teksStimulus || (q.gambarStimulusUrl && isSafeMediaUrl(q.gambarStimulusUrl)))
@@ -786,8 +1207,26 @@ export function executePrintQuestionBank() {
           ? `<div class="q-img"><img src="${escapeHtml(q.gambarSoalUrl)}" alt="Gambar Soal" /></div>`
           : '';
 
+      const rubricTableHtml = includeKey && isEssay && rubrikItems.length > 0
+        ? `<div class="q-rubric">
+             <strong>Rubrik Penilaian:</strong>
+             <table>
+               <thead><tr><th>Kriteria</th><th>Deskripsi</th><th>Skor Maks</th></tr></thead>
+               <tbody>
+                 ${rubrikItems.map(it => `<tr><td>${escapeHtml(it.kriteria)}</td><td>${escapeHtml(it.deskripsi || '-')}</td><td>${escapeHtml(it.skorMaksimal)}</td></tr>`).join('')}
+               </tbody>
+             </table>
+           </div>`
+        : '';
+
+      const guideHtml = includeKey && isEssay && panduanKoreksi
+        ? `<div class="q-guide"><strong>Panduan Koreksi:</strong> ${escapeHtml(panduanKoreksi)}</div>`
+        : '';
+
       const keyHtml = includeKey
-        ? `<div class="q-key">Kunci Jawaban: <strong>${escapeHtml(q.kunciJawaban || '-')}</strong></div>`
+        ? (isEssay
+            ? `<div class="q-key">Penilaian: <strong>Koreksi Manual (Esai)</strong></div>${rubricTableHtml}${guideHtml}`
+            : `<div class="q-key">Kunci Jawaban: <strong>${escapeHtml(q.kunciJawaban || '-')}</strong></div>`)
         : '';
 
       const expHtml =
@@ -799,7 +1238,7 @@ export function executePrintQuestionBank() {
         <div class="q-card">
           <div class="q-head">
             <span class="q-num">Soal No. ${escapeHtml(q.nomorSoal || idx + 1)}</span>
-            <span class="q-meta">${escapeHtml(q.jenisSoal || 'Pilihan Ganda')} • Bobot: ${escapeHtml(q.bobot ?? 10)}${getQuestionGroupVal(q) ? ` • Kelompok: ${escapeHtml(getQuestionGroupVal(q))}` : ''}${!isQuestionAktif(q) ? ' • Nonaktif' : ''}</span>
+            <span class="q-meta">${escapeHtml(normalizeQuestionTypeVal(q.jenisSoal))} • Bobot: ${escapeHtml(q.bobot ?? 10)}${kodeCpmk ? ` • CPMK: ${escapeHtml(kodeCpmk)}` : ''}${getQuestionGroupVal(q) ? ` • Kelompok: ${escapeHtml(getQuestionGroupVal(q))}` : ''}${!isQuestionAktif(q) ? ' • Nonaktif' : ''}</span>
           </div>
           ${stimHtml}
           <div class="q-text">${escapeHtml(q.teksSoal)}</div>
@@ -842,6 +1281,11 @@ export function executePrintQuestionBank() {
     .q-opt { margin: 3px 0; }
     .q-key { margin-top: 10px; padding: 6px 10px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 4px; color: #065f46; font-size: 12px; }
     .q-exp { margin-top: 6px; padding: 8px 10px; background: #f4f4f5; border-radius: 4px; font-size: 12px; color: #27272a; white-space: pre-line; }
+    .q-essay-box { height: 110px; border: 1px dashed #a1a1aa; border-radius: 6px; margin-top: 8px; background: #fafafa; }
+    .q-rubric { margin-top: 6px; padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; font-size: 12px; }
+    .q-rubric table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    .q-rubric th, .q-rubric td { border: 1px solid #e4e4e7; padding: 4px 6px; text-align: left; }
+    .q-guide { margin-top: 6px; padding: 8px 10px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 4px; font-size: 12px; color: #0c4a6e; white-space: pre-line; }
     @media print { body { margin: 12px; } }
   </style>
 </head>
@@ -885,6 +1329,10 @@ const windowAdminQuestionBindings = {
   openPrintQuestionBankModal,
   closePrintQuestionBankModal,
   executePrintQuestionBank,
+  addRubricCriteriaRow,
+  removeRubricCriteriaRow,
+  syncQuestionBobotFromRubric,
+  updateRubricTotalBadge,
   toggleSelectAll
 };
 
