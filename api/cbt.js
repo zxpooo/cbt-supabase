@@ -1192,7 +1192,7 @@ function computeMixedScoresAndCpmk(questions, detailJawaban, examInfo) {
     if (jenis === 'Esai') {
       jumlahSoalEsai += 1;
       skorEsaiMaks += bobot;
-      const isGraded = det.dikoreksi === true && det.skor !== null && det.skor !== undefined && !Number.isNaN(Number(det.skor));
+      const isGraded = det.dikoreksi === true && det.skor !== null && det.skor !== undefined && String(det.skor).trim() !== '' && !Number.isNaN(Number(det.skor));
       if (isGraded) {
         const clampedScore = Math.max(0, Math.min(bobot > 0 ? bobot : Number(det.skor), Number(det.skor)));
         skorEsai += clampedScore;
@@ -4807,7 +4807,9 @@ async function getAdminDashboardData(supabase, token, selectedIdUjian) {
     const hasPg = (Number(r.jumlah_soal_pg) || 0) > 0 || (Number(r.skor_pg_maks) || 0) > 0;
     const hasEsai = (Number(r.jumlah_soal_esai) || 0) > 0 || (Number(r.skor_esai_maks) || 0) > 0;
     const nilaiAkhir = Number(r.nilai_akhir) || 0;
-    const nilaiPg = r.nilai_pg !== undefined && r.nilai_pg !== null ? Number(r.nilai_pg) : nilaiAkhir;
+    const nilaiPg = hasPg
+      ? (r.nilai_pg !== undefined && r.nilai_pg !== null ? Number(r.nilai_pg) : 0)
+      : (hasEsai ? 0 : nilaiAkhir);
     const nilaiEsai = r.nilai_esai !== undefined && r.nilai_esai !== null ? Number(r.nilai_esai) : null;
     const grad = evaluateGraduationStatus(
       nilaiAkhir,
@@ -5477,10 +5479,14 @@ async function saveSingleQuestion(supabase, token, payload, idUjianParam) {
     optionalMeta.indikator_cpmk = String(p.indikatorCpmk || '').trim().slice(0, 500);
   }
   if (Object.prototype.hasOwnProperty.call(p, 'rubrikPenilaian')) {
-    optionalMeta.rubrik_penilaian = normalizeRubrikPenilaian(p.rubrikPenilaian);
+    optionalMeta.rubrik_penilaian = normalizedJenis === 'Esai'
+      ? normalizeRubrikPenilaian(p.rubrikPenilaian)
+      : [];
   }
   if (Object.prototype.hasOwnProperty.call(p, 'panduanKoreksi')) {
-    optionalMeta.panduan_koreksi = String(p.panduanKoreksi || '').trim().slice(0, 5000);
+    optionalMeta.panduan_koreksi = normalizedJenis === 'Esai'
+      ? String(p.panduanKoreksi || '').trim().slice(0, 5000)
+      : '';
   }
 
   let upsertPayload = Object.assign({}, baseRow, optionalMeta);
@@ -5604,14 +5610,18 @@ async function importQuestionsBatch(supabase, token, rows, idUjianParam) {
       ).slice(0, 500);
     }
     if (anyHasRubrik) {
-      withMeta.rubrik_penilaian = normalizeRubrikPenilaian(
-        r.Rubrik_Penilaian !== undefined ? r.Rubrik_Penilaian : r.rubrik_penilaian
-      );
+      withMeta.rubrik_penilaian = jenisNorm === 'Esai'
+        ? normalizeRubrikPenilaian(
+            r.Rubrik_Penilaian !== undefined ? r.Rubrik_Penilaian : r.rubrik_penilaian
+          )
+        : [];
     }
     if (anyHasPanduan) {
-      withMeta.panduan_koreksi = stripFormulaGuardApostrophe(
-        String(r.Panduan_Koreksi ?? r.panduan_koreksi ?? '').trim()
-      ).slice(0, 5000);
+      withMeta.panduan_koreksi = jenisNorm === 'Esai'
+        ? stripFormulaGuardApostrophe(
+            String(r.Panduan_Koreksi ?? r.panduan_koreksi ?? '').trim()
+          ).slice(0, 5000)
+        : '';
     }
 
     return { base, withMeta };
