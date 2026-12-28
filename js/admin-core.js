@@ -544,14 +544,35 @@ function parseSafePercentInput(elementId, fallback = 0) {
   return { ok: true, value: Math.round(num * 100) / 100 };
 }
 
+function parseSafeKkmInput(elementId, fallback = 70) {
+  return parseSafePercentInput(elementId, fallback);
+}
+
 export function updateMixedWeightSumBadge(prefix = 'cfg') {
   const badge = document.getElementById(`${prefix}-weight-sum-badge`);
   const pgEl = document.getElementById(`${prefix}-bobot-pg`);
   const esaiEl = document.getElementById(`${prefix}-bobot-esai`);
   if (!badge || !pgEl || !esaiEl) return;
 
-  const pgVal = parsePercentValueOrDefault(pgEl.value, 60);
-  const esaiVal = parsePercentValueOrDefault(esaiEl.value, 40);
+  const modeEl = document.getElementById(`${prefix}-mode-campuran`);
+  const mode = normalizeMixedModeToken(modeEl ? modeEl.value : 'PROPORTIONAL_WEIGHT');
+  const useFixedRatio = mode === 'FIXED_SECTION_RATIO' || mode === 'FIXED_RATIO_HURDLE';
+  if (modeEl && !useFixedRatio) {
+    badge.classList.add('hidden');
+    return;
+  }
+
+  const pgRaw = String(pgEl.value ?? '').trim();
+  const esaiRaw = String(esaiEl.value ?? '').trim();
+  const pgVal = pgRaw === '' ? NaN : Number(pgRaw);
+  const esaiVal = esaiRaw === '' ? NaN : Number(esaiRaw);
+
+  if (!Number.isFinite(pgVal) || !Number.isFinite(esaiVal) || pgVal < 0 || pgVal > 100 || esaiVal < 0 || esaiVal > 100) {
+    badge.textContent = 'Total: Isi 0–100%';
+    badge.className = 'notion-pill px-2.5 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[12px] font-semibold tabular';
+    return;
+  }
+
   const total = Math.round((pgVal + esaiVal) * 100) / 100;
 
   if (Math.abs(total - 100) <= 0.01) {
@@ -568,13 +589,18 @@ export function onMixedGradingModeChange(prefix = 'cfg') {
   const mode = normalizeMixedModeToken(modeEl ? modeEl.value : 'PROPORTIONAL_WEIGHT');
   const ratioWrap = document.getElementById(`${prefix}-ratio-wrap`);
   const hurdleWrap = document.getElementById(`${prefix}-hurdle-wrap`);
+  const badge = document.getElementById(`${prefix}-weight-sum-badge`);
 
   const useFixedRatio = mode === 'FIXED_SECTION_RATIO' || mode === 'FIXED_RATIO_HURDLE';
   const useHurdle = mode === 'FIXED_RATIO_HURDLE';
 
   if (ratioWrap) ratioWrap.classList.toggle('hidden', !useFixedRatio);
   if (hurdleWrap) hurdleWrap.classList.toggle('hidden', !useHurdle);
-  updateMixedWeightSumBadge(prefix);
+  if (useFixedRatio) {
+    updateMixedWeightSumBadge(prefix);
+  } else if (badge) {
+    badge.classList.add('hidden');
+  }
 }
 
 function readAndValidateMixedGradingFields(prefix = 'cfg') {
@@ -618,8 +644,15 @@ function readAndValidateMixedGradingFields(prefix = 'cfg') {
   }
 
   const effMode = fields.modePenilaianCampuran || 'PROPORTIONAL_WEIGHT';
-  if ((effMode === 'FIXED_SECTION_RATIO' || effMode === 'FIXED_RATIO_HURDLE') && wPgEl && wEsaiEl) {
-    const sum = Math.round(((fields.bobotPgPersen ?? 60) + (fields.bobotEsaiPersen ?? 40)) * 100) / 100;
+  const useFixedRatio = effMode === 'FIXED_SECTION_RATIO' || effMode === 'FIXED_RATIO_HURDLE';
+  if (useFixedRatio && wPgEl && wEsaiEl) {
+    if (String(wPgEl.value ?? '').trim() === '' || String(wEsaiEl.value ?? '').trim() === '') {
+      return {
+        ok: false,
+        message: `Untuk model ${effMode}, Bobot PG (%) dan Bobot Esai (%) wajib diisi dan berjumlah tepat 100%.`
+      };
+    }
+    const sum = Math.round(((fields.bobotPgPersen ?? 0) + (fields.bobotEsaiPersen ?? 0)) * 100) / 100;
     if (Math.abs(sum - 100) > 0.01) {
       return {
         ok: false,
