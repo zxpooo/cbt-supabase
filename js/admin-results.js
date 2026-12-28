@@ -66,6 +66,9 @@ function isEssayQuestionType(val) {
 
 function getQuestionEssayStatus(q, det) {
   if (!isEssayQuestionType(q?.jenisSoal)) return null;
+  if (det?.dikoreksi === true) return 'graded';
+  if (det?.dikoreksi === false) return 'pending';
+
   const rawStatus = String(det?.statusKoreksi ?? det?.status_koreksi ?? det?.statusPenilaian ?? '').trim().toLowerCase();
   const hasNumericScore = det?.skor !== undefined && det?.skor !== null && String(det.skor).trim() !== '' && Number.isFinite(Number(det.skor));
   if (
@@ -73,8 +76,7 @@ function getQuestionEssayStatus(q, det) {
     rawStatus === 'selesai' ||
     rawStatus === 'dinilai' ||
     det?.sudahDinilai === true ||
-    det?.koreksiSelesai === true ||
-    (hasNumericScore && Number(det.skor) > 0)
+    det?.koreksiSelesai === true
   ) {
     return 'graded';
   }
@@ -82,12 +84,59 @@ function getQuestionEssayStatus(q, det) {
     rawStatus === 'pending' ||
     rawStatus === 'belum' ||
     rawStatus === 'menunggu' ||
+    rawStatus === 'menunggu_koreksi' ||
+    rawStatus === 'sebagian_dikoreksi' ||
     det?.perluKoreksi === true ||
     !hasNumericScore
   ) {
     return 'pending';
   }
-  return 'unconfirmed';
+  return 'graded';
+}
+
+function getResultGraduationMeta(record, kkmValue) {
+  const safeKkm = Number.isFinite(Number(kkmValue)) ? Number(kkmValue) : 70;
+  const rawKoreksi = String(record?.statusKoreksi ?? 'SELESAI').trim().toUpperCase();
+  const isPending = rawKoreksi === 'MENUNGGU_KOREKSI' || rawKoreksi === 'SEBAGIAN_DIKOREKSI';
+  if (isPending) {
+    return {
+      status: 'MENUNGGU_KOREKSI',
+      label: 'Menunggu Koreksi',
+      shortLabel: 'Pending',
+      isPending: true,
+      reason: record?.alasanKelulusan || 'Menunggu penyelesaian koreksi manual soal esai.'
+    };
+  }
+
+  const rawKelulusan = String(record?.statusKelulusan || '').trim().toUpperCase();
+  if (rawKelulusan === 'TIDAK_LULUS') {
+    return {
+      status: 'TIDAK_LULUS',
+      label: 'Belum Lulus',
+      shortLabel: 'Belum',
+      isPending: false,
+      reason: record?.alasanKelulusan || `Belum memenuhi KKM (${safeKkm}) atau syarat minimal tiap bagian.`
+    };
+  }
+  if (rawKelulusan === 'LULUS') {
+    return {
+      status: 'LULUS',
+      label: 'Lulus KKM',
+      shortLabel: 'Lulus',
+      isPending: false,
+      reason: record?.alasanKelulusan || `Memenuhi KKM (${safeKkm}).`
+    };
+  }
+
+  const nilaiAkhir = Number(record?.nilaiAkhir) || 0;
+  const isPassed = nilaiAkhir >= safeKkm;
+  return {
+    status: isPassed ? 'LULUS' : 'TIDAK_LULUS',
+    label: isPassed ? 'Lulus KKM' : 'Belum Lulus',
+    shortLabel: isPassed ? 'Lulus' : 'Belum',
+    isPending: false,
+    reason: isPassed ? `Memenuhi KKM (${safeKkm}).` : `Nilai akhir (${nilaiAkhir}) di bawah KKM (${safeKkm}).`
+  };
 }
 
 export function resolveStudentNim(record, cachedLookup = null) {
@@ -224,11 +273,17 @@ export function renderResultsTable() {
     const sumScore = allResults.reduce((acc, r) => acc + (Number(r.nilaiAkhir) || 0), 0);
     const { max: maxScore } = getNumericMinMax(allResults.map(r => r.nilaiAkhir));
     const sumViol = allResults.reduce((acc, r) => acc + (Number(r.pelanggaranTab) || 0), 0);
-    const passedCount = allResults.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
-    const passPct = ((passedCount / allResults.length) * 100).toFixed(1);
+    const gradMetas = allResults.map(r => getResultGraduationMeta(r, kkmValue));
+    const pendingCount = gradMetas.filter(m => m.isPending).length;
+    const finalCount = allResults.length - pendingCount;
+    const passedCount = gradMetas.filter(m => m.status === 'LULUS').length;
+    const passPct = finalCount > 0 ? ((passedCount / finalCount) * 100).toFixed(1) : '0.0';
 
     if (kpiAvg) {
-      kpiAvg.innerHTML = `${(sumScore / allResults.length).toFixed(2)} <span class="block text-[12px] font-semibold tracking-normal leading-normal text-[#1aae39] mt-0.5">Lulus KKM ${kkmValue}: ${passedCount}/${allResults.length} (${passPct}%)</span>`;
+      const pendingNote = pendingCount > 0
+        ? `<span class="block text-[11.5px] font-medium tracking-normal leading-normal text-[#92400e] mt-0.5">Menunggu koreksi esai: ${pendingCount} peserta</span>`
+        : '';
+      kpiAvg.innerHTML = `${(sumScore / allResults.length).toFixed(2)}${pendingCount > 0 ? ' <span class="text-[11px] font-medium text-[#92400e] tracking-normal">(sementara)</span>' : ''} <span class="block text-[12px] font-semibold tracking-normal leading-normal text-[#1aae39] mt-0.5">Lulus KKM ${kkmValue}: ${passedCount}/${finalCount || allResults.length} (${passPct}%)</span>${pendingNote}`;
     }
     if (kpiMax) kpiMax.textContent = maxScore;
     if (kpiViol) kpiViol.textContent = sumViol;
@@ -278,10 +333,35 @@ export function renderResultsTable() {
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 text-[#dd5b00] shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </button>`
       : `<span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">0</span>`;
-    const isPassedKkm = nilaiAkhir >= kkmValue;
-    const kkmBadgeHtml = isPassedKkm
-      ? `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 text-[11px] font-semibold inline-block">Lulus KKM</span></div>`
-      : `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[11px] font-semibold inline-block">Belum Lulus</span></div>`;
+    const gradMeta = getResultGraduationMeta(r, kkmValue);
+    const kkmBadgeHtml = gradMeta.isPending
+      ? `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/40 text-[11px] font-semibold inline-block" title="${escapeHtml(gradMeta.reason)}">Nilai Sementara</span></div>`
+      : gradMeta.status === 'LULUS'
+        ? `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 text-[11px] font-semibold inline-block" title="${escapeHtml(gradMeta.reason)}">Lulus KKM</span></div>`
+        : `<div class="mt-1"><span class="notion-pill px-2 py-0.5 bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30 text-[11px] font-semibold inline-block" title="${escapeHtml(gradMeta.reason)}">Belum Lulus</span></div>`;
+
+    const jmlPgRow = Number(r.jumlahSoalPg) || 0;
+    const jmlEsaiRow = Number(r.jumlahSoalEsai) || 0;
+    const esaiDoneRow = Number(r.esaiSudahDikoreksi) || 0;
+    const essayBadgeHtml = jmlEsaiRow > 0
+      ? (gradMeta.isPending
+          ? `<div class="mt-1">
+              <button type="button" onclick="event.stopPropagation(); openEssayGradingModalFromRow(${idx})"
+                title="Klik untuk membuka modal koreksi rubrik esai peserta ini"
+                class="notion-pill px-2 py-0.5 bg-[#fef3c7] hover:bg-[#fde68a] text-[#92400e] border border-[#f59e0b]/50 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#f59e0b]"></span>
+                <span>Perlu Koreksi Esai (${esaiDoneRow}/${jmlEsaiRow})</span>
+              </button>
+            </div>`
+          : `<div class="mt-1">
+              <button type="button" onclick="event.stopPropagation(); openEssayGradingModalFromRow(${idx})"
+                title="Klik untuk meninjau atau mengubah nilai esai"
+                class="notion-pill px-2 py-0.5 bg-[#e7f6ea] hover:bg-[#d1f0d8] text-[#116424] border border-[#1aae39]/30 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#1aae39]"></span>
+                <span>Esai Selesai (${esaiDoneRow}/${jmlEsaiRow})</span>
+              </button>
+            </div>`)
+      : '';
     const speedInfo = evaluateResultTimingStats(r, null, questionMap);
     const speedHintHtml = speedInfo.isSpeeding
       ? `<div class="mt-1">
@@ -319,14 +399,15 @@ export function renderResultsTable() {
           ${kkmBadgeHtml}
         </td>
         <td class="py-3.5 px-4 text-[13px]">
-          <span class="text-[#000000] font-medium">${escapeHtml(totalBenar)} Benar</span>
-          <span class="text-[#a39e98] mx-1">/</span>
-          <span class="text-[#615d59]">${escapeHtml(totalSalah)} Salah</span>
+          ${jmlEsaiRow > 0 && jmlPgRow === 0
+            ? `<span class="text-[#31302e] font-medium">Esai: ${esaiDoneRow}/${jmlEsaiRow} dikoreksi</span>`
+            : `<div><span class="text-[#000000] font-medium">${escapeHtml(totalBenar)} Benar</span><span class="text-[#a39e98] mx-1">/</span><span class="text-[#615d59]">${escapeHtml(totalSalah)} Salah</span></div>${jmlEsaiRow > 0 ? `<div class="text-[11px] text-[#615d59] mt-0.5">Esai: ${esaiDoneRow}/${jmlEsaiRow} dinilai</div>` : ''}`}
         </td>
         <td class="py-3.5 px-4">${violBadge}</td>
         <td class="py-3.5 px-4 text-[13px] text-[#615d59]">
           <div>${escapeHtml(r.statusPengumpulan)}</div>
           ${speedHintHtml}
+          ${essayBadgeHtml}
         </td>
       </tr>
     `;
@@ -353,12 +434,7 @@ export function openStudentResultDetailModal(filteredIdx) {
     nimEl.classList.add('hidden');
   }
 
-  document.getElementById('detail-modal-subtitle').textContent =
-    `[${cfg.kodeUjian || record.kodeSesi || '-'}] ${cfg.namaMapel || 'Mata Kuliah'} • Dikumpulkan: ${record.timestamp} (${record.statusPengumpulan})`;
-
-  document.getElementById('detail-modal-score').textContent = record.nilaiAkhir;
-  document.getElementById('detail-modal-correct').textContent = record.totalBenar;
-  document.getElementById('detail-modal-wrong').textContent = record.totalSalah;
+  syncOpenDetailModalSummary(record);
   document.getElementById('detail-modal-violation').textContent = `${Number(record.pelanggaranTab) || 0}x`;
 
   filterStudentResultDetailItems('all');
@@ -664,13 +740,14 @@ export function renderStudentResultDetailBody() {
     const isEssay = isEssayQuestionType(q.jenisSoal);
     const studentAns = det.jawaban && det.jawaban !== '-' ? String(det.jawaban) : '';
     const isCorrect = Boolean(det.benar);
+    const essayStatus = isEssay ? getQuestionEssayStatus(q, det) : null;
     const parsedSkor = det.skor !== undefined && det.skor !== null && String(det.skor).trim() !== ''
       ? Number(det.skor)
       : NaN;
-    const earnedScore = Number.isFinite(parsedSkor)
-      ? parsedSkor
-      : (isCorrect ? (Number(q.bobot) || 0) : 0);
-    const essayStatus = isEssay ? getQuestionEssayStatus(q, det) : null;
+    const earnedScore = isEssay && essayStatus === 'pending' && !Number.isFinite(parsedSkor)
+      ? null
+      : (Number.isFinite(parsedSkor) ? parsedSkor : (isCorrect ? (Number(q.bobot) || 0) : 0));
+    const kodeCpmk = String(q.kodeCpmk || det.kodeCpmk || '').trim().toUpperCase();
 
     const hasTimingKey = Object.prototype.hasOwnProperty.call(waktuMap, qKey);
     const itemSeconds = hasTimingKey ? waktuMap[qKey] : null;
@@ -678,14 +755,14 @@ export function renderStudentResultDetailBody() {
     const isFastItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > 0 && itemSeconds <= itemThreshold;
     const isWarnItem = Boolean(studentAns) && itemSeconds !== null && itemSeconds > itemThreshold && itemSeconds < SPEEDING_WARNING_AVG_SEC;
 
-    return { q, studentAns, isCorrect, earnedScore, isEssay, essayStatus, itemSeconds, isFastItem, isWarnItem };
+    return { q, det, studentAns, isCorrect, earnedScore, isEssay, essayStatus, kodeCpmk, itemSeconds, isFastItem, isWarnItem };
   });
 
   const stats = evaluateResultTimingStats(record, itemsWithStatus);
 
   const filteredItems = itemsWithStatus.filter(item => {
     if (UI_STATE.activeDetailFilter === 'correct') return item.isCorrect;
-    if (UI_STATE.activeDetailFilter === 'wrong') return !item.isCorrect;
+    if (UI_STATE.activeDetailFilter === 'wrong') return !item.isEssay && !item.isCorrect;
     if (UI_STATE.activeDetailFilter === 'fast') return item.isFastItem;
     return true;
   });
@@ -763,15 +840,46 @@ export function renderStudentResultDetailBody() {
     `
     : `<div class="p-3 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[12.5px] text-[#615d59]">Catatan waktu pengerjaan per soal belum tersedia untuk riwayat ujian ini (data dikumpulkan sebelum pelacakan durasi aktif).</div>`;
 
+  const cfgActive = APP_STATE.adminData?.config || {};
+  const kkmActive = getSafeKkmValue(cfgActive);
+  const gradMetaDetail = getResultGraduationMeta(record, kkmActive);
+  const essayItemsAll = itemsWithStatus.filter(it => it.isEssay);
+  const essayGradedCount = essayItemsAll.filter(it => it.essayStatus === 'graded').length;
+  const hasPgDetail = (Number(record.jumlahSoalPg) || 0) > 0 || itemsWithStatus.some(it => !it.isEssay);
+  const hasEsaiDetail = essayItemsAll.length > 0 || (Number(record.jumlahSoalEsai) || 0) > 0;
+
+  const mixedSummaryHtml = hasEsaiDetail
+    ? `
+      <div class="p-4 rounded-[12px] border ${gradMetaDetail.isPending ? 'border-[#f59e0b]/40 bg-[#fef3c7]/40' : 'border-[#1aae39]/30 bg-[#e7f6ea]/40'} flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1 text-[12.5px] text-[#31302e]">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="notion-eyebrow uppercase text-[#000000]">Ringkasan Penilaian Campuran &amp; Koreksi Esai</span>
+            <span class="notion-pill px-2 py-0.5 text-[11px] font-semibold ${gradMetaDetail.isPending ? 'bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/40' : gradMetaDetail.status === 'LULUS' ? 'bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30' : 'bg-[#fceee6] text-[#793400] border border-[#dd5b00]/30'}">${escapeHtml(gradMetaDetail.label)}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            ${hasPgDetail ? `<span>PG/PGK: <strong>${escapeHtml(record.skorPg ?? 0)} / ${escapeHtml(record.skorPgMaks ?? 0)}</strong> (Nilai ${escapeHtml(record.nilaiPg ?? 0)})</span>` : ''}
+            <span>Esai: <strong>${escapeHtml(record.skorEsai ?? 0)} / ${escapeHtml(record.skorEsaiMaks ?? 0)}</strong>${record.nilaiEsai !== null && record.nilaiEsai !== undefined ? ` (Nilai ${escapeHtml(record.nilaiEsai)})` : ''} &bull; Terkoreksi: <strong>${essayGradedCount}/${essayItemsAll.length}</strong></span>
+          </div>
+          ${gradMetaDetail.reason ? `<div class="text-[12px] text-[#615d59]">${escapeHtml(gradMetaDetail.reason)}</div>` : ''}
+        </div>
+        <button type="button" onclick="openEssayGradingModal()"
+          class="notion-btn-primary py-2 px-3.5 text-[13px] shrink-0">
+          ${essayGradedCount < essayItemsAll.length ? `Koreksi Semua Esai (${essayGradedCount}/${essayItemsAll.length})` : 'Tinjau / Edit Nilai Esai'}
+        </button>
+      </div>
+    `
+    : '';
+
   if (filteredItems.length === 0) {
     container.innerHTML =
       legacyNotice +
+      mixedSummaryHtml +
       timingSummaryHtml +
       `<div class="py-10 text-center text-[14px] text-[#615d59]">Tidak ada butir soal untuk kategori filter ini.</div>`;
     return;
   }
 
-  container.innerHTML = legacyNotice + timingSummaryHtml + filteredItems.map(({ q, studentAns, isCorrect, earnedScore, isEssay, essayStatus, itemSeconds, isFastItem, isWarnItem }) => {
+  container.innerHTML = legacyNotice + mixedSummaryHtml + timingSummaryHtml + filteredItems.map(({ q, det, studentAns, isCorrect, earnedScore, isEssay, essayStatus, kodeCpmk, itemSeconds, isFastItem, isWarnItem }) => {
     const isPartial = !isEssay && !isCorrect && Number(earnedScore) > 0;
     const statusBadge = isEssay
       ? (essayStatus === 'graded'
@@ -811,9 +919,22 @@ export function renderStudentResultDetailBody() {
           <div class="text-[12px] font-semibold uppercase tracking-wide text-[#615d59]">Jawaban Uraian Peserta</div>
           <div class="text-[13.5px] text-[#000000] leading-relaxed whitespace-pre-line break-words max-h-72 overflow-y-auto">${escapeHtml(studentAns || '(Tidak Dijawab)')}</div>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] bg-[#fef3c7]/50 px-3.5 py-2 rounded-[8px] border border-[#f59e0b]/30">
-          <span class="text-[#92400e] font-medium">Penilaian: Koreksi Manual (Esai)</span>
-          <div data-slot="essay-grade-action" data-question-id="${escapeHtml(q.idSoal)}"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] ${essayStatus === 'graded' ? 'bg-[#e7f6ea]/60 border-[#1aae39]/30' : 'bg-[#fef3c7]/50 border-[#f59e0b]/30'} px-3.5 py-2 rounded-[8px] border">
+          <div class="space-y-0.5">
+            <div class="${essayStatus === 'graded' ? 'text-[#116424]' : 'text-[#92400e]'} font-medium">
+              ${essayStatus === 'graded'
+                ? `Sudah Dinilai${det?.dikoreksiOleh ? ` oleh ${escapeHtml(det.dikoreksiOleh)}` : ''}`
+                : 'Penilaian: Koreksi Manual (Esai)'}
+            </div>
+            ${det?.catatanKoreksi ? `<div class="text-[12px] text-[#31302e]">Catatan: ${escapeHtml(det.catatanKoreksi)}</div>` : ''}
+          </div>
+          <div data-slot="essay-grade-action" data-question-id="${escapeHtml(q.idSoal)}">
+            <button type="button" data-question-id="${escapeHtml(q.idSoal)}"
+              onclick="openEssayGradingModal(this.dataset.questionId)"
+              class="notion-btn-utility min-h-[34px] py-1 px-3 text-[12px] font-semibold ${essayStatus === 'graded' ? 'text-[#116424] border-[#1aae39]/40 bg-white hover:bg-[#e7f6ea]' : 'text-[#92400e] border-[#f59e0b]/50 bg-white hover:bg-[#fef3c7]'}">
+              ${essayStatus === 'graded' ? 'Edit Nilai Esai' : 'Koreksi dengan Rubrik'}
+            </button>
+          </div>
         </div>
       `
       : (() => {
@@ -863,10 +984,10 @@ export function renderStudentResultDetailBody() {
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#e6e6e6] pb-2.5">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="font-semibold text-[14px] text-[#000000]">Soal No. ${escapeHtml(q.nomorSoal)}</span>
-            <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">${escapeHtml(q.jenisSoal)}</span>${timingBadgeHtml}
+            <span class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6]">${escapeHtml(q.jenisSoal)}</span>${kodeCpmk ? `<span class="notion-pill px-2 py-0.5 bg-[#0075de]/[0.07] text-[#0075de] border border-[#0075de]/25 text-[11px] font-mono">${escapeHtml(kodeCpmk)}</span>` : ''}${timingBadgeHtml}
           </div>
           <div class="flex items-center gap-2.5">
-            <span class="text-[13px] text-[#615d59]">Skor: <strong class="text-[#000000]">${escapeHtml(earnedScore)}</strong> / ${escapeHtml(q.bobot)}</span>${statusBadge}
+            <span class="text-[13px] text-[#615d59]">Skor: <strong class="text-[#000000]">${earnedScore === null ? '-' : escapeHtml(earnedScore)}</strong> / ${escapeHtml(q.bobot)}</span>${statusBadge}
           </div>
         </div>
 
@@ -905,7 +1026,7 @@ export function exportResultsToCsv() {
   rows.forEach(r => {
     const nimVal = resolveStudentNim(r, nimLookup);
     const nilaiAkhir = Number(r.nilaiAkhir) || 0;
-    const statusKkm = nilaiAkhir >= kkmValue ? 'Lulus' : 'Belum Lulus';
+    const statusKkm = getResultGraduationMeta(r, kkmValue).label;
     const vals = hasNim
       ? [r.timestamp, r.namaMahasiswa, nimVal, r.kelas, nilaiAkhir, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, kodeUjian, statusKkm, r.statusPengumpulan || '-']
       : [r.timestamp, r.namaMahasiswa, r.kelas, nilaiAkhir, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, kodeUjian, statusKkm, r.statusPengumpulan || '-'];
@@ -1039,8 +1160,10 @@ export async function exportResultsToExcel() {
     : 0;
   const totalViolations = rows.reduce((acc, r) => acc + (Number(r.pelanggaranTab) || 0), 0);
   const kkmValue = getSafeKkmValue(cfg);
-  const passedCount = rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
-  const passPct = nRows > 0 ? ((passedCount / nRows) * 100).toFixed(1) : '0.0';
+  const pendingCount = rows.filter(r => getResultGraduationMeta(r, kkmValue).isPending).length;
+  const finalRowsCount = nRows - pendingCount;
+  const passedCount = rows.filter(r => getResultGraduationMeta(r, kkmValue).status === 'LULUS').length;
+  const passPct = finalRowsCount > 0 ? ((passedCount / finalRowsCount) * 100).toFixed(1) : '0.0';
 
   showLoader('Menyusun file ExcelJS multi-sheet...');
   try {
@@ -1075,7 +1198,7 @@ export async function exportResultsToExcel() {
     rows.forEach((r, idx) => {
       const nimVal = resolveStudentNim(r, nimLookup);
       const nilaiAkhir = Number(r.nilaiAkhir) || 0;
-      const statusKkm = nilaiAkhir >= kkmValue ? 'Lulus' : 'Belum Lulus';
+      const statusKkm = getResultGraduationMeta(r, kkmValue).label;
       const dataRow = ws1.addRow(hasNim
         ? [idx + 1, sanitizeSpreadsheetCell(r.timestamp || '-'), sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(nimVal || '-'), sanitizeSpreadsheetCell(r.kelas || '-'), nilaiAkhir, statusKkm, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, sanitizeSpreadsheetCell(r.statusPengumpulan || '-'), sanitizeSpreadsheetCell(kodeUjian)]
         : [idx + 1, sanitizeSpreadsheetCell(r.timestamp || '-'), sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-'), nilaiAkhir, statusKkm, Number(r.totalBenar) || 0, Number(r.totalSalah) || 0, Number(r.pelanggaranTab) || 0, sanitizeSpreadsheetCell(r.statusPengumpulan || '-'), sanitizeSpreadsheetCell(kodeUjian)]
@@ -1116,6 +1239,7 @@ export async function exportResultsToExcel() {
       const itemCells = questions.map(q => {
         const qKey = String(q.idSoal ?? '').trim();
         if (!Object.prototype.hasOwnProperty.call(detMap, qKey)) return 'N/A';
+        if (isEssayQuestionType(q.jenisSoal)) return 'ESAI';
         return detMap[qKey]?.benar ? 1 : 0;
       });
       applyExcelDataBorders(ws2.addRow([...idPrefix, ...itemCells, Number(r.totalBenar) || 0, Number(r.nilaiAkhir) || 0]));
@@ -1136,7 +1260,34 @@ export async function exportResultsToExcel() {
       });
       applyExcelDataBorders(ws2.addRow([...idPrefix, ...choiceCells, Number(r.pelanggaranTab) || 0]));
     });
-    autoFitExcelJsColumns(ws2, 8, 32, [1, 2, 4, 8 + rows.length]);
+ws2.addRow([]);
+const tblCRow = ws2.addRow(['TABEL C: MATRIKS SKOR PER BUTIR (KONTINU / POLITOMUS — MENDUKUNG PGK PARSIAL & ESAI)']);
+tblCRow.font = { bold: true };
+applyExcelHeaderStyle(ws2.addRow([...idColsHeader, ...qHeaders, 'Skor PG', 'Skor Esai', 'Nilai Akhir', 'Status Koreksi']));
+rows.forEach((r, idx) => {
+  const detMap = normalizeDetailJawabanMap(r);
+  const idPrefix = hasNim
+    ? [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(resolveStudentNim(r, nimLookup) || '-'), sanitizeSpreadsheetCell(r.kelas || '-')]
+    : [idx + 1, sanitizeSpreadsheetCell(r.namaMahasiswa || '-'), sanitizeSpreadsheetCell(r.kelas || '-')];
+  const scoreCells = questions.map(q => {
+    const qKey = String(q.idSoal ?? '').trim();
+    if (!Object.prototype.hasOwnProperty.call(detMap, qKey)) return 'N/A';
+    const det = detMap[qKey] && typeof detMap[qKey] === 'object' ? detMap[qKey] : {};
+    if (isEssayQuestionType(q.jenisSoal) && getQuestionEssayStatus(q, det) !== 'graded') return 'PENDING';
+    const num = Number(det.skor);
+    return Number.isFinite(num) ? num : (det.benar ? (Number(q.bobot) || 0) : 0);
+  });
+  applyExcelDataBorders(ws2.addRow([
+    ...idPrefix,
+    ...scoreCells,
+    Number(r.skorPg) || 0,
+    Number(r.skorEsai) || 0,
+    Number(r.nilaiAkhir) || 0,
+    sanitizeSpreadsheetCell(r.statusKoreksi || 'SELESAI')
+  ]));
+});
+autoFitExcelJsColumns(ws2, 8, 32, [1, 2, 4, 8 + rows.length, tblCRow.number]);
+
 
     // SHEET 3: MATRIKS JAWABAN & DURASI PER SOAL (#14)
     const wsDurasi = wb.addWorksheet('Jawaban & Durasi per Soal', {
@@ -1163,7 +1314,13 @@ export async function exportResultsToExcel() {
         const det = Object.prototype.hasOwnProperty.call(detMap, qKey) && detMap[qKey] && typeof detMap[qKey] === 'object'
           ? detMap[qKey]
           : null;
-        const jwb = det ? `${det.jawaban || '-'} (${det.benar ? 'B' : 'S'})` : 'N/A';
+        const jwb = !det
+          ? 'N/A'
+          : isEssayQuestionType(q.jenisSoal)
+            ? `Esai (${getQuestionEssayStatus(q, det) === 'graded' ? `${det.skor ?? 0}/${det.skorMaks ?? q.bobot}` : 'Pending'})`
+            : (!det.benar && Number(det.skor) > 0
+                ? `${det.jawaban || '-'} (P:${det.skor})`
+                : `${det.jawaban || '-'} (${det.benar ? 'B' : 'S'})`);
         const sec = Object.prototype.hasOwnProperty.call(waktuMap, qKey) ? waktuMap[qKey] : null;
         if (sec !== null) {
           totalSec += sec;
@@ -1266,8 +1423,10 @@ export function exportResultsToPdf() {
   const meanScore = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2);
   const { min: minScore, max: maxScore } = getNumericMinMax(scores);
   const kkmValue = getSafeKkmValue(cfg);
-  const passedCount = rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length;
-  const passPct = rows.length > 0 ? ((passedCount / rows.length) * 100).toFixed(1) : '0.0';
+  ingCount = rows.filter(r => getResultGraduationMeta(r, kkmValue).isPending).length;
+  const finalCount = rows.length - pendingCount;
+  const passedCount = rows.filter(r => getResultGraduationMeta(r, kkmValue).status === 'LULUS').length;
+  const passPct = finalCount > 0 ? ((passedCount / finalCount) * 100).toFixed(1) : '0.0';
 
   const doc = new jspdfLib.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   doc.setFontSize(13);
@@ -1297,7 +1456,7 @@ export function exportResultsToPdf() {
   const body = rows.map((r, idx) => {
     const nimVal = resolveStudentNim(r, nimLookup) || '-';
     const nilaiAkhir = Number(r.nilaiAkhir) || 0;
-    const statusKkm = nilaiAkhir >= kkmValue ? 'Lulus' : 'Belum';
+    const statusKkm = getResultGraduationMeta(r, kkmValue).shortLabel;
     const bs = `${Number(r.totalBenar) || 0} / ${Number(r.totalSalah) || 0}`;
     const viol = `${Number(r.pelanggaranTab) || 0}x`;
     return hasNim
@@ -1648,6 +1807,42 @@ function ensureItemAnalysisEnhancementsUi() {
     }
   }
 
+  if (panel && tableCard && !document.getElementById('analysis-cpmk-panel')) {
+    const cpmkCard = document.createElement('div');
+    cpmkCard.id = 'analysis-cpmk-panel';
+    cpmkCard.className = 'notion-card p-5 space-y-4';
+    cpmkCard.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="notion-eyebrow uppercase text-[#31302e] flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-[#1aae39]"></span>
+              <span>Analisis Ketercapaian CPMK</span>
+            </h3>
+            <span id="analysis-cpmk-summary-badge" class="notion-pill px-2.5 py-0.5 bg-[#f6f5f4] border border-[#e6e6e6] text-[#31302e] text-[11px] font-semibold">-</span>
+          </div>
+          <p class="text-[12px] text-[#615d59] mt-0.5">
+            Capaian dihitung dari skor final tiap butir soal (PG, PGK, dan Esai yang sudah dikoreksi).
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="filter-cpmk-class" onchange="renderCpmkAnalysisPanel()"
+            class="notion-input px-3 py-1.5 text-[13px] min-h-[38px]">
+            <option value="">Semua Kelas</option>
+          </select>
+          <button type="button" onclick="exportCpmkToCsv()"
+            class="notion-btn-utility min-h-[38px] py-1.5 px-3 text-[13px] text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1]">
+            Ekspor CSV CPMK
+          </button>
+        </div>
+      </div>
+      <div id="analysis-cpmk-body"></div>
+    `;
+    if (tableCard.parentNode) {
+      tableCard.parentNode.insertBefore(cpmkCard, tableCard);
+    }
+  }
+
   if (!document.getElementById('modal-item-analysis-chart')) {
     const modalWrap = document.createElement('div');
     modalWrap.innerHTML = `
@@ -1727,7 +1922,7 @@ export function renderItemAnalysisTable() {
   } else {
     warnBox.classList.add('hidden');
   }
-
+  renderCpmkAnalysisPanel();
   const allItems = Array.isArray(analysis.items) ? analysis.items : [];
 
   const isRejectedStatus = (s) => s.includes('ditolak') || s.includes('tidak diterima');
@@ -1779,6 +1974,7 @@ export function renderItemAnalysisTable() {
   const filteredItems = allItems
     .map((item, originalIdx) => ({ item, originalIdx }))
     .filter(({ item }) => {
+      const statusLower = String(item.statusButir || '').toLowerCase();
       const isRej = statusLower.includes('ditolak') || statusLower.includes('tidak diterima');
       if (ANALYSIS_FILTER_STATUS === 'diterima' && (!statusLower.includes('diterima') || isRej)) return false;
       if (ANALYSIS_FILTER_STATUS === 'revisi' && (!statusLower.includes('revisi') || isRej)) return false;
@@ -1800,6 +1996,7 @@ export function renderItemAnalysisTable() {
   tbody.innerHTML = filteredItems.map(({ item, originalIdx }) => {
     const qMeta = getQuestionMetaById(item.idSoal);
     const metrics = computeDetailedDistractorMetrics(item, qMeta, analysis.jumlahPeserta);
+    const isEssayItem = isEssayQuestionType(qMeta?.jenisSoal) || String(item.tipeAnalisis || '').toUpperCase() === 'ESAI';
     const rtStats = computeItemResponseTimeStats(item.idSoal);
     const rtBadgeHtml = rtStats.count > 0
       ? `<span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#31302e] border border-[#e6e6e6] text-[11px] font-mono inline-flex items-center gap-1"
@@ -1873,7 +2070,6 @@ export function openItemAnalysisChartModal(itemIdx) {
   const item = analysis.items[itemIdx];
   const qMeta = getQuestionMetaById(item.idSoal);
   const metrics = computeDetailedDistractorMetrics(item, qMeta, analysis.jumlahPeserta);
-    const isEssayItem = isEssayQuestionType(qMeta?.jenisSoal);
   const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
   document.getElementById('ichart-modal-title').textContent = `Grafik Analisis Soal No. ${item.nomorSoal}`;
@@ -1888,7 +2084,7 @@ export function openItemAnalysisChartModal(itemIdx) {
   if (prevBtn) prevBtn.disabled = itemIdx <= 0;
   if (nextBtn) nextBtn.disabled = itemIdx >= analysis.items.length - 1;
 
-  const isEssayItem = isEssayQuestionType(qMeta?.jenisSoal);
+  const isEssayItem = isEssayQuestionType(qMeta?.jenisSoal) || String(item.tipeAnalisis || '').toUpperCase() === 'ESAI';
   const distractorAlerts = [];
   if (!isEssayItem) {
     metrics.options.forEach(opt => {
@@ -2044,6 +2240,781 @@ window.filterItemAnalysisList = filterItemAnalysisList;
 window.openItemAnalysisChartModal = openItemAnalysisChartModal;
 window.navigateItemAnalysisChartModal = navigateItemAnalysisChartModal;
 window.closeItemAnalysisChartModal = closeItemAnalysisChartModal;
+
+// =========================================================================
+// GELOMBANG 3: MODAL KOREKSI RUBRIK ESAI (z-[75], SINKRON api/cbt.js 5C)
+// =========================================================================
+let ESSAY_GRADING_CONTEXT = null;
+
+function syncOpenDetailModalSummary(record) {
+  if (!record) return;
+  const cfg = APP_STATE.adminData?.config || {};
+  const kkmVal = getSafeKkmValue(cfg);
+  const gradMeta = getResultGraduationMeta(record, kkmVal);
+  const jmlEsai = Number(record.jumlahSoalEsai) || 0;
+  const esaiDone = Number(record.esaiSudahDikoreksi) || 0;
+  const essayNote = jmlEsai > 0
+    ? (gradMeta.isPending
+        ? ` • Esai: ${esaiDone}/${jmlEsai} dikoreksi (Menunggu Final)`
+        : ` • Esai: ${esaiDone}/${jmlEsai} selesai${record.dikoreksiOleh ? ` (${record.dikoreksiOleh})` : ''}`)
+    : '';
+
+  const subtitleEl = document.getElementById('detail-modal-subtitle');
+  if (subtitleEl) {
+    subtitleEl.textContent = `[${cfg.kodeUjian || record.kodeSesi || '-'}] ${cfg.namaMapel || 'Mata Kuliah'} • Dikumpulkan: ${record.timestamp} (${record.statusPengumpulan})${essayNote}`;
+  }
+  const scoreEl = document.getElementById('detail-modal-score');
+  if (scoreEl) scoreEl.textContent = gradMeta.isPending ? `${record.nilaiAkhir} *` : record.nilaiAkhir;
+  const correctEl = document.getElementById('detail-modal-correct');
+  if (correctEl) correctEl.textContent = record.totalBenar;
+  const wrongEl = document.getElementById('detail-modal-wrong');
+  if (wrongEl) wrongEl.textContent = record.totalSalah;
+}
+
+function getNormalizedQuestionRubrik(q) {
+  const raw = q?.rubrikPenilaian ?? q?.rubrik_penilaian ?? [];
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null;
+      const kriteria = String(item.kriteria || item.nama || item.aspek || '').trim();
+      if (!kriteria) return null;
+      return {
+        id: String(item.id || `K${idx + 1}`).trim() || `K${idx + 1}`,
+        kriteria,
+        deskripsi: String(item.deskripsi || item.keterangan || '').trim(),
+        skorMaksimal: Math.max(0, Number(item.skorMaksimal ?? item.skor_maksimal ?? item.maxScore ?? 0) || 0)
+      };
+    })
+    .filter(Boolean);
+}
+
+function computeRubrikPreviewScore(rubrikList, skorRubrikMap, bobot) {
+  const safeBobot = Number(bobot) || 0;
+  let sum = 0;
+  let maxSum = 0;
+  let allFilled = rubrikList.length > 0;
+  let outOfRangeLabel = '';
+
+  rubrikList.forEach(crit => {
+    const cMax = Number(crit.skorMaksimal) || 0;
+    maxSum += cMax;
+    const raw = skorRubrikMap ? skorRubrikMap[crit.id] : undefined;
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      allFilled = false;
+      return;
+    }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || (cMax > 0 && n > cMax)) {
+      allFilled = false;
+      outOfRangeLabel = `Kriteria "${crit.kriteria}" harus 0–${cMax}`;
+      return;
+    }
+    sum += n;
+  });
+
+  if (!allFilled) {
+    return {
+      valid: false,
+      sum: Math.round(sum * 100) / 100,
+      maxSum: Math.round(maxSum * 100) / 100,
+      scaled: null,
+      outOfRangeLabel
+    };
+  }
+  const scaled = (maxSum > 0 && Math.abs(maxSum - safeBobot) > 0.01)
+    ? Math.round((sum / maxSum) * safeBobot * 100) / 100
+    : Math.round(Math.min(safeBobot, sum) * 100) / 100;
+  return {
+    valid: true,
+    sum: Math.round(sum * 100) / 100,
+    maxSum: Math.round(maxSum * 100) / 100,
+    scaled,
+    outOfRangeLabel: ''
+  };
+}
+
+function ensureEssayGradingModalUi() {
+  if (document.getElementById('modal-essay-grading')) return;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div id="modal-essay-grading" onclick="if(event.target === this) closeEssayGradingModal()"
+      class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-[75] flex items-center justify-center p-4">
+      <div class="notion-modal max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden bg-white">
+        <div class="px-6 py-4 bg-white border-b border-[#e6e6e6] flex items-start justify-between gap-4 shrink-0">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#f59e0b]"></span>
+              <h3 class="notion-title text-[#000000]">Koreksi Rubrik Esai</h3>
+              <span id="egrad-modal-status-pill" class="notion-pill px-2.5 py-0.5 bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/40 text-[11px] font-semibold">-</span>
+            </div>
+            <p id="egrad-modal-subtitle" class="text-[13px] text-[#615d59] mt-0.5">-</p>
+          </div>
+          <button type="button" onclick="closeEssayGradingModal()"
+            class="notion-btn-utility px-2.5 py-1.5 text-[13px] shrink-0">Tutup</button>
+        </div>
+
+        <form id="egrad-form" onsubmit="submitEssayGrades(event)" class="flex flex-col flex-1 min-h-0">
+          <div id="egrad-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-5 flex-1"></div>
+
+          <div class="px-6 py-3.5 bg-[#f6f5f4] border-t border-[#e6e6e6] flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <span id="egrad-modal-footer-note" class="text-[12.5px] text-[#615d59]">Anda dapat menyimpan per butir soal atau sekaligus.</span>
+            <div class="flex items-center gap-2.5">
+              <button type="button" onclick="closeEssayGradingModal()" class="notion-btn-secondary py-2 px-4 text-[14px]">Batal</button>
+              <button type="submit" id="egrad-submit-all-btn" class="notion-btn-primary py-2 px-5 text-[14px]">Simpan Semua yang Terisi</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(wrap.firstElementChild);
+}
+
+export function openEssayGradingModalFromRow(filteredIdx) {
+  const record = UI_STATE.currentFilteredResults?.[filteredIdx];
+  if (!record) return;
+  openEssayGradingModal(null, record);
+}
+
+export function openEssayGradingModal(focusQuestionId = null, explicitRecord = null) {
+  ensureEssayGradingModalUi();
+  const record = explicitRecord || UI_STATE.activeDetailResult;
+  if (!record) {
+    showToast('Pilih peserta terlebih dahulu untuk mengoreksi esai.', 'warning');
+    return;
+  }
+
+  const allQuestions = (Array.isArray(APP_STATE.adminData?.questions) ? APP_STATE.adminData.questions : [])
+    .slice()
+    .sort((a, b) => (Number(a.nomorSoal) || 0) - (Number(b.nomorSoal) || 0));
+  const detailMap = normalizeDetailJawabanMap(record);
+  const hasAnyDetail = Object.keys(detailMap).length > 0;
+
+  const essayQuestions = allQuestions.filter(q => {
+    if (!isEssayQuestionType(q.jenisSoal)) return false;
+    const qKey = String(q.idSoal ?? '').trim();
+    return !hasAnyDetail || Object.prototype.hasOwnProperty.call(detailMap, qKey);
+  });
+
+  if (essayQuestions.length === 0) {
+    showToast('Tidak ada butir soal esai pada paket ujian peserta ini.', 'info');
+    return;
+  }
+
+  const targetList = focusQuestionId
+    ? essayQuestions.filter(q => String(q.idSoal ?? '').trim() === String(focusQuestionId).trim())
+    : essayQuestions;
+  const displayQuestions = targetList.length > 0 ? targetList : essayQuestions;
+
+  ESSAY_GRADING_CONTEXT = {
+    record,
+    essayQuestionIds: essayQuestions.map(q => String(q.idSoal ?? '').trim()),
+    displayQuestionIds: displayQuestions.map(q => String(q.idSoal ?? '').trim())
+  };
+
+  const nimVal = resolveStudentNim(record);
+  const gradedCount = essayQuestions.filter(q => getQuestionEssayStatus(q, detailMap[String(q.idSoal ?? '').trim()] || {}) === 'graded').length;
+  document.getElementById('egrad-modal-subtitle').textContent =
+    `${record.namaMahasiswa || '-'}${nimVal ? ` (NIM: ${nimVal})` : ''} • ${record.kelas || '-'} • Total Esai Terkoreksi: ${gradedCount}/${essayQuestions.length}`;
+
+  const pillEl = document.getElementById('egrad-modal-status-pill');
+  if (pillEl) {
+    const isAllDone = gradedCount === essayQuestions.length;
+    pillEl.textContent = isAllDone ? 'Semua Dinilai' : `${gradedCount}/${essayQuestions.length} Dinilai`;
+    pillEl.className = isAllDone
+      ? 'notion-pill px-2.5 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 text-[11px] font-semibold'
+      : 'notion-pill px-2.5 py-0.5 bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/40 text-[11px] font-semibold';
+  }
+
+  const bodyEl = document.getElementById('egrad-modal-body');
+  bodyEl.innerHTML = displayQuestions.map(q => {
+    const qKey = String(q.idSoal ?? '').trim();
+    const det = detailMap[qKey] && typeof detailMap[qKey] === 'object' ? detailMap[qKey] : {};
+    const bobot = Number(q.bobot) || 0;
+    const rubrikList = getNormalizedQuestionRubrik(q);
+    const hasRubrik = rubrikList.length > 0;
+    const savedRubrik = det.skorRubrik && typeof det.skorRubrik === 'object' && !Array.isArray(det.skorRubrik)
+      ? det.skorRubrik
+      : {};
+    const isGraded = getQuestionEssayStatus(q, det) === 'graded';
+    const useManualInitially = hasRubrik && isGraded && Object.keys(savedRubrik).length === 0;
+    const savedScore = det.skor !== null && det.skor !== undefined && String(det.skor).trim() !== '' ? String(det.skor) : '';
+    const panduan = String(q.panduanKoreksi ?? q.panduan_koreksi ?? '').trim();
+    const studentAns = det.jawaban && det.jawaban !== '-' ? String(det.jawaban) : '(Tidak Dijawab)';
+    const maxRubrikSum = rubrikList.reduce((s, c) => s + (Number(c.skorMaksimal) || 0), 0);
+    const willScale = hasRubrik && maxRubrikSum > 0 && Math.abs(maxRubrikSum - bobot) > 0.01;
+    const previewInit = hasRubrik && !useManualInitially
+      ? computeRubrikPreviewScore(rubrikList, savedRubrik, bobot)
+      : null;
+
+    const rubrikTableHtml = hasRubrik
+      ? `
+        <div class="space-y-2 ${useManualInitially ? 'hidden' : ''}" data-egrad-rubrik-panel>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#615d59]">
+            <span class="font-semibold uppercase tracking-wide text-[#31302e]">Rubrik Penilaian Kriteria</span>
+            <span>${willScale ? `Total rubrik (${maxRubrikSum}) akan diskalakan proporsional ke bobot ${bobot}.` : `Total maksimal rubrik: ${maxRubrikSum} / bobot soal ${bobot}.`}</span>
+          </div>
+          <div class="space-y-2">
+            ${rubrikList.map(crit => {
+              const curVal = savedRubrik[crit.id] !== undefined && savedRubrik[crit.id] !== null ? String(savedRubrik[crit.id]) : '';
+              return `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-[8px] border border-[#e6e6e6] bg-[#fafafa]">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[13px] font-semibold text-[#000000]">${escapeHtml(crit.kriteria)} <span class="font-mono font-normal text-[#615d59]">(Maks ${escapeHtml(crit.skorMaksimal)})</span></div>
+                    ${crit.deskripsi ? `<div class="text-[12px] text-[#615d59] mt-0.5">${escapeHtml(crit.deskripsi)}</div>` : ''}
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <input type="number" step="0.01" min="0" ${crit.skorMaksimal > 0 ? `max="${escapeHtml(crit.skorMaksimal)}"` : ''}
+                      value="${escapeHtml(curVal)}"
+                      placeholder="0–${escapeHtml(crit.skorMaksimal)}"
+                      data-crit-id="${escapeHtml(crit.id)}"
+                      data-crit-max="${escapeHtml(crit.skorMaksimal)}"
+                      data-crit-label="${escapeHtml(crit.kriteria)}"
+                      oninput="handleEssayRubrikInput(this)"
+                      class="egrad-rubrik-input notion-input w-24 px-2.5 py-1.5 text-[13px] text-right font-mono" />
+                    <button type="button" data-fill-val="${escapeHtml(crit.skorMaksimal)}"
+                      onclick="const inp=this.previousElementSibling; inp.value=this.dataset.fillVal; handleEssayRubrikInput(inp);"
+                      title="Isi skor maksimal kriteria ini"
+                      class="notion-btn-utility min-h-[34px] px-2 py-1 text-[11px]">Maks</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div data-egrad-preview class="text-[12.5px] px-3 py-2 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[#31302e]">
+            ${previewInit && previewInit.valid
+              ? `Skor Akhir Soal (otomatis): <strong class="text-[#0075de]">${previewInit.scaled}</strong> / ${escapeHtml(bobot)}${willScale ? ` (dari total rubrik ${previewInit.sum}/${previewInit.maxSum})` : ''}`
+              : 'Isi seluruh kriteria rubrik untuk melihat kalkulasi skor otomatis.'}
+          </div>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="egrad-card border border-[#e6e6e6] rounded-[12px] p-4 sm:p-5 space-y-3.5 bg-white"
+        data-question-id="${escapeHtml(qKey)}"
+        data-nomor-soal="${escapeHtml(q.nomorSoal)}"
+        data-bobot="${escapeHtml(bobot)}"
+        data-has-rubrik="${hasRubrik ? '1' : '0'}"
+        data-manual-override="${useManualInitially ? '1' : '0'}">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#e6e6e6] pb-2.5">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-semibold text-[14.5px] text-[#000000]">Soal No. ${escapeHtml(q.nomorSoal)}</span>
+            <span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] border border-[#e6e6e6] text-[#615d59] text-[11px]">Bobot Maks: ${escapeHtml(bobot)}</span>
+            ${q.kodeCpmk ? `<span class="notion-pill px-2 py-0.5 bg-[#0075de]/[0.07] text-[#0075de] border border-[#0075de]/25 text-[11px] font-mono">${escapeHtml(q.kodeCpmk)}</span>` : ''}
+            <span class="notion-pill px-2 py-0.5 text-[11px] font-semibold ${isGraded ? 'bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30' : 'bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/40'}">
+              ${isGraded ? `Sudah Dinilai (${escapeHtml(savedScore)}/${escapeHtml(bobot)})` : 'Menunggu Koreksi'}
+            </span>
+          </div>
+          <button type="button" data-question-id="${escapeHtml(qKey)}"
+            onclick="saveSingleEssayGrade(this.dataset.questionId)"
+            class="notion-btn-utility min-h-[34px] py-1 px-3 text-[12px] text-[#0075de] border-[#0075de]/30 bg-[#0075de]/[0.04] hover:bg-[#0075de]/[0.1] font-semibold">
+            Simpan Butir Ini
+          </button>
+        </div>
+
+        <div class="text-[13.5px] text-[#000000] leading-relaxed whitespace-pre-line">${escapeHtml(q.teksSoal || '')}</div>
+
+        ${panduan ? `
+          <div class="rounded-[8px] border border-[#0075de]/25 bg-[#0075de]/[0.04] p-3 text-[12.5px] text-[#31302e]">
+            <strong class="text-[#0075de]">Panduan Koreksi:</strong>
+            <span class="whitespace-pre-line">${escapeHtml(panduan)}</span>
+          </div>
+        ` : ''}
+
+        <div class="rounded-[10px] border border-[#e6e6e6] bg-[#fafafa] p-3.5 space-y-1">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-[#615d59]">Jawaban Peserta</div>
+          <div class="text-[13.5px] text-[#000000] leading-relaxed whitespace-pre-line break-words max-h-56 overflow-y-auto">${escapeHtml(studentAns)}</div>
+        </div>
+
+        ${rubrikTableHtml}
+
+        ${hasRubrik ? `
+          <label class="inline-flex items-center gap-2 text-[12.5px] text-[#31302e] cursor-pointer select-none">
+            <input type="checkbox" class="w-4 h-4 rounded accent-[#0075de]" ${useManualInitially ? 'checked' : ''}
+              onchange="toggleEssayManualOverride(this)" />
+            <span>Override skor total manual (tanpa memakai rubrik)</span>
+          </label>
+        ` : ''}
+
+        <div class="flex flex-wrap items-center gap-3 ${hasRubrik && !useManualInitially ? 'hidden' : ''}" data-egrad-manual-panel>
+          <label class="text-[13px] font-semibold text-[#31302e]">Skor Manual (0–${escapeHtml(bobot)}):</label>
+          <input type="number" step="0.01" min="0" max="${escapeHtml(bobot)}"
+            value="${escapeHtml(savedScore)}"
+            placeholder="0–${escapeHtml(bobot)}"
+            class="egrad-manual-score notion-input w-28 px-3 py-1.5 text-[13.5px] font-mono text-right" />
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-[12px] font-semibold uppercase tracking-wide text-[#615d59]">Catatan / Umpan Balik Koreksi (Opsional)</label>
+          <textarea rows="2" maxlength="2000"
+            placeholder="Catatan alasan pemberian skor atau saran perbaikan..."
+            class="egrad-note notion-input w-full px-3 py-2 text-[13px]">${escapeHtml(det.catatanKoreksi || '')}</textarea>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('modal-essay-grading').classList.remove('hidden');
+}
+
+export function closeEssayGradingModal() {
+  const modal = document.getElementById('modal-essay-grading');
+  if (modal) modal.classList.add('hidden');
+  const bodyEl = document.getElementById('egrad-modal-body');
+  if (bodyEl) bodyEl.innerHTML = '';
+  ESSAY_GRADING_CONTEXT = null;
+}
+
+export function toggleEssayManualOverride(checkboxEl) {
+  const card = checkboxEl.closest('.egrad-card');
+  if (!card) return;
+  const isManual = Boolean(checkboxEl.checked);
+  card.dataset.manualOverride = isManual ? '1' : '0';
+  card.querySelector('[data-egrad-rubrik-panel]')?.classList.toggle('hidden', isManual);
+  card.querySelector('[data-egrad-manual-panel]')?.classList.toggle('hidden', !isManual);
+}
+
+export function handleEssayRubrikInput(inputEl) {
+  const card = inputEl.closest('.egrad-card');
+  if (!card) return;
+  const bobot = Number(card.dataset.bobot) || 0;
+  const inputs = Array.from(card.querySelectorAll('.egrad-rubrik-input'));
+  const rubrikList = inputs.map(inp => ({
+    id: inp.dataset.critId,
+    kriteria: inp.dataset.critLabel || inp.dataset.critId,
+    skorMaksimal: Number(inp.dataset.critMax) || 0
+  }));
+  const map = {};
+  inputs.forEach(inp => {
+    map[inp.dataset.critId] = inp.value;
+  });
+
+  const preview = computeRubrikPreviewScore(rubrikList, map, bobot);
+  const previewEl = card.querySelector('[data-egrad-preview]');
+  if (!previewEl) return;
+
+  if (preview.outOfRangeLabel) {
+    previewEl.innerHTML = `<span class="text-[#793400] font-semibold">${escapeHtml(preview.outOfRangeLabel)}</span>`;
+    return;
+  }
+  if (!preview.valid) {
+    previewEl.textContent = `Progres sementara total rubrik: ${preview.sum} / ${preview.maxSum}. Lengkapi semua kriteria.`;
+    return;
+  }
+  const willScale = preview.maxSum > 0 && Math.abs(preview.maxSum - bobot) > 0.01;
+  previewEl.innerHTML = `Skor Akhir Soal (otomatis): <strong class="text-[#0075de]">${preview.scaled}</strong> / ${escapeHtml(bobot)}${willScale ? ` (diskalakan dari ${preview.sum}/${preview.maxSum})` : ''}`;
+}
+
+function collectEssayGradeFromCard(card, allowEmpty) {
+  const qId = card.dataset.questionId;
+  const nomorSoal = card.dataset.nomorSoal || qId;
+  const bobot = Number(card.dataset.bobot) || 0;
+  const hasRubrik = card.dataset.hasRubrik === '1';
+  const useManual = !hasRubrik || card.dataset.manualOverride === '1';
+  const catatanKoreksi = String(card.querySelector('.egrad-note')?.value || '').trim().slice(0, 2000);
+
+  if (useManual) {
+    const rawVal = String(card.querySelector('.egrad-manual-score')?.value ?? '').trim();
+    if (!rawVal) {
+      if (allowEmpty) return { skipped: true };
+      return { error: `Skor manual Soal No. ${nomorSoal} belum diisi.` };
+    }
+    const parsed = Number(rawVal);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > bobot) {
+      return { error: `Skor manual Soal No. ${nomorSoal} harus antara 0 hingga ${bobot}.` };
+    }
+    return { qId, data: { skor: Math.round(parsed * 100) / 100, skorRubrik: {}, catatanKoreksi } };
+  }
+
+  const inputs = Array.from(card.querySelectorAll('.egrad-rubrik-input'));
+  const filledCount = inputs.filter(inp => String(inp.value ?? '').trim() !== '').length;
+  if (filledCount === 0 && allowEmpty) return { skipped: true };
+
+  const skorRubrik = {};
+  for (const inp of inputs) {
+    const rawVal = String(inp.value ?? '').trim();
+    const label = inp.dataset.critLabel || inp.dataset.critId;
+    const cMax = Number(inp.dataset.critMax) || 0;
+    if (!rawVal) {
+      return { error: `Kriteria "${label}" pada Soal No. ${nomorSoal} belum diisi.` };
+    }
+    const parsed = Number(rawVal);
+    if (!Number.isFinite(parsed) || parsed < 0 || (cMax > 0 && parsed > cMax)) {
+      return { error: `Skor kriteria "${label}" pada Soal No. ${nomorSoal} harus 0 hingga ${cMax}.` };
+    }
+    skorRubrik[inp.dataset.critId] = Math.round(parsed * 100) / 100;
+  }
+
+  return { qId, data: { skorRubrik, catatanKoreksi } };
+}
+
+async function sendEssayGradesToServer(gradesPayload, closeOnSuccess) {
+  const ctx = ESSAY_GRADING_CONTEXT;
+  if (!ctx?.record) return;
+  const record = ctx.record;
+
+  showLoader('Menyimpan nilai koreksi esai & menghitung ulang CPMK...');
+  try {
+    const res = await runServer('gradeEssaySubmission', APP_STATE.token, {
+      resultId: record.id || '',
+      idSesi: record.idSesi || '',
+      grades: gradesPayload
+    });
+
+    if (!res || !res.success) {
+      hideLoader();
+      showToast((res && res.message) || 'Gagal menyimpan nilai koreksi esai.', 'error');
+      return;
+    }
+
+    if (res.updatedResult && typeof res.updatedResult === 'object') {
+      const matchFn = (r) => (
+        (record.id && r.id && String(r.id) === String(record.id)) ||
+        (record.idSesi && r.idSesi && String(r.idSesi) === String(record.idSesi))
+      );
+      if (Array.isArray(APP_STATE.adminData?.results)) {
+        const hit = APP_STATE.adminData.results.find(matchFn);
+        if (hit) Object.assign(hit, res.updatedResult);
+      }
+      if (UI_STATE.activeDetailResult && matchFn(UI_STATE.activeDetailResult)) {
+        Object.assign(UI_STATE.activeDetailResult, res.updatedResult);
+      }
+      Object.assign(record, res.updatedResult);
+    }
+
+    const expectedCount = Array.isArray(APP_STATE.adminData?.results) ? APP_STATE.adminData.results.length : 0;
+    if (res.analysis && Array.isArray(res.analysis.items) && (res.analysis.jumlahPeserta > 0 || expectedCount === 0)) {
+      APP_STATE.adminData.analysis = res.analysis;
+    }
+    if (res.cpmkAnalysis && typeof res.cpmkAnalysis === 'object') {
+      APP_STATE.adminData.cpmkAnalysis = res.cpmkAnalysis;
+    }
+
+    renderResultsTable();
+    renderItemAnalysisTable();
+
+    const detailModal = document.getElementById('modal-result-detail');
+    if (detailModal && !detailModal.classList.contains('hidden') && UI_STATE.activeDetailResult) {
+      syncOpenDetailModalSummary(UI_STATE.activeDetailResult);
+      renderStudentResultDetailBody();
+    }
+
+    hideLoader();
+    showToast(res.message || 'Nilai koreksi esai berhasil disimpan.', 'success');
+
+    if (closeOnSuccess) {
+      closeEssayGradingModal();
+    } else {
+      const stayFocus = ctx.displayQuestionIds.length === 1 ? ctx.displayQuestionIds[0] : null;
+      openEssayGradingModal(stayFocus, record);
+    }
+  } catch (err) {
+    hideLoader();
+    if (err?.isSessionExpired) return;
+    showToast('Gagal menyimpan nilai koreksi esai: ' + (err?.message || String(err)), 'error');
+  }
+}
+
+export async function saveSingleEssayGrade(questionId) {
+  const cards = Array.from(document.querySelectorAll('#egrad-modal-body .egrad-card'));
+  const card = cards.find(el => el.dataset.questionId === String(questionId));
+  if (!card) return;
+  const collected = collectEssayGradeFromCard(card, false);
+  if (collected.error) {
+    showToast(collected.error, 'warning');
+    return;
+  }
+  await sendEssayGradesToServer({ [collected.qId]: collected.data }, false);
+}
+
+export async function submitEssayGrades(event) {
+  if (event) event.preventDefault();
+  const cards = Array.from(document.querySelectorAll('#egrad-modal-body .egrad-card'));
+  if (cards.length === 0) return;
+
+  const grades = {};
+  for (const card of cards) {
+    const collected = collectEssayGradeFromCard(card, cards.length > 1);
+    if (collected.error) {
+      showToast(collected.error, 'warning');
+      return;
+    }
+    if (!collected.skipped) {
+      grades[collected.qId] = collected.data;
+    }
+  }
+
+  if (Object.keys(grades).length === 0) {
+    showToast('Isi minimal satu skor butir esai sebelum menyimpan.', 'warning');
+    return;
+  }
+  await sendEssayGradesToServer(grades, true);
+}
+
+window.openEssayGradingModal = openEssayGradingModal;
+window.openEssayGradingModalFromRow = openEssayGradingModalFromRow;
+window.closeEssayGradingModal = closeEssayGradingModal;
+window.handleEssayRubrikInput = handleEssayRubrikInput;
+window.toggleEssayManualOverride = toggleEssayManualOverride;
+window.saveSingleEssayGrade = saveSingleEssayGrade;
+window.submitEssayGrades = submitEssayGrades;
+
+// =========================================================================
+// GELOMBANG 4: PANEL ANALISIS KETERCAPAIAN CPMK (CLIENT AGGREGATION AMAN)
+// =========================================================================
+function computeClientCpmkBreakdown(classFilter = '') {
+  const questions = Array.isArray(APP_STATE.adminData?.questions) ? APP_STATE.adminData.questions : [];
+  const allResults = Array.isArray(APP_STATE.adminData?.results) ? APP_STATE.adminData.results : [];
+  const kkmValue = getSafeKkmValue(APP_STATE.adminData?.config);
+  const targetResults = classFilter
+    ? allResults.filter(r => String(r.kelas || '') === classFilter)
+    : allResults;
+
+  const map = new Map();
+  const ensureBucket = (kode, indikator = '') => {
+    const key = String(kode || '').trim().toUpperCase();
+    if (!key) return null;
+    if (!map.has(key)) {
+      map.set(key, {
+        kodeCpmk: key,
+        indikator: String(indikator || '').trim(),
+        jumlahSoalPg: 0,
+        jumlahSoalEsai: 0,
+        bobotTotal: 0,
+        finalScores: [],
+        pendingCount: 0,
+        tuntasCount: 0
+      });
+    } else if (!map.get(key).indikator && indikator) {
+      map.get(key).indikator = String(indikator).trim();
+    }
+    return map.get(key);
+  };
+
+  questions.forEach(q => {
+    const bucket = ensureBucket(q.kodeCpmk, q.indikatorCpmk);
+    if (!bucket) return;
+    if (isEssayQuestionType(q.jenisSoal)) bucket.jumlahSoalEsai += 1;
+    else bucket.jumlahSoalPg += 1;
+    bucket.bobotTotal += Number(q.bobot) || 0;
+  });
+
+  targetResults.forEach(r => {
+    const rekap = r.rekapCpmk && typeof r.rekapCpmk === 'object' && !Array.isArray(r.rekapCpmk)
+      ? r.rekapCpmk
+      : null;
+
+    if (rekap && Object.keys(rekap).length > 0) {
+      Object.values(rekap).forEach(entry => {
+        if (!entry || typeof entry !== 'object') return;
+        const bucket = ensureBucket(entry.kodeCpmk, entry.indikator);
+        if (!bucket) return;
+        const isPending = entry.status === 'MENUNGGU_KOREKSI' || (Number(entry.jumlahEsaiPending) || 0) > 0 || entry.persentase === null || entry.persentase === undefined;
+        if (isPending) {
+          bucket.pendingCount += 1;
+        } else {
+          const pct = Number(entry.persentase);
+          if (Number.isFinite(pct)) {
+            bucket.finalScores.push(pct);
+            if (pct >= kkmValue) bucket.tuntasCount += 1;
+          }
+        }
+      });
+      return;
+    }
+
+    // Fallback data lama tanpa kolom rekap_cpmk
+    const detMap = normalizeDetailJawabanMap(r);
+    const local = {};
+    questions.forEach(q => {
+      const kode = String(q.kodeCpmk || '').trim().toUpperCase();
+      if (!kode) return;
+      const qKey = String(q.idSoal ?? '').trim();
+      if (!Object.prototype.hasOwnProperty.call(detMap, qKey)) return;
+      const det = detMap[qKey] && typeof detMap[qKey] === 'object' ? detMap[qKey] : {};
+      if (!local[kode]) local[kode] = { earned: 0, max: 0, pending: false, indikator: q.indikatorCpmk || '' };
+      const bobot = Number(q.bobot) || 0;
+      local[kode].max += bobot;
+      if (isEssayQuestionType(q.jenisSoal)) {
+        if (getQuestionEssayStatus(q, det) === 'graded' && Number.isFinite(Number(det.skor))) {
+          local[kode].earned += Math.max(0, Math.min(bobot > 0 ? bobot : Number(det.skor), Number(det.skor)));
+        } else {
+          local[kode].pending = true;
+        }
+      } else {
+        local[kode].earned += Math.max(0, Number(det.skor) || (det.benar ? bobot : 0));
+      }
+    });
+
+    Object.entries(local).forEach(([kode, stat]) => {
+      const bucket = ensureBucket(kode, stat.indikator);
+      if (!bucket) return;
+      if (stat.pending) {
+        bucket.pendingCount += 1;
+      } else if (stat.max > 0) {
+        const pct = Math.round((stat.earned / stat.max) * 10000) / 100;
+        bucket.finalScores.push(pct);
+        if (pct >= kkmValue) bucket.tuntasCount += 1;
+      }
+    });
+  });
+
+  const rows = Array.from(map.values())
+    .sort((a, b) => a.kodeCpmk.localeCompare(b.kodeCpmk, 'id', { numeric: true, sensitivity: 'base' }))
+    .map(b => {
+      const nFinal = b.finalScores.length;
+      const meanPct = nFinal > 0 ? Math.round((b.finalScores.reduce((s, v) => s + v, 0) / nFinal) * 100) / 100 : null;
+      const { min, max } = nFinal > 0 ? getNumericMinMax(b.finalScores) : { min: null, max: null };
+      const tuntasPct = nFinal > 0 ? Math.round((b.tuntasCount / nFinal) * 1000) / 10 : null;
+      return {
+        ...b,
+        bobotTotal: Math.round(b.bobotTotal * 100) / 100,
+        respondenFinal: nFinal,
+        meanPct,
+        minPct: min !== null ? Math.round(min * 100) / 100 : null,
+        maxPct: max !== null ? Math.round(max * 100) / 100 : null,
+        tuntasPct
+      };
+    });
+
+  return { rows, totalParticipants: targetResults.length, kkmValue };
+}
+
+export function renderCpmkAnalysisPanel() {
+  ensureItemAnalysisEnhancementsUi();
+  const bodyEl = document.getElementById('analysis-cpmk-body');
+  const classSelect = document.getElementById('filter-cpmk-class');
+  const summaryBadgeEl = document.getElementById('analysis-cpmk-summary-badge');
+  if (!bodyEl) return;
+
+  const allResults = Array.isArray(APP_STATE.adminData?.results) ? APP_STATE.adminData.results : [];
+  let activeClass = '';
+  if (classSelect) {
+    const prevVal = classSelect.value;
+    const classes = Array.from(new Set(allResults.map(r => r.kelas).filter(Boolean))).sort();
+    classSelect.innerHTML = '<option value="">Semua Kelas</option>' +
+      classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    if (classes.includes(prevVal)) {
+      classSelect.value = prevVal;
+      activeClass = prevVal;
+    }
+  }
+
+  const { rows, totalParticipants, kkmValue } = computeClientCpmkBreakdown(activeClass);
+  if (summaryBadgeEl) {
+    const withMean = rows.filter(r => r.meanPct !== null);
+    const avgAll = withMean.length > 0
+      ? (withMean.reduce((s, r) => s + r.meanPct, 0) / withMean.length).toFixed(1)
+      : null;
+    summaryBadgeEl.textContent = rows.length > 0
+      ? `${rows.length} CPMK • ${totalParticipants} Peserta${avgAll !== null ? ` • Rata-rata: ${avgAll}%` : ''}`
+      : 'Belum Dipetakan';
+  }
+
+  if (rows.length === 0) {
+    bodyEl.innerHTML = `<div class="p-4 rounded-[8px] bg-[#f6f5f4] border border-[#e6e6e6] text-[13px] text-[#615d59]">Belum ada butir soal yang memiliki <strong>Kode CPMK</strong>. Tambahkan pemetaan CPMK melalui form Bank Soal atau impor Excel untuk melihat ketercapaian CPL/CPMK per kelas.</div>`;
+    return;
+  }
+
+  bodyEl.innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-[13px]">
+        <thead>
+          <tr class="border-b border-[#e6e6e6] text-[11.5px] uppercase tracking-wide text-[#615d59]">
+            <th class="py-2.5 px-3">Kode CPMK &amp; Indikator</th>
+            <th class="py-2.5 px-3 text-center">Butir Soal</th>
+            <th class="py-2.5 px-3 min-w-[200px]">Rata-rata Capaian</th>
+            <th class="py-2.5 px-3 text-center">Tuntas (&ge;${escapeHtml(kkmValue)}%)</th>
+            <th class="py-2.5 px-3 text-center">Min / Maks</th>
+            <th class="py-2.5 px-3 text-center">Status Data</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[#e6e6e6]">
+          ${rows.map(r => {
+            const hasMean = r.meanPct !== null;
+            const barWidth = hasMean ? Math.min(100, Math.max(0, r.meanPct)) : 0;
+            const barColor = !hasMean
+              ? 'bg-[#a39e98]'
+              : r.meanPct >= kkmValue
+                ? 'bg-[#1aae39]'
+                : r.meanPct >= kkmValue * 0.75
+                  ? 'bg-[#dd5b00]'
+                  : 'bg-[#ff64c8]';
+            const statusText = r.respondenFinal === 0 && r.pendingCount === 0
+              ? '<span class="notion-pill px-2 py-0.5 bg-[#f6f5f4] text-[#615d59] border border-[#e6e6e6] text-[11px]">Menunggu Peserta</span>'
+              : r.pendingCount > 0
+                ? `<span class="notion-pill px-2 py-0.5 bg-[#fef3c7] text-[#92400e] border border-[#f59e0b]/40 text-[11px]">${r.pendingCount} Menunggu Esai</span>`
+                : '<span class="notion-pill px-2 py-0.5 bg-[#e7f6ea] text-[#116424] border border-[#1aae39]/30 text-[11px]">Final</span>';
+
+            return `
+              <tr class="hover:bg-[#f6f5f4]/60 align-top">
+                <td class="py-3 px-3">
+                  <div class="font-mono font-semibold text-[#0075de]">${escapeHtml(r.kodeCpmk)}</div>
+                  ${r.indikator ? `<div class="text-[12px] text-[#615d59] mt-0.5 leading-snug max-w-sm">${escapeHtml(r.indikator)}</div>` : ''}
+                </td>
+                <td class="py-3 px-3 text-center whitespace-nowrap">
+                  <span class="font-semibold text-[#000000]">${r.jumlahSoalPg + r.jumlahSoalEsai}</span>
+                  <div class="text-[11px] text-[#615d59]">${r.jumlahSoalPg} PG &bull; ${r.jumlahSoalEsai} Esai</div>
+                </td>
+                <td class="py-3 px-3">
+                  <div class="flex items-center justify-between text-[12.5px] mb-1">
+                    <strong class="text-[#000000]">${hasMean ? `${r.meanPct.toFixed(1)}%` : 'Belum Ada Nilai'}</strong>
+                    <span class="text-[11px] text-[#615d59]">n = ${r.respondenFinal} final</span>
+                  </div>
+                  <div class="w-full h-2 bg-[#f6f5f4] border border-[#e6e6e6] rounded-full overflow-hidden">
+                    <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width:${barWidth}%;"></div>
+                  </div>
+                </td>
+                <td class="py-3 px-3 text-center whitespace-nowrap">
+                  ${r.tuntasPct !== null ? `<strong class="text-[#000000]">${r.tuntasCount}/${r.respondenFinal}</strong><div class="text-[11px] text-[#615d59]">${r.tuntasPct.toFixed(1)}%</div>` : '-'}
+                </td>
+                <td class="py-3 px-3 text-center font-mono text-[12px] whitespace-nowrap">
+                  ${r.minPct !== null ? `${r.minPct.toFixed(1)}% / ${r.maxPct.toFixed(1)}%` : '-'}
+                </td>
+                <td class="py-3 px-3 text-center whitespace-nowrap">${statusText}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+export function exportCpmkToCsv() {
+  const activeClass = document.getElementById('filter-cpmk-class')?.value || '';
+  const { rows, kkmValue } = computeClientCpmkBreakdown(activeClass);
+  if (rows.length === 0) {
+    showToast('Belum ada data pemetaan CPMK untuk diekspor.', 'warning');
+    return;
+  }
+  const kodeUjian = APP_STATE.adminData?.config?.kodeUjian || 'CBT';
+  const safeCode = String(kodeUjian).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const headers = ['Kode_CPMK', 'Indikator', 'Jml_Soal_PG', 'Jml_Soal_Esai', 'Bobot_Total', 'Responden_Final', 'Menunggu_Esai', 'Rata_Rata_Persen', `Tuntas_KKM_${kkmValue}`, 'Tuntas_Persen', 'Min_Persen', 'Maks_Persen'];
+  const lines = [headers.join(',')];
+  rows.forEach(r => {
+    const vals = [
+      r.kodeCpmk, r.indikator, r.jumlahSoalPg, r.jumlahSoalEsai, r.bobotTotal,
+      r.respondenFinal, r.pendingCount, r.meanPct ?? '', r.tuntasCount,
+      r.tuntasPct ?? '', r.minPct ?? '', r.maxPct ?? ''
+    ];
+    lines.push(vals.map(v => `"${String(sanitizeSpreadsheetCell(v)).replace(/"/g, '""')}"`).join(','));
+  });
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Analisis_CPMK_${safeCode}_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+window.renderCpmkAnalysisPanel = renderCpmkAnalysisPanel;
+window.exportCpmkToCsv = exportCpmkToCsv;
 
 // -------------------------------------------------------------------------
 // D. CETAK BERITA ACARA PELAKSANAAN UJIAN & LAMPIRAN NILAI (FORMAT A4)
@@ -2251,8 +3222,10 @@ export function executePrintExamReport(e) {
   const { min: minScore, max: maxScore } = getNumericMinMax(scores);
   const totalTabViolations = rows.reduce((a, r) => a + (Number(r.pelanggaranTab) || 0), 0);
   const kkmValue = getSafeKkmValue(cfg);
-  const passedCount = hadir > 0 ? rows.filter(r => (Number(r.nilaiAkhir) || 0) >= kkmValue).length : 0;
-  const passPct = hadir > 0 ? ((passedCount / hadir) * 100).toFixed(1) : '0.0';
+  const pendingCount = hadir > 0 ? rows.filter(r => getResultGraduationMeta(r, kkmValue).isPending).length : 0;
+  const finalHadir = hadir - pendingCount;
+  const passedCount = hadir > 0 ? rows.filter(r => getResultGraduationMeta(r, kkmValue).status === 'LULUS').length : 0;
+  const passPct = finalHadir > 0 ? ((passedCount / finalHadir) * 100).toFixed(1) : '0.0';
 
   const participantRowsHtml = rows.length > 0
     ? rows.map((r, idx) => {
@@ -2270,7 +3243,7 @@ export function executePrintExamReport(e) {
         <td class="c">${escapeHtml(r.timestamp || '-')}</td>
         <td class="c"><strong>${escapeHtml(nilaiAkhir)}</strong></td>
         <td class="c">${escapeHtml(totalBenar)} / ${escapeHtml(totalSalah)}</td>
-        <td class="c">${nilaiAkhir >= kkmValue ? 'Lulus' : 'Belum Lulus'} &bull; ${violCount > 0 ? `${escapeHtml(violCount)}x Tab` : 'Tertib'}</td>
+        <td class="c">${escapeHtml(getResultGraduationMeta(r, kkmValue).label)} &bull; ${violCount > 0 ? `${escapeHtml(violCount)}x Tab` : 'Tertib'}</td>
       </tr>
     `;
     }).join('')
