@@ -238,7 +238,7 @@ ALTER TABLE public.log_sesi_ujian
   ADD COLUMN IF NOT EXISTS nama_mahasiswa TEXT DEFAULT '',
   ADD COLUMN IF NOT EXISTS token TEXT DEFAULT '',
   ADD COLUMN IF NOT EXISTS active_token TEXT DEFAULT '',
-  ADD COLUMN IF NOT EXISTS   waktu_mulai TIMESTAMPTZ NULL,
+  ADD COLUMN IF NOT EXISTS waktu_mulai TIMESTAMPTZ NULL,
   ADD COLUMN IF NOT EXISTS waktu_selesai TIMESTAMPTZ NULL,
   ADD COLUMN IF NOT EXISTS last_ping_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   ADD COLUMN IF NOT EXISTS durasi_menit INTEGER NOT NULL DEFAULT 60,
@@ -417,6 +417,89 @@ ALTER TABLE public.hasil_ujian ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.log_sesi_ujian ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.login_rate_limits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.staff_token_revocations ENABLE ROW LEVEL SECURITY;
+
+-- ----------------------------------------------------------------------------
+-- 12. MIGRASI PENYELARASAN SUB-FASE 5B + FONDASI SUB-FASE 5C
+-- (Aman dijalankan ulang / Idempoten di Supabase SQL Editor)
+-- ----------------------------------------------------------------------------
+
+-- A. Penyelarasan drift Sub-Fase 5B: kolom token_version pada master_dosen
+ALTER TABLE public.master_dosen
+  ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1;
+
+-- B. Aturan Model Penilaian Campuran & Kebijakan Rilis Nilai (daftar_ujian)
+ALTER TABLE public.daftar_ujian
+  ADD COLUMN IF NOT EXISTS mode_penilaian_campuran TEXT NOT NULL DEFAULT 'PROPORTIONAL_WEIGHT',
+  ADD COLUMN IF NOT EXISTS bobot_pg_persen NUMERIC(5, 2) NOT NULL DEFAULT 60,
+  ADD COLUMN IF NOT EXISTS bobot_esai_persen NUMERIC(5, 2) NOT NULL DEFAULT 40,
+  ADD COLUMN IF NOT EXISTS min_nilai_pg NUMERIC(5, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS min_nilai_esai NUMERIC(5, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS kebijakan_rilis_nilai TEXT NOT NULL DEFAULT 'PENDING_LOCK';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_daftar_ujian_mode_campuran') THEN
+    ALTER TABLE public.daftar_ujian
+      ADD CONSTRAINT chk_daftar_ujian_mode_campuran
+      CHECK (mode_penilaian_campuran IN ('PROPORTIONAL_WEIGHT', 'FIXED_SECTION_RATIO', 'FIXED_RATIO_HURDLE'));
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_daftar_ujian_kebijakan_rilis') THEN
+    ALTER TABLE public.daftar_ujian
+      ADD CONSTRAINT chk_daftar_ujian_kebijakan_rilis
+      CHECK (kebijakan_rilis_nilai IN ('PENDING_LOCK', 'SHOW_PG_ONLY', 'SHOW_PROVISIONAL_SCORE'));
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_daftar_ujian_persen_range') THEN
+    ALTER TABLE public.daftar_ujian
+      ADD CONSTRAINT chk_daftar_ujian_persen_range
+      CHECK (
+        bobot_pg_persen >= 0 AND bobot_pg_persen <= 100 AND
+        bobot_esai_persen >= 0 AND bobot_esai_persen <= 100 AND
+        min_nilai_pg >= 0 AND min_nilai_pg <= 100 AND
+        min_nilai_esai >= 0 AND min_nilai_esai <= 100
+      );
+  END IF;
+END $$;
+
+-- C. Rubrik Penilaian, Panduan Koreksi Dosen, & Pemetaan CPMK (master_soal)
+ALTER TABLE public.master_soal
+  ADD COLUMN IF NOT EXISTS rubrik_penilaian JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS panduan_koreksi TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS kode_cpmk TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS indikator_cpmk TEXT NOT NULL DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS idx_master_soal_ujian_cpmk
+  ON public.master_soal (id_ujian, UPPER(TRIM(kode_cpmk)))
+  WHERE TRIM(COALESCE(kode_cpmk, '')) <> '';
+
+-- D. Pemisahan Skor PG vs Esai, Status Koreksi, & Rekap CPMK (hasil_ujian)
+ALTER TABLE public.hasil_ujian
+  ADD COLUMN IF NOT EXISTS skor_pg NUMERIC(8, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS skor_pg_maks NUMERIC(8, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS nilai_pg NUMERIC(6, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS skor_esai NUMERIC(8, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS skor_esai_maks NUMERIC(8, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS nilai_esai NUMERIC(6, 2) NULL,
+  ADD COLUMN IF NOT EXISTS jumlah_soal_pg INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS jumlah_soal_esai INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS esai_sudah_dikoreksi INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS status_koreksi TEXT NOT NULL DEFAULT 'SELESAI',
+  ADD COLUMN IF NOT EXISTS dikoreksi_oleh TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS dikoreksi_pada TIMESTAMPTZ NULL,
+  ADD COLUMN IF NOT EXISTS rekap_cpmk JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_hasil_ujian_status_koreksi') THEN
+    ALTER TABLE public.hasil_ujian
+      ADD CONSTRAINT chk_hasil_ujian_status_koreksi
+      CHECK (status_koreksi IN ('SELESAI', 'MENUNGGU_KOREKSI', 'SEBAGIAN_DIKOREKSI'));
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_hasil_ujian_status_koreksi
+  ON public.hasil_ujian (id_ujian, status_koreksi);
 
 -- ============================================================================
 -- DATA AWAL IDEMPOTEN
