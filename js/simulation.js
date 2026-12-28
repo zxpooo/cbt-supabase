@@ -272,10 +272,22 @@ function attachTourViewportListeners() {
 // MULAI & ULANGI SIMULASI UJIAN (STATELESS, TANPA LOGIN, SELALU IDENTIK)
 // =========================================================================
 export function startExamSimulation() {
-  if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
-  if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
+  if (APP_STATE.timerIntervalId) {
+    clearInterval(APP_STATE.timerIntervalId);
+    APP_STATE.timerIntervalId = null;
+  }
+  if (APP_STATE.syncIntervalId) {
+    clearInterval(APP_STATE.syncIntervalId);
+    APP_STATE.syncIntervalId = null;
+  }
+  if (APP_STATE.fullscreenReenterTimerId) {
+    clearTimeout(APP_STATE.fullscreenReenterTimerId);
+    APP_STATE.fullscreenReenterTimerId = null;
+  }
 
-  closeViolationModal();
+  document.getElementById('modal-exam-start')?.classList.add('hidden');
+  document.getElementById('modal-fullscreen-resume')?.classList.add('hidden');
+  closeViolationModal(false);
   closeSubmitConfirmationModal();
   closeMobilePanels();
 
@@ -285,6 +297,14 @@ export function startExamSimulation() {
   APP_STATE.idSesi = null;
   APP_STATE.isSubmitting = false;
   APP_STATE.isExamStarted = false;
+  APP_STATE.preStartInfo = null;
+  APP_STATE.fullscreenResumeRequired = false;
+  APP_STATE.isReenteringFullscreen = false;
+  APP_STATE.isDirty = false;
+  APP_STATE.lastExtraMinutes = null;
+  APP_STATE.waktuPerSoal = {};
+  APP_STATE.activeQuestionId = null;
+  APP_STATE.activeQuestionEnteredAt = 0;
   APP_STATE.lastViolationTimestamp = 0;
   APP_STATE.violationCount = 0;
   APP_STATE.currentIndex = 0;
@@ -310,7 +330,7 @@ export function startExamSimulation() {
 
   setSimulationUiActive(true);
   startStudentExamSession();
-  updateExamSyncStatus('saved');
+  updateExamSyncStatus('done');
 
   requestAnimationFrame(() => {
     restartSimulationTour();
@@ -324,15 +344,29 @@ export function repeatExamSimulation() {
 
 export function exitExamSimulation() {
   closeSimulationTour();
-  closeViolationModal();
+  closeViolationModal(false);
   closeSubmitConfirmationModal();
   closeMobilePanels();
 
-  if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
-  if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
+  if (APP_STATE.timerIntervalId) {
+    clearInterval(APP_STATE.timerIntervalId);
+    APP_STATE.timerIntervalId = null;
+  }
+  if (APP_STATE.syncIntervalId) {
+    clearInterval(APP_STATE.syncIntervalId);
+    APP_STATE.syncIntervalId = null;
+  }
+  if (APP_STATE.fullscreenReenterTimerId) {
+    clearTimeout(APP_STATE.fullscreenReenterTimerId);
+    APP_STATE.fullscreenReenterTimerId = null;
+  }
 
   APP_STATE.isSimulation = false;
+  APP_STATE.isExamStarted = false;
+  APP_STATE.fullscreenResumeRequired = false;
+  APP_STATE.isReenteringFullscreen = false;
   setSimulationUiActive(false);
+  updateExamSyncStatus('done');
 
   if (typeof window.resetToLogin === 'function') {
     window.resetToLogin();
@@ -341,12 +375,22 @@ export function exitExamSimulation() {
 
 export function finishExamSimulation(isAutoSubmit) {
   closeSimulationTour();
-  closeViolationModal();
+  closeViolationModal(false);
   closeSubmitConfirmationModal();
   closeMobilePanels();
 
-  if (APP_STATE.timerIntervalId) clearInterval(APP_STATE.timerIntervalId);
-  if (APP_STATE.syncIntervalId) clearInterval(APP_STATE.syncIntervalId);
+  if (APP_STATE.timerIntervalId) {
+    clearInterval(APP_STATE.timerIntervalId);
+    APP_STATE.timerIntervalId = null;
+  }
+  if (APP_STATE.syncIntervalId) {
+    clearInterval(APP_STATE.syncIntervalId);
+    APP_STATE.syncIntervalId = null;
+  }
+  if (APP_STATE.fullscreenReenterTimerId) {
+    clearTimeout(APP_STATE.fullscreenReenterTimerId);
+    APP_STATE.fullscreenReenterTimerId = null;
+  }
 
   let totalBenar = 0;
   let totalSalah = 0;
@@ -388,8 +432,14 @@ export function finishExamSimulation(isAutoSubmit) {
 
   APP_STATE.role = null;
   APP_STATE.token = null;
+  APP_STATE.idSesi = null;
+  APP_STATE.isSimulation = false;
+  APP_STATE.isExamStarted = false;
+  APP_STATE.fullscreenResumeRequired = false;
+  APP_STATE.isReenteringFullscreen = false;
   APP_STATE.isSubmitting = false;
   setSimulationUiActive(false);
+  updateExamSyncStatus('done');
 
   renderStudentResultView({
     isSimulation: true,
