@@ -552,7 +552,7 @@ export async function flushExamSyncQueue(forceHeartbeat = false) {
       renderQueueStatusIndicator('synced', 0);
     }
   } catch (err) {
-    if (!isStillActiveSession()) return;
+    if (err?.isSessionExpired || !isStillActiveSession()) return;
     const remainingDelta = SYNC_QUEUE_RUNTIME.rev - SYNC_QUEUE_RUNTIME.syncedRev;
     renderQueueStatusIndicator('retrying', remainingDelta);
     scheduleQueueRetry();
@@ -960,9 +960,15 @@ export async function confirmStartStudentExam() {
     btn.textContent = 'Memulai ujian...';
   }
 
+  const reqToken = APP_STATE.token;
+  const reqSessionId = APP_STATE.idSesi;
   showLoader('Menyiapkan lembar soal dan memulai waktu ujian...');
   try {
-    const startRes = await runServer('startStudentExam', APP_STATE.token, clientMeta);
+    const startRes = await runServer('startStudentExam', reqToken, clientMeta);
+    if (APP_STATE.role !== 'student' || APP_STATE.token !== reqToken || APP_STATE.idSesi !== reqSessionId) {
+      hideLoader();
+      return;
+    }
 
     if (!startRes || !startRes.success) {
       hideLoader();
@@ -979,7 +985,11 @@ export async function confirmStartStudentExam() {
 
     let questionPayload = startRes;
     if (!startRes.timeExpired && !Array.isArray(startRes.questions)) {
-      const qRes = await runServer('getQuestionsForStudent', APP_STATE.token, clientMeta);
+      const qRes = await runServer('getQuestionsForStudent', reqToken, clientMeta);
+      if (APP_STATE.role !== 'student' || APP_STATE.token !== reqToken || APP_STATE.idSesi !== reqSessionId) {
+        hideLoader();
+        return;
+      }
       if (!qRes || !qRes.success) {
         hideLoader();
         const qMsg = (qRes && qRes.message) || 'Gagal memuat soal ujian setelah sesi dimulai.';
@@ -1059,6 +1069,7 @@ export async function confirmStartStudentExam() {
     showToast(startRes.message || 'Ujian dimulai. Selamat mengerjakan!', 'success');
   } catch (err) {
     hideLoader();
+    if (err?.isSessionExpired) return;
     if (needFs) exitExamFullscreenSafe();
     showToast('Gagal memulai ujian: ' + (err.message || 'Kesalahan jaringan'), 'error');
   } finally {
@@ -1706,6 +1717,10 @@ export async function executeExamSubmission(isAutoSubmit, isRetryAttempt = false
   } catch (err) {
     hideLoader();
     // [6] Guard stale-session tepat setelah hideLoader(); di dalam catch
+    if (err?.isSessionExpired) {
+      APP_STATE.isSubmitting = false;
+      return;
+    }
     if (APP_STATE.role !== 'student' || APP_STATE.token !== reqToken || APP_STATE.idSesi !== reqSessionId) {
       if (!APP_STATE.token) APP_STATE.isSubmitting = false;
       return;
