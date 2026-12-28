@@ -1059,12 +1059,15 @@ export async function confirmStartStudentExam() {
     startStudentExamSession();
 
     // Bila browser/WebView menolak requestFullscreen() otomatis, wajibkan klik lewat modal resume
-    if (needFs) {
-      const fsOk = await fsPromise;
-      if (!fsOk || !getFullscreenElement()) {
-        openFullscreenResumeModal();
-      }
+  if (needFs) {
+    const fsOk = await fsPromise;
+    if (APP_STATE.role !== 'student' || APP_STATE.token !== reqToken || APP_STATE.idSesi !== reqSessionId) {
+      return;
     }
+    if (!fsOk || !getFullscreenElement()) {
+      openFullscreenResumeModal();
+    }
+  }
 
     showToast(startRes.message || 'Ujian dimulai. Selamat mengerjakan!', 'success');
   } catch (err) {
