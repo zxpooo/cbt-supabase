@@ -6487,18 +6487,24 @@ async function gradeEssaySubmission(supabase, token, payload) {
   }
 
   // Hitung ulang analitik CPMK & butir soal terkini untuk mata kuliah ini
-  const { data: allExamResults } = await fetchAdminHasilRowsWith5C(supabase, resRow.id_ujian);
-  const allSoalFormatted = allSoal.map(q => ({
-    idSoal: q.id_soal,
-    nomorSoal: Number(q.nomor_soal),
-    jenisSoal: normalizeJenisSoal(q.jenis_soal),
-    kunciJawaban: normalizeAnswerKey(q.kunci_jawaban || ''),
-    kodeCpmk: normalizeKodeCpmk(q.kode_cpmk || ''),
-    indikatorCpmk: q.indikator_cpmk || '',
-    bobot: Number(q.bobot) || 0
-  }));
-  const analysis = computeItemAnalysis(allSoalFormatted, allExamResults || []);
-  const cpmkAnalysis = computeCpmkAnalysis(allSoalFormatted, allExamResults || [], examInfo);
+  const { data: allExamResults, error: allExamResultsErr } = await fetchAdminHasilRowsWith5C(supabase, resRow.id_ujian);
+  let analysis = null;
+  let cpmkAnalysis = null;
+  if (allExamResultsErr) {
+    console.error('[GRADE ESSAY REFRESH ANALYSIS ERROR]:', allExamResultsErr.message);
+  } else {
+    const allSoalFormatted = allSoal.map(q => ({
+      idSoal: q.id_soal,
+      nomorSoal: Number(q.nomor_soal),
+      jenisSoal: normalizeJenisSoal(q.jenis_soal),
+      kunciJawaban: normalizeAnswerKey(q.kunci_jawaban || ''),
+      kodeCpmk: normalizeKodeCpmk(q.kode_cpmk || ''),
+      indikatorCpmk: q.indikator_cpmk || '',
+      bobot: Number(q.bobot) || 0
+    }));
+    analysis = computeItemAnalysis(allSoalFormatted, allExamResults || []);
+    cpmkAnalysis = computeCpmkAnalysis(allSoalFormatted, allExamResults || [], examInfo);
+  }
 
   return {
     success: true,
