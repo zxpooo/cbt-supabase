@@ -6478,11 +6478,32 @@ async function gradeEssaySubmission(supabase, token, payload) {
 
   const { error: updErr } = await updQ;
   if (updErr) {
+    const errMsg = String(updErr.message || '');
+    const errMsgLower = errMsg.toLowerCase();
+    const errCode = String(updErr.code || '');
+    const isMissing5C = isMissingOptionalColumnError(updErr, HASIL_UJIAN_5C_OPTIONAL_COLS);
+    const isSchemaCacheStale = errCode === 'PGRST204' || errMsgLower.includes('schema cache');
+
+    if (isMissing5C || isSchemaCacheStale) {
+      const matchedCols = HASIL_UJIAN_5C_OPTIONAL_COLS.filter(col =>
+        errMsgLower.includes(col.toLowerCase())
+      );
+      const colDetail = matchedCols.length > 0 ? matchedCols.join(', ') : 'tidak teridentifikasi';
+      const label = isMissing5C
+        ? 'Kolom migrasi Sub-Fase 5C pada tabel hasil_ujian bermasalah'
+        : 'Kolom tabel hasil_ujian belum terbaca di schema cache';
+      const hint = isSchemaCacheStale
+        ? " Jalankan NOTIFY pgrst, 'reload schema'; di SQL Editor Supabase (pastikan kolom sudah ada)."
+        : ' Jalankan migrasi SQL Sub-Fase 5C pada tabel hasil_ujian di SQL Editor Supabase.';
+      return {
+        success: false,
+        message: `${label} [${colDetail}] (${errCode || 'ERR'}: ${errMsg}).${hint}`
+      };
+    }
+
     return {
       success: false,
-      message: isMissingOptionalColumnError(updErr, HASIL_UJIAN_5C_OPTIONAL_COLS)
-        ? 'Kolom migrasi Sub-Fase 5C pada tabel hasil_ujian belum tersedia. Jalankan migrasi SQL terlebih dahulu.'
-        : ('Gagal menyimpan nilai koreksi esai: ' + updErr.message)
+      message: 'Gagal menyimpan nilai koreksi esai: ' + errMsg
     };
   }
 
