@@ -619,61 +619,56 @@ function readAndValidateMixedGradingFields(prefix = 'cfg') {
   if (modeEl) {
     fields.modePenilaianCampuran = normalizeMixedModeToken(modeEl.value);
   }
-  if (wPgEl) {
-    const check = parseSafePercentInput(`${prefix}-bobot-pg`, 60);
-    if (!check.ok) return { ok: false, message: 'Bobot PG (%) harus berupa angka antara 0 hingga 100.' };
-    fields.bobotPgPersen = check.value;
-  }
-  if (wEsaiEl) {
-    const check = parseSafePercentInput(`${prefix}-bobot-esai`, 40);
-    if (!check.ok) return { ok: false, message: 'Bobot Esai (%) harus berupa angka antara 0 hingga 100.' };
-    fields.bobotEsaiPersen = check.value;
-  }
-  if (minPgEl) {
-    const check = parseSafePercentInput(`${prefix}-min-pg`, 0);
-    if (!check.ok) return { ok: false, message: 'Syarat nilai minimal PG harus antara 0 hingga 100.' };
-    fields.minNilaiPg = check.value;
-  }
-  if (minEsaiEl) {
-    const check = parseSafePercentInput(`${prefix}-min-esai`, 0);
-    if (!check.ok) return { ok: false, message: 'Syarat nilai minimal Esai harus antara 0 hingga 100.' };
-    fields.minNilaiEsai = check.value;
-  }
   if (policyEl) {
     fields.kebijakanRilisNilai = normalizeReleasePolicyToken(policyEl.value);
   }
 
   const effMode = fields.modePenilaianCampuran || 'PROPORTIONAL_WEIGHT';
   const useFixedRatio = effMode === 'FIXED_SECTION_RATIO' || effMode === 'FIXED_RATIO_HURDLE';
-  if (useFixedRatio && wPgEl && wEsaiEl) {
-    if (String(wPgEl.value ?? '').trim() === '' || String(wEsaiEl.value ?? '').trim() === '') {
-      return {
-        ok: false,
-        message: `Untuk model ${effMode}, Bobot PG (%) dan Bobot Esai (%) wajib diisi dan berjumlah tepat 100%.`
-      };
+  const useHurdle = effMode === 'FIXED_RATIO_HURDLE';
+
+  if (useFixedRatio) {
+    if (wPgEl) {
+      const check = parseSafePercentInput(`${prefix}-bobot-pg`, 60);
+      if (!check.ok) return { ok: false, message: 'Bobot PG (%) harus berupa angka antara 0 hingga 100.' };
+      fields.bobotPgPersen = check.value;
     }
-    const sum = Math.round(((fields.bobotPgPersen ?? 0) + (fields.bobotEsaiPersen ?? 0)) * 100) / 100;
-    if (Math.abs(sum - 100) > 0.01) {
-      return {
-        ok: false,
-        message: `Untuk model ${effMode}, jumlah Bobot PG (%) dan Bobot Esai (%) wajib tepat 100% (saat ini: ${sum}%).`
-      };
+    if (wEsaiEl) {
+      const check = parseSafePercentInput(`${prefix}-bobot-esai`, 40);
+      if (!check.ok) return { ok: false, message: 'Bobot Esai (%) harus berupa angka antara 0 hingga 100.' };
+      fields.bobotEsaiPersen = check.value;
+    }
+    if (wPgEl && wEsaiEl) {
+      if (String(wPgEl.value ?? '').trim() === '' || String(wEsaiEl.value ?? '').trim() === '') {
+        return {
+          ok: false,
+          message: `Untuk model ${effMode}, Bobot PG (%) dan Bobot Esai (%) wajib diisi dan berjumlah tepat 100%.`
+        };
+      }
+      const sum = Math.round(((fields.bobotPgPersen ?? 0) + (fields.bobotEsaiPersen ?? 0)) * 100) / 100;
+      if (Math.abs(sum - 100) > 0.01) {
+        return {
+          ok: false,
+          message: `Untuk model ${effMode}, jumlah Bobot PG (%) dan Bobot Esai (%) wajib tepat 100% (saat ini: ${sum}%).`
+        };
+      }
+    }
+  }
+
+  if (useHurdle) {
+    if (minPgEl) {
+      const check = parseSafePercentInput(`${prefix}-min-pg`, 0);
+      if (!check.ok) return { ok: false, message: 'Syarat nilai minimal PG harus antara 0 hingga 100.' };
+      fields.minNilaiPg = check.value;
+    }
+    if (minEsaiEl) {
+      const check = parseSafePercentInput(`${prefix}-min-esai`, 0);
+      if (!check.ok) return { ok: false, message: 'Syarat nilai minimal Esai harus antara 0 hingga 100.' };
+      fields.minNilaiEsai = check.value;
     }
   }
 
   return { ok: true, hasAny: true, fields };
-}
-
-async function refreshDashboardAfterMutation(successMessage) {
-  try {
-    await loadAdminDashboard(false);
-    hideLoader();
-    showToast(successMessage, 'success');
-  } catch (refreshErr) {
-    hideLoader();
-    if (refreshErr?.isSessionExpired) return;
-    showToast(`${successMessage} Namun gagal menyegarkan tampilan: ${refreshErr.message}`, 'warning');
-  }
 }
 
 function bindDosenTableActions(tbody) {
@@ -961,7 +956,7 @@ export async function loadAdminDashboard(resetFormAfter) {
         ? String(visibleExams[0].idUjian)
         : '';
   APP_STATE.selectedExamId = APP_STATE.adminData.activeExamId;
-  APP_STATE.adminData.config = res.config || visibleExams[0] || {};
+  APP_STATE.adminData.config = visibleExams.length > 0 ? (res.config || visibleExams[0] || {}) : {};
   APP_STATE.adminData.questions = res.questions || [];
   APP_STATE.adminData.students = res.students || [];
   APP_STATE.adminData.hasNimColumn = Boolean(res.hasNimColumn);
